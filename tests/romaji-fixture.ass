@@ -1,0 +1,29 @@
+[Script Info]
+ScriptType: v4.00+
+PlayResX: 1920
+PlayResY: 1080
+[V4+ Styles]
+Format: Name,Fontname,Fontsize,PrimaryColour,SecondaryColour,OutlineColour,BackColour,Bold,Italic,Underline,StrikeOut,ScaleX,ScaleY,Spacing,Angle,BorderStyle,Outline,Shadow,Alignment,MarginL,MarginR,MarginV,Encoding
+Style: Main,Arial,46,&H00FFFFFF,&H000000FF,&H00000000,&H00000000,-1,0,0,0,100,100,0,0,1,3,0,2,60,60,50,1
+Style: OP-Karaoke,Arial,46,&H00F9EDED,&H00EEAAAA,&H005F245F,&H00000000,0,0,0,0,100,100,0,0,1,3,0,8,20,20,50,1
+Style: OP English,Arial,46,&H00F9EDED,&H00EEAAAA,&H005F245F,&H00000000,0,0,0,0,100,100,0,0,1,3,0,2,20,20,215,1
+Style: ED Ro,Arial,40,&H00F9EDED,&H00EEAAAA,&H005F245F,&H00000000,0,0,0,0,100,100,0,0,1,3,0,8,20,20,50,1
+Style: Echo,Arial,42,&H00F9EDED,&H00EEAAAA,&H005F245F,&H00000000,0,0,0,0,100,100,0,0,1,3,0,8,20,20,50,1
+Style: Signs,Arial,46,&H00FFFFFF,&H000000FF,&H001B0428,&H00000000,0,0,0,0,100,100,0,0,1,3,0,4,60,60,50,1
+[Events]
+Format: Layer,Start,End,Style,Name,MarginL,MarginR,MarginV,Effect,Text
+Dialogue: 1,0:00:00.51,0:00:02.21,OP-Karaoke,,0,0,0,,{\pos(960,95)\k35}Kimi no hikari
+Dialogue: 1,0:00:02.22,0:00:04.22,OP-Karaoke,,0,0,0,,{\pos(960,95)\k21}Ho
+Dialogue: 1,0:00:04.23,0:00:11.40,OP-Karaoke,,0,0,0,,{\pos(960,95)\k32}Kokoro ni todoke
+Dialogue: 1,0:00:04.23,0:00:11.40,OP-Karaoke,,0,0,0,,{\pos(960,95)\k32}Kokoro ni todoke
+Dialogue: 2,0:00:04.24,0:00:11.41,OP-Karaoke,,0,0,0,,{\pos(965,101)\k12\fs110}Mō kimi to
+Dialogue: 0,0:00:00.51,0:00:03.50,OP English,,0,0,0,,{\k56}Stay.
+Dialogue: 0,0:00:04.23,0:00:11.42,OP English,,0,0,0,,{\fnArial\fs130\pos(960,845)\k56}Take me higher.
+Dialogue: 0,0:00:04.25,0:00:11.43,Main,,0,0,0,,{\fnArial\fs22}Find the hidden path.
+Dialogue: 0,0:00:04.26,0:00:11.44,Signs,,0,0,0,,{\pos(160,550)}Signpost
+Dialogue: 0,0:00:12.00,0:00:16.00,Main,,0,0,0,,Go!
+Dialogue: 0,0:00:16.00,0:00:20.00,Main,,0,0,0,,Yes?
+Dialogue: 0,0:00:20.00,0:00:24.00,Main,,0,0,0,,Ho
+Dialogue: 1,0:00:05.21,0:00:07.00,ED Ro,,0,0,0,fx,{\pos(310,45)\fad(0,100)}Za
+Dialogue: 1,0:00:05.21,0:00:07.00,ED Ro,,0,0,0,fx,{\pos(350,45)\k40\t(200,500,\alpha&H50&)}be
+Dialogue: 1,0:00:05.25,0:00:06.70,Echo,,0,0,0,fx,{\pos(405,45)\k14\t(100,200,\alpha&H30&)}cho

@@ -1,0 +1,71 @@
+// Test against Firebase Auth + Firestore emulators only. No production credentials, targets, or writes.
+import assert from 'node:assert/strict';
+import {randomBytes} from 'node:crypto';
+import {firebaseStore, signInFirebase, refreshFirebase} from '../firebase-store.js';
+import {packFirebase, unpackFirebase, captureFirebase, parseFirebase, CHUNK_SIZE} from '../firebase-backup.js';
+const projectId = 'demo-substudio';
+const config = {projectId, apiKey:'AIza000000000000000000000000000000000000'};
+const authRoot = 'http://127.0.0.1:9099/identitytoolkit.googleapis.com';
+const dbRoot = 'http://127.0.0.1:8087';
+const dbApi = `${dbRoot}/v1/projects/${projectId}/databases/(default)/documents`;
+const signal = AbortSignal.timeout(40000);
+const pass = 'local-test-pass-only-2026';
+export async function seed(name) {
+  const email = `${name}-${randomBytes(6).toString('hex')}@example.test`;
+  const r = await fetch(`${authRoot}/v1/accounts:signUp?key=${config.apiKey}`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email,password:pass,returnSecureToken:true})});
+  assert.equal(r.status,200,await r.text());
+  return signInFirebase(config,email,pass,signal,authRoot);
+}
+if (process.argv[1] && import.meta.url === new URL(`file://${process.argv[1]}`).href) {
+  const [a,b] = await Promise.all([seed('alice'),seed('bob')]);
+  const store = (account, uid = account.uid) => firebaseStore(config, uid, account.token, signal, dbRoot);
+  const A = store(a), B = store(b), quota = (path,token,extras={}) => fetch(`${dbApi}${path}`,{
+    signal, headers:{...(token?{Authorization:`Bearer ${token}`} : {}),'Content-Type':'application/json'}, ...extras});
+  const providers = ['modelscope'];
+  const one = {id:'cue1',start:0,end:2,original:'Original sample',text:'תרגום שמור',aiTranslation:{before:'Original sample',applied:'תרגום שמור'}};
+  const two = {id:'cue2',start:2,end:4,original:'Unfinished sample',text:'Unfinished sample'};
+  const snap = {projectId:'p-one',subFileName:'synthetic.srt',cues:[one,two],ui:{drawerOpen:true,autoFollow:false},aiContext:{batchSize:'20'},videoMeta:{name:'synthetic.webm',size:813,lastModified:1,currentTime:0.5},video:new Blob(['never sent'])};
+  const prefs = {ai:{modelscopeModel:'fake-model',modelscopeKeys:['dummy-never-sync-fake-secret'],crossCloudV182:true},ass:{legacyRtl:true},player:{volume:.32},playbackRate:1.5,export:{fixRtl:false,muxFormat:'srt'}};
+  const archives = [{id:'ver-first',kind:'named-version',name:'Sample name',snapshot:snap}];
+  const text = captureFirebase(snap,prefs,providers,archives,[],['dummy-never-sync-fake-secret']);
+  assert(!text.includes('dummy-never-sync-fake-secret') && !text.includes('crossCloudV182') && !text.includes('never sent'));
+  assert.throws(() => captureFirebase({...snap,aiContext:{customInstructions:'dummy-never-sync-fake-secret'}},prefs,providers,[],[],['dummy-never-sync-fake-secret']));
+  const bundle = await packFirebase(text);
+  assert.equal(await A.head(),null);
+  const first = await A.put(null,bundle);
+  assert.equal(await B.head(),null);
+  assert.equal((await quota(`/meirSubStudioBackupV1/${a.uid}`,null)).status,403);
+  assert.equal((await quota('/meirSubStudioBackupV1',a.token)).status,403);
+  assert.equal((await quota('/otherCollection/doc',a.token)).status,403);
+  await assert.rejects(store(b,a.uid).head(),e=>e.status===403);
+  await assert.rejects(store(b,a.uid).put(first,bundle),e=>e.status===403);
+  assert.equal((await quota(`/meirSubStudioBackupV1/${a.uid}/substudioChunks/0`,b.token)).status,403);
+  assert.equal((await quota(`/meirSubStudioBackupV1/${a.uid}/substudioChunks/0`,b.token,{method:'DELETE'})).status,403);
+  assert.equal((await quota(`/meirSubStudioBackupV1/${a.uid}/substudioChunks/0`,null)).status,403);
+  assert.equal((await quota(`/meirSubStudioBackupV1/${a.uid}/substudioChunks`,a.token)).status,403);
+  assert.equal((await quota(`/meirSubStudioBackupV1/${a.uid}`,a.token,{method:'DELETE'})).status,403);
+  assert.equal((await quota(`/meirSubStudioBackupV1/${a.uid}/substudioChunks/99`,a.token,{method:'PATCH',body:JSON.stringify({fields:{digest:{stringValue:bundle.digest},data:{bytesValue:'YQ=='}}})})).status,403);
+  assert.equal((await quota(`/meirSubStudioBackupV1/${a.uid}/substudioChunks/0`,a.token,{method:'PATCH',body:JSON.stringify({fields:{digest:{stringValue:bundle.digest},data:{bytesValue:'YQ=='},bad:{booleanValue:true}}})})).status,403);
+  const saved = await A.head(), data = parseFirebase(await A.get(saved),providers);
+  assert.equal(saved.digest,first.digest);
+  assert.equal(data.active.project.cues[0].aiTranslation.applied,one.text);
+  assert.equal(data.active.project.cues[1].text,two.original);
+  assert.equal(data.active.settings.player.volume,.32);
+  assert.equal(data.export.muxFormat,'srt');
+  assert.equal(data.archives[0].name,'Sample name');
+  const rich = await packFirebase(randomBytes(1000000).toString('base64'));
+  assert(rich.chunks.length > 1 && rich.chunks[0].length === CHUNK_SIZE);
+  const next = await A.put(saved,rich);
+  await assert.rejects(A.put(saved,bundle),e=>[400,409,412].includes(e.status));
+  assert.equal((await A.head()).digest,next.digest);
+  await assert.rejects(unpackFirebase({digest:'0'.repeat(64),count:1},bundle.chunks.map(data=>({data,digest:'0'.repeat(64)}))));
+  assert.equal((await A.get(next)).length,1333336);
+  await assert.rejects(packFirebase(randomBytes(4350000).toString('base64')));
+  await A.put(next,bundle);
+  assert.equal((await quota(`/meirSubStudioBackupV1/${a.uid}/substudioChunks/1`,a.token)).status,404);
+  const refreshed = await refreshFirebase(config,a,signal,'http://127.0.0.1:9099/securetoken.googleapis.com');
+  assert.equal(refreshed.uid,a.uid);
+  await B.put(null,bundle);
+  assert.equal((await B.head()).digest,bundle.digest);
+  console.log('PASS: Firebase Auth sign-in and refresh, Firestore rules account isolation, atomic multi-chunk writes and conflicts, exact checkpoint roundtrip, size/integrity/key guards, shrinking slots');
+}

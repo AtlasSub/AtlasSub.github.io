@@ -1,0 +1,22 @@
+[Script Info]
+ScriptType: v4.00+
+PlayResX: 960
+PlayResY: 408
+WrapStyle: 0
+ScaledBorderAndShadow: yes
+
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+Style: Default,Liberation Sans,33,&H00FFFFFF,&H000000FF,&H00000000,&H80000000,0,0,0,0,100,100,0,0,1,2,0,2,20,20,20,1
+
+[Events]
+Format: Layer, Start, End, Style, Actor, MarginL, MarginR, MarginV, Effect, Text
+Dialogue: 0,0:00:00.00,0:00:13.00,Default,Narrator,0,0,0,,{\an2\pos(480,370)}MAIN CAPTION
+Dialogue: 0,0:00:00.00,0:00:13.00,Default,Left,0,0,0,,{\an7\pos(118,97)}LEFT TITLE
+Dialogue: 0,0:00:00.00,0:00:13.00,Default,Right,0,0,0,,{\an7\pos(673,96)\frz18}RIGHT TITLE
+Dialogue: 1,0:00:00.00,0:00:13.00,Default,Hidden,0,0,0,,{\an7\pos(360,185)\alpha&HFF&}INVISIBLE TEXT
+Dialogue: 0,0:00:00.00,0:00:13.00,Default,Hidden,0,0,0,,{\an7\pos(350,225)\clip(500,225,650,285)}TRIMMED CAPTION
+Dialogue: 1,0:00:00.00,0:00:13.00,Default,Art,0,0,0,,{\an7\pos(415,160)\p1}m 0 0 l 120 0 120 25 0 25
+Dialogue: 0,0:00:00.00,0:00:13.00,Default,Stack,0,0,0,,{\an2\pos(480,370)}MAIN CAPTION
+Dialogue: 0,0:00:01.00,0:00:10.00,Default,Motion,0,0,0,,{\an7\move(200,305,565,305)}MOVING LABEL
+Dialogue: 0,0:00:17.00,0:00:20.00,Default,End,0,0,0,,EPILOGUE
