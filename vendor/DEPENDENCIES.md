@@ -1,0 +1,9 @@
+# Browser dependencies
+
+- JASSUB 1.8.8 (MIT wrapper; individual component notices in `jassub/COPYRIGHT`). Release: https://github.com/ThaUnknown/jassub/tree/1.8.8 ; package: https://www.npmjs.com/package/jassub/v/1.8.8 . The wrapper, worker and libass have local changes so that subtitle pixels identify the source cue without changing its placement, drawing order or export. The original default font is unchanged. The bundled WebAssembly is built for the standard (non-SIMD) target, see [source and rebuild notes](jassub/patches/README.md).
+- @ffmpeg/ffmpeg 0.12.15 browser wrapper (MIT). Release source: https://github.com/ffmpegwasm/ffmpeg.wasm ; package: https://www.npmjs.com/package/@ffmpeg/ffmpeg/v/0.12.15 . The unmodified module wrapper and worker are served by the site.
+- @ffmpeg/core 0.12.10 single-thread ESM (first use downloads JavaScript and WASM from the pinned jsDelivr path, not included here). Project: https://github.com/ffmpegwasm/ffmpeg.wasm ; package: https://www.npmjs.com/package/@ffmpeg/core/v/0.12.10 . The worker processes media on the device; the CDN gets asset download requests, not the media or AI keys.
+
+## Firebase Auth Google popup
+
+`firebase/auth-popup.js` is the local ESM bundle of `firebase@13.5.1` (`firebase/app` and the modular Firebase Auth browser API). It is only initialized for the Google sign-in panel, keeps SDK auth state in memory, and uses Firebase's hosted auth helper/popup. Firebase's Apache 2.0 notices are in `firebase/auth-popup.js.LEGAL.txt`. Build from `vendor/firebase-auth-entry.mjs` (included in the release’s `maintenance/` folder, outside the deployed site) with `esbuild@0.28.2 --bundle --minify --format=esm --platform=browser --target=es2022 --legal-comments=external --outfile=vendor/firebase/auth-popup.js` in a development environment where both dependencies are installed. Do not put account configs or credentials in the vendor module.

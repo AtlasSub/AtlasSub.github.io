@@ -1,0 +1,129 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Meir SubStudio 1.8.33 (Cloud Firestore). All other paths are denied by default.
+    // Backups are private to their owner; there is no app-level admin bypass.
+    function substudioSignedIn() {
+      return request.auth != null && !('tenant' in request.auth.token.firebase)
+        && (request.auth.token.firebase.sign_in_provider == 'password'
+          || (request.auth.token.firebase.sign_in_provider == 'google.com' && request.auth.token.email_verified == true));
+    }
+    function substudioOwner(uid) {
+      return substudioSignedIn() && request.auth.uid == uid;
+    }
+    function substudioValidUid(uid) {
+      return uid.matches('^[a-zA-Z0-9_-]{1,128}$');
+    }
+    // App admins, not Google Cloud IAM. Exact, verified Google sign-ins only.
+    // To revoke an app admin, remove the email here and publish the revised rules.
+    function substudioCanManage() {
+      return request.auth != null
+        && !('tenant' in request.auth.token.firebase)
+        && request.auth.token.firebase.sign_in_provider == 'google.com'
+        && request.auth.token.email_verified == true
+        && request.auth.token.email is string
+        && request.auth.token.email.lower() in [
+          'meirhadad74@gmail.com',
+          'meirhadad75@gmail.com'
+        ];
+    }
+    function substudioDefaultBackupAllowed(database) {
+      let path = /databases/$(database)/documents/meirSubStudioConfigV1/backupPolicy;
+      return !exists(path) || get(path).data.requireApproval == false;
+    }
+    function substudioBackupAllowed(database, uid) {
+      let path = /databases/$(database)/documents/meirSubStudioCloudAccessV1/$(uid);
+      return exists(path) ? get(path).data.status == 'approved' : substudioDefaultBackupAllowed(database);
+    }
+    function substudioBackupOwner(database, uid) {
+      return substudioOwner(uid) && substudioBackupAllowed(database, uid);
+    }
+    function substudioFields(data, names) {
+      return data.keys().hasAll(names) && data.keys().hasOnly(names);
+    }
+    function substudioDigest(value) {
+      return value is string && value.matches('^[a-f0-9]{64}$');
+    }
+    function substudioHeadOk(head) {
+      return substudioFields(head, ['version', 'digest', 'count', 'savedAt'])
+        && head.version is int && head.version == 1
+        && substudioDigest(head.digest)
+        && head.count is int && head.count >= 1 && head.count <= 7
+        && head.savedAt == request.time;
+    }
+    function substudioChunkOk(chunk, head, index) {
+      return index < head.count
+        && substudioFields(chunk, ['digest', 'data'])
+        && chunk.digest == head.digest
+        && chunk.data is bytes && chunk.data.size() > 0
+        && chunk.data.size() <= 640000
+        && (index == head.count - 1 || chunk.data.size() == 640000)
+        && (index != 6 || chunk.data.size() <= 354304); // Total max: 4 MiB.
+    }
+    function substudioSlotReady(database, uid, head, index, slot) {
+      return index >= head.count || substudioChunkOk(
+        getAfter(/databases/$(database)/documents/meirSubStudioBackupV1/$(uid)/substudioChunks/$(slot)).data,
+        head, index);
+    }
+    function substudioAllSlotsReady(database, uid, head) {
+      return substudioSlotReady(database, uid, head, 0, '0')
+        && substudioSlotReady(database, uid, head, 1, '1')
+        && substudioSlotReady(database, uid, head, 2, '2')
+        && substudioSlotReady(database, uid, head, 3, '3')
+        && substudioSlotReady(database, uid, head, 4, '4')
+        && substudioSlotReady(database, uid, head, 5, '5')
+        && substudioSlotReady(database, uid, head, 6, '6');
+    }
+    function substudioWriteChunk(database, uid, slot, chunk) {
+      let head = getAfter(/databases/$(database)/documents/meirSubStudioBackupV1/$(uid)).data;
+      return substudioHeadOk(head) && substudioChunkOk(chunk, head, int(slot));
+    }
+    function substudioTrimChunk(database, uid, slot) {
+      let head = getAfter(/databases/$(database)/documents/meirSubStudioBackupV1/$(uid)).data;
+      return substudioHeadOk(head) && int(slot) >= head.count;
+    }
+    // Permission probe. An authorized batchGet may report this document
+    // missing. There is no need to create it. Unauthorized reads are denied.
+    match /meirSubStudioConfigV1/adminProbe {
+      allow get: if substudioCanManage();
+    }
+    // Metadata only. UID is the path; no email, subtitles, project or backup data here.
+    match /meirSubStudioCloudAccessV1/{uid} {
+      allow get: if substudioOwner(uid) || substudioCanManage();
+      allow create, update: if substudioValidUid(uid) && substudioCanManage()
+        && substudioFields(request.resource.data, ['status', 'updatedAt'])
+        && request.resource.data.status in ['approved', 'suspended']
+        && request.resource.data.updatedAt == request.time;
+    }
+    match /meirSubStudioConfigV1/backupPolicy {
+      allow get: if substudioSignedIn();
+      allow create, update: if substudioCanManage()
+        && substudioFields(request.resource.data, ['requireApproval', 'updatedAt'])
+        && request.resource.data.requireApproval is bool
+        && request.resource.data.updatedAt == request.time;
+    }
+    // A single public, opt-in settings template. No text, scripts, links, or credentials.
+    match /meirSubStudioConfigV1/sharedDefaults {
+      allow get: if true;
+      allow create, update: if substudioCanManage()
+        && substudioFields(request.resource.data, ['assPreset', 'batchSize', 'autoFollow', 'updatedAt'])
+        && request.resource.data.assPreset in ['custom', 'source', 'may', 'april']
+        && request.resource.data.batchSize is int && request.resource.data.batchSize in [20, 35, 50]
+        && request.resource.data.autoFollow is bool
+        && request.resource.data.updatedAt == request.time;
+    }
+    match /meirSubStudioBackupV1/{uid} {
+      allow get: if substudioBackupOwner(database, uid);
+      allow create, update: if substudioBackupOwner(database, uid)
+        && substudioHeadOk(request.resource.data)
+        && substudioAllSlotsReady(database, uid, request.resource.data);
+      match /substudioChunks/{slot} {
+        allow get: if substudioBackupOwner(database, uid) && slot.matches('^[0-6]$');
+        allow create, update: if substudioBackupOwner(database, uid) && slot.matches('^[0-6]$')
+          && substudioWriteChunk(database, uid, slot, request.resource.data);
+        allow delete: if substudioBackupOwner(database, uid) && slot.matches('^[0-6]$')
+          && substudioTrimChunk(database, uid, slot);
+      }
+    }
+  }
+}

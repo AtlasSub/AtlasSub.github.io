@@ -1,0 +1,1188 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net https://accounts.google.com/gsi/client https://apis.google.com 'wasm-unsafe-eval'; connect-src 'self' https://api-inference.modelscope.cn https://openrouter.ai https://generativelanguage.googleapis.com https://api.groq.com https://gen.pollinations.ai https://text.pollinations.ai https://oai.endpoints.kepler.ai.cloud.ovh.net https://catalog.endpoints.ai.ovh.net https://cdn.jsdelivr.net https://accounts.google.com/gsi/ https://openidconnect.googleapis.com/v1/userinfo https://www.googleapis.com/drive/v3/ https://www.googleapis.com/upload/drive/v3/ https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firestore.googleapis.com; frame-src https://accounts.google.com/gsi/ https://meir-substudio.firebaseapp.com/__/auth/; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: blob: https://fonts.gstatic.com; img-src 'self' data: blob:; media-src 'self' blob:; worker-src 'self' blob:; base-uri 'none'; form-action 'none'; object-src 'none'" />
+  <meta name="theme-color" content="#090d16" />
+  <meta name="description" content="Meir SubStudio — סטודיו מקצועי לתרגום, עריכה, עיצוב ואיחוד כתוביות לסרטים וסדרות מאנגלית לעברית תקנית." />
+  <meta name="author" content="מאיר חדד (Meir Hadad)" />
+  <title>Meir SubStudio — סטודיו כתוביות AI</title>
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="./icon.svg" />
+  <link rel="apple-touch-icon" href="./icon.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Assistant:wght@400;600;700;800&family=Heebo:wght@400;600;700;800;900&family=Rubik:ital,wght@0,400;0,600;0,800;1,400;1,700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./styles.css?v=1.8.43" />
+</head>
+<body>
+  <!-- פס טעינה עליון -->
+  <div id="globalLoader" class="global-loader hidden" aria-hidden="true"></div>
+
+  <!-- כותרת עליונה -->
+  <header class="top-header glass">
+    <div class="header-brand">
+      <div class="brand-badge" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9h16v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2zM4 9 3 5l15-3 1 4L4 9zm4-5 3 3m3-4 3 3"/><path d="m10 12 5 3-5 3z"/></svg></div>
+      <div class="brand-meta">
+        <span class="brand-title" dir="ltr">MEIR SUBSTUDIO</span>
+        <span id="projectStatusSub" class="brand-sub" dir="auto">גרור סרטון (גם 4GB+) וקובץ כתוביות (SRT / ASS / VTT)</span>
+      </div>
+    </div>
+
+    <div class="header-actions">
+      <button type="button" id="btnOpenAccount" class="btn btn-sm account-trigger" aria-haspopup="dialog" aria-controls="accountDialog">
+        <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="8" r="3.3"/><path d="M5 20v-1.5A5.5 5.5 0 0 1 10.5 13h3A5.5 5.5 0 0 1 19 18.5V20"/></svg>
+        <span>חשבון</span><span class="account-dot" aria-hidden="true" hidden></span>
+      </button>
+      <button type="button" id="btnLoadVideo" class="btn btn-sm btn-glass" title="טען קובץ וידאו (מנגן קבצים בפורמטים שהדפדפן תומך בהם)">🎥 טען וידאו</button>
+      <button type="button" id="btnLoadSubs" class="btn btn-sm btn-glass" title="טען קובץ כתוביות (SRT / ASS / SSA / VTT)">📝 טען כתוביות</button>
+      <button type="button" id="btnOpenAiModal" class="btn btn-sm btn-primary" title="תרגום AI חכם לעברית תקנית">✨ תרגום AI</button>
+      <button type="button" id="btnOpenQaModal" class="btn btn-sm btn-glass" title="בדיקת מבקר כתוביות (QA / RTL / CPS)">🔍 בקרת איכות</button>
+      <button type="button" id="btnOpenExportModal" class="btn btn-sm btn-accent" title="הורד כתוביות או וידאו MKV עם כתוביות צמודות">⬇️ ייצוא / MKV</button>
+      <button type="button" id="btnToggleDrawer" class="btn btn-sm btn-drawer-toggle" title="פתח / סגור רשימת כתוביות לפי זמן (L)">
+        📋 <span class="hide-xs">שורות</span> <span id="cueCountBadge" class="pill-count">0</span>
+      </button>
+      <button type="button" id="btnOpenSettings" class="icon-btn" title="הגדרות AI, סגנון ברירת מחדל וקיצורים">⚙️</button>
+    </div>
+  </header>
+
+  <dialog id="accountDialog" class="modal-box glass" aria-labelledby="accountTitle">
+    <div class="modal-header">
+      <h3 id="accountTitle">חשבון</h3>
+      <button type="button" class="icon-btn" id="btnCloseAccount" aria-label="סגור מסך חשבון" autofocus>✕</button>
+    </div>
+    <div class="modal-body account-body">
+          <section id="fbBox" class="full-backup-box account-primary" aria-labelledby="fbTitle">
+            <h4 id="fbTitle">גיבוי ראשי · Firebase</h4>
+            <p class="small-note muted">גיבוי פרטי של הכתוביות, ההגדרות, הארכיון והגופנים. הווידאו, מפתחות AI וטיוטות עריכה אינם נשלחים.</p>
+            <p id="fbSetup" class="small-note"><a href="./FIREBASE-SETUP.md" target="_blank" rel="noopener">הוראות הגדרת Firebase לבעל האתר</a></p>
+            <div id="fbLoginChoices" hidden>
+              <div class="btn-row">
+                <button id="fbGoogleSignIn" type="button" class="btn btn-sm google-signin" aria-describedby="fbStatus" disabled><svg aria-hidden="true" width="18" height="18" viewBox="0 0 118 120"><path fill="#4285F4" d="M117.6,61.3636364 C117.6,57.1090909 117.218182,53.0181818 116.509091,49.0909091 L60,49.0909091 L60,72.3 L92.2909091,72.3 C90.9,79.8 86.6727273,86.1545455 80.3181818,90.4090909 L80.3181818,105.463636 L99.7090909,105.463636 C111.054545,95.0181818 117.6,79.6363636 117.6,61.3636364 L117.6,61.3636364 Z"/><path fill="#34A853" d="M60,120 C76.2,120 89.7818182,114.627273 99.7090909,105.463636 L80.3181818,90.4090909 C74.9454545,94.0090909 68.0727273,96.1363636 60,96.1363636 C44.3727273,96.1363636 31.1454545,85.5818182 26.4272727,71.4 L6.38181818,71.4 L6.38181818,86.9454545 C16.2545455,106.554545 36.5454545,120 60,120 L60,120 Z"/><path fill="#FBBC05" d="M26.4272727,71.4 C25.2272727,67.8 24.5454545,63.9545455 24.5454545,60 C24.5454545,56.0454545 25.2272727,52.2 26.4272727,48.6 L26.4272727,33.0545455 L6.38181818,33.0545455 C2.31818182,41.1545455 0,50.3181818 0,60 C0,69.6818182 2.31818182,78.8454545 6.38181818,86.9454545 L26.4272727,71.4 L26.4272727,71.4 Z"/><path fill="#EA4335" d="M60,23.8636364 C68.8090909,23.8636364 76.7181818,26.8909091 82.9363636,32.8363636 L100.145455,15.6272727 C89.7545455,5.94545455 76.1727273,0 60,0 C36.5454545,0 16.2545455,13.4454545 6.38181818,33.0545455 L26.4272727,48.6 C31.1454545,34.4181818 44.3727273,23.8636364 60,23.8636364 L60,23.8636364 Z"/></svg><span id="fbGoogleLabel">התחבר עם Google</span></button>
+              </div>
+              <p class="small-note muted">הכניסה מזהה את החשבון. גיבוי מתחיל רק אחרי שתבחר להפעיל אותו. לא נדרשת הרשאה ל־Google Drive.</p>
+              <details id="fbPasswordOptions" class="fb-password-options" hidden>
+                <summary>כניסה עם דוא״ל וסיסמה לחשבון Firebase קיים</summary>
+            <form id="fbSignIn" class="fb-signin" hidden>
+              <label class="form-group">דוא״ל של חשבון Firebase<input id="fbEmail" class="input-glass" type="email" dir="ltr" autocomplete="username" required maxlength="254"></label>
+              <label class="form-group">סיסמת Firebase<input id="fbPassword" class="input-glass" type="password" dir="ltr" autocomplete="current-password" required maxlength="256"></label>
+              <div><button id="fbSignInButton" type="submit" class="btn btn-xs btn-primary">התחבר ל-Firebase</button></div>
+            </form>
+              </details>
+            </div>
+            <div id="fbActions" hidden>
+              <div class="account-identity">
+                <span class="account-connected" id="fbSignedLabel">מחובר</span>
+                <bdi id="fbAccount"></bdi>
+                <span class="account-admin-badge" id="fbAdminBadge" hidden>מנהל SubStudio</span>
+              </div>
+              <p class="small-note fb-uid-row"><span>מזהה חשבון (UID):</span> <bdi id="fbUid" dir="ltr"></bdi>
+                <button id="fbCopyUid" type="button" class="btn btn-xs btn-glass">העתק UID</button>
+              </p>
+              <div class="btn-row">
+                <button id="fbSave" type="button" class="btn btn-xs btn-primary">הפעל גיבוי אוטומטי</button>
+                <button id="fbRestore" type="button" class="btn btn-xs btn-glass">שחזר מענן</button>
+                <button id="fbCheck" type="button" class="btn btn-xs btn-glass">בדוק את העותק בענן</button>
+                <button id="fbSignOut" type="button" class="btn btn-xs btn-glass">התנתק</button>
+              </div>
+            </div>
+            <p id="fbStatus" class="qa-notice" role="status">גיבוי הענן כבוי. העריכה נשמרת במכשיר.</p>
+            <p id="fbLast" class="small-note muted"></p>
+            <button id="fbRecovery" type="button" class="btn btn-xs btn-glass" hidden>הורד את עותק הבטיחות מלפני השחזור</button>
+            <details id="fbAdminBox" class="full-backup-box" hidden>
+              <summary>ניהול SubStudio</summary>
+              <p class="small-note muted">ניהול הגישה לגיבוי ועריכת תבנית מוצעת. אין כאן גישה לכתוביות, פרויקטים או גיבויים של אחרים.</p>
+              <p id="fbAdminStatus" class="qa-notice" role="status"></p>
+              <div class="btn-row">
+                <button id="fbAdminRefresh" type="button" class="btn btn-xs btn-glass">רענן הרשאת ניהול</button>
+              </div>
+              <div id="fbAdminControls" class="fb-admin-controls" hidden>
+                <section class="panel-section" aria-labelledby="fbAdminAccessTitle">
+                  <h4 id="fbAdminAccessTitle">גישה לגיבוי לפי חשבון</h4>
+                  <p class="small-note muted">בקש מהמשתמש להעתיק את ה־UID שמוצג לו אחרי התחברות, או העתק אותו מ־Authentication. הקלדה של UID לא בודקת אם החשבון קיים.</p>
+                  <label class="form-group" for="fbAdminUid">מזהה חשבון (UID)</label>
+                  <input id="fbAdminUid" class="input-glass" type="text" maxlength="128" dir="ltr" spellcheck="false" autocomplete="off" />
+                  <div class="btn-row">
+                    <button id="fbAdminLookup" type="button" class="btn btn-xs btn-glass">בדוק גישה</button>
+                    <button id="fbAdminApprove" type="button" class="btn btn-xs btn-primary" disabled>אשר גישה</button>
+                    <button id="fbAdminSuspend" type="button" class="btn btn-xs btn-glass" disabled>השעה גישה</button>
+                  </div>
+                  <p class="small-note fb-uid-row" id="fbAdminSelectedUidRow" hidden><span>מזהה שנבדק:</span> <bdi dir="ltr" id="fbAdminSelectedUid"></bdi></p>
+                  <p id="fbAdminAccessStatus" class="small-note" role="status"></p>
+                </section>
+                <section class="panel-section" aria-labelledby="fbAdminPolicyTitle">
+                  <h4 id="fbAdminPolicyTitle">מדיניות גיבוי</h4>
+                  <p class="small-note muted">אישור מראש חוסם קריאה ושמירה בענן לחשבונות שלא אושרו. לפני ההפעלה, אשר מי שצריך להמשיך לגבות. שינוי לא מוחק נתונים ולא עוצר עריכה מקומית.</p>
+                  <label class="toggle-card compact-toggle"><input type="checkbox" id="fbAdminRequire" disabled /><span>דרוש אישור מראש לכל חשבון Firebase</span></label>
+                  <button id="fbAdminSavePolicy" type="button" class="btn btn-xs btn-glass" disabled>שמור מדיניות</button>
+                </section>
+                <section class="panel-section" aria-labelledby="fbAdminDefaultsTitle">
+                  <h4 id="fbAdminDefaultsTitle">תבנית הגדרות מוצעת</h4>
+                  <p class="small-note muted">התבנית גלויה לכולם. היא אינה מכילה טקסט, כתוביות או מפתחות, ואינה משנה הגדרות עד שמשתמש בוחר להחיל אותה.</p>
+                  <div class="form-grid-2">
+                    <label class="form-group">עיצוב ASS<select id="fbAdminPreset" class="input-glass" disabled><option value="custom">עיצוב מותאם אישית</option><option value="source">עיצוב מקור</option><option value="may">תבנית מאי</option><option value="april">תבנית אפריל</option></select></label>
+                    <label class="form-group">שורות בכל קבוצת תרגום<select id="fbAdminBatch" class="input-glass" disabled><option value="20">20</option><option value="35" selected>35</option><option value="50">50</option></select></label>
+                  </div>
+                  <label class="toggle-card compact-toggle"><input type="checkbox" id="fbAdminFollow" checked disabled /><span>עקוב אחרי הכתובית המתנגנת</span></label>
+                  <button id="fbAdminSaveDefaults" type="button" class="btn btn-xs btn-primary" disabled>פרסם תבנית מוצעת</button>
+                </section>
+              </div>
+            </details>
+          </section>
+          <details id="cloudBox" class="full-backup-box">
+            <summary>גיבוי נוסף: Google Drive (אופציונלי)</summary>
+            <p class="small-note muted">כבוי כברירת מחדל. שומר ב-Drive באזור פרטי של האפליקציה את הפרויקט הפעיל, נקודת הצפייה וההעדפות. לא מועלים הסרטון, מפתחות API, גופנים מקומיים, גרסאות בשם או הארכיון המקומי. הנתונים אינם מוצפנים מקצה לקצה.</p>
+            <p class="small-note muted">כשהכרטיסייה פתוחה ומחוברת, האתר בודק ומעלה עדכונים בערך כל 15 שניות. שינוי שהגיע ממכשיר אחר יוצג לשחזור, ולא יחליף עבודה פתוחה לבד. בחוסר חיבור העבודה נשמרת מקומית.</p>
+            <p class="small-note muted">נכנסים עם חשבון Google ומאשרים גישה לתיקיית האפליקציה הפרטית בלבד, בלי להזין פרטי הגדרה.</p>
+            <p class="small-note muted" id="cloudSetupHint" hidden><a href="./GOOGLE-DRIVE-SETUP.md" target="_blank" rel="noopener">הוראות הפעלה לבעל האתר</a></p>
+            <div class="btn-row">
+              <button id="cloudConnect" type="button" class="btn btn-xs btn-glass" hidden disabled>התחבר ל־Drive</button>
+              <button id="cloudSwitch" type="button" class="btn btn-xs btn-glass" hidden>החלף חשבון</button>
+              <button id="cloudDisconnect" type="button" class="btn btn-xs btn-glass" hidden>עצור סנכרון</button>
+              <button id="cloudSyncNow" type="button" class="btn btn-xs btn-glass" hidden>בדוק עכשיו</button>
+            </div>
+            <p class="qa-notice" id="cloudStatus" role="status"></p>
+            <div id="cloudChoices" hidden class="group-form">
+              <p class="small-note muted">עד שבוחרים, העבודה המקומית והעותקים בענן נשמרים בנפרד.</p>
+              <div id="cloudHeads" class="group-preview"></div>
+              <section id="cloudRemotePreview" hidden aria-label="השוואת עותק בענן">
+                <h5 id="cloudRemoteTitle"></h5>
+                <p id="cloudRemoteMeta" class="small-note muted"></p>
+                <div id="cloudRemoteDiff" class="group-preview"></div>
+                <div class="btn-row">
+                  <button id="cloudApplyRemote" type="button" class="btn btn-xs btn-primary">שחזר את העותק שנבדק</button>
+                  <button id="cloudCancelRemote" type="button" class="btn btn-xs btn-glass">סגור השוואה</button>
+                </div>
+              </section>
+              <div class="btn-row"><button id="cloudUseLocal" type="button" class="btn btn-xs btn-glass">השתמש בעבודה מהמכשיר</button></div>
+            </div>
+            <details id="cloudRecovery" hidden>
+              <summary>עותקי בטיחות מקומיים מלפני שחזור</summary>
+              <div id="cloudRecoveryList" class="group-preview"></div>
+            </details>
+          </details>
+    </div>
+  </dialog>
+
+  <!-- אזור העבודה הראשי -->
+  <div class="workspace-shell">
+    <!-- במה מרכזית: נגן הווידאו + עריכה חיה על הווידאו -->
+    <main class="stage-column" id="playerShell">
+      <div id="playingFile" class="playing-file" hidden>
+        <span class="playing-file-icon" aria-hidden="true"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="m10 9 5 3-5 3z"/></svg></span>
+        <div class="playing-file-body"><span class="playing-file-kicker">קובץ הווידאו בנגן</span><bdi id="playingFileName" dir="auto" class="playing-file-name"></bdi></div>
+      </div>
+      <div id="videoStage" class="video-stage">
+        <!-- מסך פתיחה / גרירה כשאין וידאו -->
+        <div id="emptyDropZone" class="drop-zone">
+          <div class="drop-zone-card glass">
+            <div class="drop-icon">🎞️</div>
+            <h2>גרור לכאן סרטון וקובץ כתוביות</h2>
+            <p class="muted">קריאה מהדיסק ללא העלאה לשרת. האתר יכול לשמור עותק מקומי עד 512 MB לרענון. אפשר להסיר אותו בהגדרות. ניגון וידאו תלוי בקודקים שהדפדפן תומך בהם. כתוביות: SRT, ASS, SSA, VTT, SBV.</p>
+            <div class="btn-row center">
+              <button type="button" id="btnHeroVideo" class="btn btn-primary">🎥 בחר קובץ וידאו</button>
+              <button type="button" id="btnHeroSubs" class="btn btn-accent">📝 בחר קובץ כתוביות</button>
+              <button type="button" id="btnCreateBlankSub" class="btn btn-glass">➕ התחל כתוביות מאפס</button>
+            </div>
+            <div id="reconnectVideoBanner" class="reconnect-banner hidden">
+              <div class="reconnect-info">
+                <strong>🔄 כדי לשחזר את הסרטון האחרון, בחר אותו מחדש או אשר גישה לקובץ:</strong>
+                <span id="reconnectVideoName" class="small-note"></span>
+              </div>
+              <div class="btn-row">
+                <button type="button" id="btnReconnectVideo" class="btn btn-sm btn-accent">▶️ חבר מחדש והמשך צפייה</button>
+                <button type="button" id="btnForgetVideoHandle" class="btn btn-xs btn-danger" title="נתק קישור לסרטון זה בלבד">✕ נתק</button>
+              </div>
+            </div>
+            <div id="mkvCodecHint" class="codec-note">🔒 העריכות נשמרות בדפדפן. מומלץ לשמור עותק של הפרויקט לפני ניקוי נתוני האתר או החלפת מכשיר.</div>
+          </div>
+        </div>
+
+        <!-- אלמנט הווידאו -->
+        <video id="videoPlayer" class="video-el hidden" disablepictureinpicture disableremoteplayback playsinline preload="metadata" draggable="false"></video>
+        <div id="videoDragTime" class="video-drag-time hidden" dir="ltr" aria-hidden="true"></div>
+        <div id="cueDragLayer" class="cue-drag-layer hidden" aria-hidden="true"></div>
+        <aside id="cueDragNotice" class="cue-drag-notice hidden" aria-label="מיקום כתובית">
+          <p id="cueDragStatus" role="status"></p>
+          <div id="cueDragChoices" class="btn-row"></div>
+        </aside>
+        <audio id="previewAudio" preload="auto" hidden></audio>
+
+        <!-- שכבת הכתובית החיה על הווידאו (ניתנת ללחיצה ועריכה ישירה!) -->
+        <div id="subtitleOverlayLayer" class="sub-overlay-layer hidden" data-align="2">
+          <div id="activeSubDisplay" class="sub-live-captions hidden"></div>
+        </div>
+
+        <!-- מחוון תרגום פינתי בתצוגת החלון -->
+        <div id="aiVideoStatus" class="ai-video-status hidden" role="status"></div>
+
+        <!-- חלון עריכה צף ישירות על הסרטון כשעוצרים לערוך -->
+        <div id="onVideoEditor" class="on-video-editor glass hidden" role="dialog" aria-label="עריכת כתובית חיה על הסרטון">
+          <div class="ove-top-bar">
+            <div class="ove-meta">
+              <span id="oveCueBadge" class="badge badge-accent">#1</span>
+              <span id="oveTimeRange" class="mono-tag" dir="ltr">00:00:00.000 → 00:00:03.000</span>
+              <span id="oveCpsBadge" class="badge">0 CPS</span>
+            </div>
+            <div class="ove-actions-top">
+              <button type="button" id="btnOvePrevCue" class="btn btn-xs btn-glass" title="שמור ועבור לשורה הקודמת">⏮ קודמת</button>
+              <button type="button" id="btnOveNextCue" class="btn btn-xs btn-glass" title="שמור ועבור לשורה הבאה">הבאה ⏭</button>
+              <button type="button" id="btnOveAiLine" class="btn btn-xs btn-primary" title="תרגם כתובית אחת עם המנוע שנבחר ידנית, ללא גיבוי" aria-describedby="oveAiRoute">✨ AI</button>
+              <button type="button" id="btnOveSwapOrig" class="btn btn-xs btn-glass" title="הצג/החזר טקסט מקור">🇬🇧 מקור</button>
+              <button type="button" id="btnOveDeleteCue" class="btn btn-xs btn-ove-delete" aria-label="מחק כתובית זו" title="מחק כתובית זו">
+                <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5m4-5v5" /></svg><span>מחק כתובית</span>
+              </button>
+            </div>
+          </div>
+
+          <p id="oveAiRoute" class="ove-ai-route small-note muted"></p>
+          <div class="ove-once-row">
+            <select id="oveOnceModel" class="input-glass ove-once-model" dir="ltr" title="בחר מודל לתרגום חד-פעמי של השורה, בלי לשנות את ברירת המחדל"></select>
+            <button type="button" id="btnOveAiOnce" class="btn btn-xs btn-glass" title="תרגם את השורה במודל שנבחר כאן בלבד, ללא גיבוי ובלי לשנות הגדרות">✨ תרגם במודל זה</button>
+            <button type="button" id="btnOveRestorePrev" class="btn btn-xs btn-glass" title="שחזר את התרגום הקודם של השורה, אם קיים">↩️ תרגום קודם</button>
+            <button type="button" id="btnOveRevertSource" class="btn btn-xs btn-glass" title="החזר לשורה את טקסט המקור האנגלי">🇬🇧 חזרה למקור</button>
+          </div>
+          <p id="oveAiRunStatus" class="ove-ai-route small-note" role="status"></p>
+          <div id="oveOrigPreview" class="ove-orig-line hidden" dir="ltr"></div>
+
+          <textarea id="oveTextInput" class="ove-textarea" rows="2" dir="rtl" placeholder="הקלד או ערוך את הכתובית בעברית..."></textarea>
+
+          <details id="oveQa" class="ove-qa">
+            <summary id="oveQaSummary">בקרת איכות לכתובית</summary>
+            <div class="ove-qa-body">
+              <div id="oveQaWidth"></div>
+              <ul id="oveQaFindings" class="qa-findings"></ul>
+              <p id="oveQaManual" class="small-note muted" hidden>אין תיקון אוטומטי מתאים לכל הערה. אפשר לערוך את הטקסט מעל או לעדכן את הזמנים כאן.</p>
+              <details id="oveQaTimes">
+                <summary>עריכה מדויקת של זמנים</summary>
+                <div class="ove-qa-times">
+                  <label>התחלה <input id="oveQaStart" type="text" dir="ltr" class="input-glass" placeholder="00:00:00,000" aria-describedby="oveQaTimeHint"></label>
+                  <label>סיום <input id="oveQaEnd" type="text" dir="ltr" class="input-glass" placeholder="00:00:00,000" aria-describedby="oveQaTimeHint"></label>
+                  <button id="btnOveQaTimes" type="button" class="btn btn-xs btn-glass">עדכן זמנים בטיוטה</button>
+                </div>
+                <div id="ovePlayheadTimes" class="btn-row" hidden>
+                  <button id="btnOveStartNow" type="button" class="btn btn-xs btn-glass">התחלה מנקודת הנגן</button>
+                  <button id="btnOveEndNow" type="button" class="btn btn-xs btn-glass">סיום מנקודת הנגן</button>
+                </div>
+                <p id="oveQaTimeHint" class="small-note muted">אפשר להקליד שניות או זמן בתבנית 00:00:00,000.</p>
+              </details>
+              <div id="oveQaActions" class="btn-row"></div>
+              <div id="oveQaPreview" hidden></div>
+              <div class="btn-row"><button id="btnOveQaUndo" type="button" class="btn btn-xs btn-glass" hidden>↩ בטל תיקון QA אחרון</button></div>
+              <div id="oveQaRestore" class="ove-qa-restore" hidden>
+                <p id="oveQaRestoreNote" class="small-note muted"></p>
+                <button id="btnOveQaRestore" type="button" class="btn btn-xs btn-glass">↩ החזר לפני תיקון ה-QA</button>
+              </div>
+              <p id="oveQaNotice" class="qa-notice" role="status" hidden></p>
+            </div>
+          </details>
+
+          <!-- סרגל עיצוב מלא לכתובית (נטוי, מודגש, זווית/הטיה, צבע, מרכאות, מיקום) -->
+          <div class="ove-style-bar">
+            <button type="button" class="style-chip" data-ove-toggle="bold" title="מודגש (Bold)"><strong>B</strong></button>
+            <button type="button" class="style-chip" data-ove-toggle="italic" title="קו נטוי (Italic)"><em>I</em></button>
+            <button type="button" class="style-chip" data-ove-toggle="underline" title="קו תחתון"><u>U</u></button>
+            <button type="button" id="btnOveQuotes" class="style-chip" title="עטוף במרכאות עבריות ״״">״״</button>
+            <button type="button" id="btnOveRtlFix" class="style-chip" title="תקן פיסוק RTL בשורה זו">RTL✓</button>
+
+            <label class="style-inline-ctrl" title="צבע טקסט">
+              🎨
+              <input type="color" id="oveColorInput" value="#ffffff" />
+            </label>
+
+            <label class="style-inline-ctrl" title="הטיה / טקסט על הצד (מעלות ASS \frz)">
+              📐 <input type="range" id="oveRotateRange" min="-90" max="90" step="1" value="0" />
+              <span id="oveRotateVal" class="mono-mini">0°</span>
+            </label>
+
+            <select id="oveAlignSelect" class="style-select" title="מיקום כתובית על המסך (ASS \an)">
+              <option value="2">⬇️ תחתית מרכז</option>
+              <option value="8">⬆️ עליון מרכז</option>
+              <option value="5">⏺️ אמצע מסך</option>
+              <option value="3">↘️ תחתית ימין</option>
+              <option value="1">↙️ תחתית שמאל</option>
+              <option value="9">↗️ עליון ימין</option>
+              <option value="7">↖️ עליון שמאל</option>
+              <option value="6">➡️ אמצע ימין</option>
+              <option value="4">⬅️ אמצע שמאל</option>
+            </select>
+
+            <label class="style-inline-ctrl">רקע לכתובית
+              <select id="oveBackgroundMode" class="style-select">
+                <option value="inherit">לפי העיצוב</option>
+                <option value="box">עם רקע</option>
+                <option value="off">בלי רקע</option>
+              </select>
+            </label>
+            <label class="style-inline-ctrl">צבע רקע <input type="color" id="oveBackgroundColor" value="#000000" /></label>
+            <button type="button" id="btnResetCuePosition" class="btn btn-xs btn-glass" hidden>אפס מיקום לגרסת המקור</button>
+            <button type="button" id="btnOveResetStyle" class="btn btn-xs btn-glass" title="אפס סגנון שורה לברירת מחדל">↩️</button>
+          </div>
+
+          <div id="oveBackgroundDemo" class="ove-background-demo" hidden>
+            <span>תצוגת רקע בטיוטה</span><output id="oveBackgroundSample" dir="auto"></output>
+          </div>
+          <p id="oveAppearanceNotice" class="small-note muted" role="status" hidden></p>
+          <div class="ove-bottom-bar">
+            <div class="ove-timing-nudges">
+              <button type="button" class="btn btn-xs btn-glass" data-nudge-start="-100" title="הקדם התחלה ב-0.1 שניה">התחלה -</button>
+              <button type="button" class="btn btn-xs btn-glass" data-nudge-start="100" title="אחר התחלה ב-0.1 שניה">התחלה +</button>
+              <button type="button" class="btn btn-xs btn-glass" data-nudge-end="-100" title="קצר סיום ב-0.1 שניה">סיום -</button>
+              <button type="button" class="btn btn-xs btn-glass" data-nudge-end="100" title="הארך סיום ב-0.1 שניה">סיום +</button>
+            </div>
+            <div class="btn-row">
+              <button type="button" id="btnOveQaReturn" class="btn btn-xs btn-glass" hidden>שמור וחזור לדוח</button>
+              <button type="button" id="btnOveCancel" class="btn btn-xs btn-glass">ביטול (Esc)</button>
+              <button type="button" id="btnOveSaveResume" class="btn btn-xs btn-accent">▶ שמור והמשך צפייה (Ctrl+Enter)</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- שכבת גרירה צפה -->
+        <div id="dragOverlay" class="drag-overlay hidden">
+          <div class="drag-overlay-box">📥 שחרר כאן כדי לטעון וידאו או כתוביות</div>
+        </div>
+      </div>
+
+      <!-- סרגל שליטה מקצועי לנגן הווידאו -->
+      <section class="player-controls glass">
+        <div class="timeline-row" dir="ltr" title="גרירה על תמונה ריקה משנה את הזמן. גרירה עם העכבר על כתובית משנה את מיקומה.">
+          <span id="curTimeLbl" class="time-mono" dir="ltr">00:00:00</span>
+          <div class="scrubber-wrap">
+            <input type="range" id="videoScrubber" class="scrubber" dir="ltr" aria-label="מיקום בווידאו" min="0" max="1000" value="0" step="1" />
+          </div>
+          <span id="durTimeLbl" class="time-mono" dir="ltr">00:00:00</span>
+        </div>
+
+        <div class="controls-bar">
+          <div class="ctrl-group">
+            <button type="button" id="btnPlayPause" class="btn btn-sm btn-primary" aria-label="נגן" title="נגן / השהה (Space)">▶️</button>
+            <button type="button" id="btnSeekBack" class="btn btn-sm btn-glass" title="אחורה 3 שניות (←)">⏪ 3ש׳</button>
+            <button type="button" id="btnSeekFwd" class="btn btn-sm btn-glass" title="קדימה 3 שניות (→)">3ש׳ ⏩</button>
+            <button type="button" id="btnPrevCue" class="btn btn-sm btn-glass" title="כתובית קודמת ([)">⏮ שורה</button>
+            <button type="button" id="btnNextCue" class="btn btn-sm btn-glass" title="כתובית הבאה (])">שורה ⏭</button>
+          </div>
+
+          <div class="ctrl-group" id="subtitleEditCommands">
+            <button type="button" id="btnEditCurrentOnVideo" class="btn btn-sm btn-accent" title="עצור וערוך את הכתובית הנוכחית על הווידאו (E)">✏️ ערוך כתובית עכשיו</button>
+            <button type="button" id="btnAddCueHere" class="btn btn-sm btn-glass" title="הוסף כתובית חדשה בנקודת הזמן הנוכחית">➕ הוסף כאן</button>
+            <button type="button" id="btnUndo" class="icon-btn" title="בטל (Ctrl+Z)" disabled>↩️</button>
+            <button type="button" id="btnRedo" class="icon-btn" title="בצע שוב (Ctrl+Y)" disabled>↪️</button>
+          </div>
+
+          <div class="ctrl-group player-av">
+            <label for="playerVolume" class="small-note muted">עוצמת שמע</label>
+            <button type="button" id="btnMuteVideo" class="icon-btn" aria-label="השתק שמע" aria-pressed="false" title="השתק / בטל השתקה (M)">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 4 5 9H2v6h3l6 5V4Z"/><path class="sound-wave" d="M15 9a4 4 0 0 1 0 6m3-9a8 8 0 0 1 0 12"/><path class="sound-slash" d="m15 9 6 6m0-6-6 6"/></svg>
+            </button>
+            <input type="range" id="playerVolume" class="player-volume" min="0" max="100" step="1" value="100" dir="ltr" aria-label="עוצמת שמע" />
+            <output id="playerVolumePct" for="playerVolume" class="mono-mini" dir="ltr">100%</output>
+            <span id="playerHardwareVolumeHint" class="small-note muted hidden">שנה עוצמה מכפתורי המכשיר.</span>
+            <select id="playbackRateSel" class="compact-select" title="מהירות ניגון">
+              <option value="0.5">0.5x</option>
+              <option value="0.75">0.75x</option>
+              <option value="1" selected>1.0x</option>
+              <option value="1.25">1.25x</option>
+              <option value="1.5">1.5x</option>
+              <option value="2">2.0x</option>
+            </select>
+            <button type="button" id="btnToggleSubVisible" class="icon-btn active-soft" title="הצג / הסתר כתוביות על המסך">💬</button>
+            <button type="button" id="btnTheater" class="btn btn-xs btn-glass" aria-pressed="false" title="מצב קולנוע בלי סרגל. ליציאה: Esc, לחיצה כפולה או הקשה כפולה מחוץ לכתוביות.">מצב קולנוע</button>
+            <button type="button" id="btnFullscreen" class="icon-btn" aria-label="מסך מלא" aria-pressed="false" title="מסך מלא (F). לחץ על כתובית שמוצגת כדי לערוך.">⛶</button>
+          </div>
+        </div>
+
+        <div id="mediaTrackControls" class="media-track-controls hidden">
+          <div class="ctrl-group">
+            <label for="audioTrackSelect">🔊 שפת שמע</label>
+            <select id="audioTrackSelect" class="compact-select" disabled>
+              <option value="original">ברירת המחדל של הקובץ</option>
+            </select>
+            <button type="button" id="btnDiscoverTracks" class="btn btn-xs btn-glass">סרוק רצועות</button>
+          </div>
+          <div id="embeddedSubControls" class="ctrl-group hidden">
+            <label for="embeddedSubSelect">💬 כתוביות מהווידאו</label>
+            <select id="embeddedSubSelect" class="compact-select" aria-describedby="embeddedSubStatus"></select>
+            <button type="button" id="btnImportEmbedded" class="btn btn-xs btn-glass">טען לעריכה</button>
+          </div>
+          <p id="embeddedSubStatus" class="small-note muted" role="status"></p>
+          <p id="mediaTrackStatus" class="small-note muted" aria-live="polite"></p>
+          <p id="mediaQualityStatus" class="small-note muted" hidden></p>
+          <p id="videoMemoryStatus" class="small-note muted" role="status"></p>
+        </div>
+
+        <!-- סרגל סגנון גלובלי מהיר + מידע על רצועות הווידאו -->
+        <div class="quick-style-strip" id="subtitleStyleControls">
+          <div class="qs-group">
+            <label class="qs-label" for="quickAssTypography">עיצוב כתוביות:</label>
+            <select id="quickAssTypography" class="compact-select">
+              <option value="custom" selected>מותאם אישית</option>
+              <option value="source">עיצוב המקור</option>
+              <option value="may">תבנית מאי</option>
+              <option value="april">תבנית אפריל</option>
+            </select>
+            <label class="qs-label" for="globalFontSel">גופן:</label>
+            <select id="globalFontSel" class="compact-select" title="גופן לדיאלוג בתצוגה, ב-ASS וב-MKV עם מסלול ASS">
+              <option value="">Heebo (גופן חלופי)</option>
+              <option value="Heebo">Heebo</option>
+              <option value="Narkisim" selected>Narkisim (קלאסי לכתוביות)</option>
+              <option value="David">David</option>
+              <option value="FrankRuehl">FrankRuehl</option>
+              <option value="Rubik">Rubik</option>
+              <option value="Assistant">Assistant</option>
+              <option value="Arial">Arial (תחליף תואם ב-ASS)</option>
+            </select>
+            <span id="playbackFontStatus" class="muted" role="status" hidden></span>
+            <label class="qs-label" for="globalFontSize">גודל כתובית:</label>
+            <input type="range" id="globalFontSize" min="16" max="54" value="37" class="mini-range" />
+            <output id="globalFontSizeVal" class="mono-mini" for="globalFontSize">37</output>
+            <label class="style-inline-ctrl" title="עובי הקו מסביב לאותיות או ריווח הרקע">
+              <span id="globalOutlineLabel">עובי מתאר</span>
+              <input type="range" id="globalOutlineSize" min="0" max="10" step="0.1" value="4" class="mini-range" aria-labelledby="globalOutlineLabel" />
+              <output id="globalOutlineSizeVal" class="mono-mini" for="globalOutlineSize">4</output>
+            </label>
+            <label class="qs-color" title="צבע כתובית ראשי">
+              צבע <input type="color" id="globalTextColor" value="#ffffff" />
+            </label>
+            <label class="qs-color" title="צבע קו מתאר">
+              <span id="globalOutlineColorLabel">צבע מתאר</span> <input type="color" id="globalOutlineColor" value="#000000" aria-labelledby="globalOutlineColorLabel" />
+            </label>
+            <label class="qs-check" title="תיבת רקע מאחורי הכתובית">
+              <input type="checkbox" id="globalBgBoxCheck" /> תיבת רקע
+            </label>
+            <details class="subtitle-advanced-settings">
+              <summary>⚙️ עיצוב מתקדם</summary>
+              <div class="subtitle-advanced-grid">
+                <label class="qs-check" title="Bold — מודגש"><input type="checkbox" id="globalBoldCheck" checked /> מודגש</label>
+                <label class="qs-check" title="Italic — נטוי"><input type="checkbox" id="globalItalicCheck" /> נטוי</label>
+                <label class="qs-check" title="Underline — קו תחתון"><input type="checkbox" id="globalUnderlineCheck" /> קו תחתון</label>
+                <label class="style-inline-ctrl" title="עומק הצל בכתוביות">
+                  צל <input type="range" id="globalShadowSize" min="0" max="10" step="0.5" value="1.5" class="mini-range" />
+                  <span id="globalShadowSizeVal" class="mono-mini">1.5</span>
+                </label>
+                <label class="style-inline-ctrl" title="מיקום ברירת המחדל של הכתוביות על המסך">
+                  מיקום
+                  <select id="globalAlignSel" class="compact-select">
+                    <option value="1">תחתון שמאל</option>
+                    <option value="2" selected>תחתון מרכז</option>
+                    <option value="3">תחתון ימין</option>
+                    <option value="4">אמצע שמאל</option>
+                    <option value="5">אמצע מרכז</option>
+                    <option value="6">אמצע ימין</option>
+                    <option value="7">עליון שמאל</option>
+                    <option value="8">עליון מרכז</option>
+                    <option value="9">עליון ימין</option>
+                  </select>
+                </label>
+                <label class="style-inline-ctrl" title="שוליים שמאל (0–500)">שול שמאל <input type="number" id="globalMarginL" min="0" max="500" step="1" value="60" class="mini-num" /></label>
+                <label class="style-inline-ctrl" title="שוליים ימין (0–500)">שול ימין <input type="number" id="globalMarginR" min="0" max="500" step="1" value="60" class="mini-num" /></label>
+                <label class="style-inline-ctrl" title="שוליים אנכיים (0–500)">שול אנכי <input type="number" id="globalMarginV" min="0" max="500" step="1" value="55" class="mini-num" /></label>
+              </div>
+              <button type="button" class="btn btn-xs btn-glass" id="btnRecommendedSubtitleStyle">אפס לעיצוב מומלץ</button>
+            </details>
+            <p class="small-note muted subtitle-style-hint" id="subtitleStyleHint" aria-live="polite">שינוי באחד הפקדים מפעיל מיד עיצוב מותאם אישית. אפשר לחזור לתבנית או לעיצוב המקור בלי למחוק את ההגדרות.</p>
+            <p class="small-note subtitle-style-hint style-preview-status" id="subtitleStylePreviewStatus" role="status" hidden></p>
+          </div>
+          <div id="videoTrackSummary" class="qs-meta muted">אין קובץ וידאו טעון</div>
+        </div>
+      </section>
+
+      <dialog id="fullscreenSubtitleDialog" class="fullscreen-subtitle-dialog" aria-labelledby="fullscreenSubtitleTitle">
+        <div class="fs-editor-header">
+          <h3 id="fullscreenSubtitleTitle">עריכת כתוביות</h3>
+          <button type="button" id="btnCloseFullscreenSubtitles" class="btn btn-sm btn-glass" autofocus>חזרה לצפייה</button>
+        </div>
+        <div id="fullscreenEditorContent" class="fs-editor-content">
+          <div id="fullscreenEditActions" class="fs-edit-actions"></div>
+          <div id="fullscreenCueEditor"></div>
+          <p id="fullscreenCueHint" class="small-note muted">בחר שורה לעריכה או הוסף כתובית בזמן הנוכחי.</p>
+          <details id="fullscreenCueList" class="fs-edit-section">
+            <summary>כל השורות, סנכרון וחיפוש</summary>
+          </details>
+          <details id="fullscreenStyle" class="fs-edit-section">
+            <summary>עיצוב כל הכתוביות</summary>
+          </details>
+          <details id="fullscreenTracks" class="fs-edit-section">
+            <summary>רצועות שמע וכתוביות</summary>
+          </details>
+          <details id="editorPlayback" class="fs-edit-section">
+            <summary>פקדי ניגון ויציאה ממסך מלא</summary>
+            <div class="editor-playback-controls">
+              <div id="editorPlaybackTimeline"></div>
+              <div id="editorPlaybackTransport" class="ctrl-group"></div>
+              <div id="editorPlaybackAv" class="ctrl-group"></div>
+              <button type="button" id="btnExitFullscreenEditor" class="btn btn-sm btn-glass">צא ממסך מלא</button>
+            </div>
+          </details>
+        </div>
+        <div id="fullscreenUtility"></div>
+        <div id="fullscreenEditorToasts" class="fs-editor-toasts" role="status"></div>
+      </dialog>
+    </main>
+
+    <!-- חלון צד מתקפל לשורות הכתוביות (סגור כברירת מחדל! נפתח רק בלחיצה על כפתור) -->
+    <aside id="subtitleDrawer" class="sub-drawer glass closed" aria-label="רשימת כתוביות לפי זמן">
+      <div class="drawer-header">
+        <div class="drawer-title-wrap">
+          <h3>📋 שורות כתוביות לפי זמן</h3>
+          <span id="drawerSummaryBadge" class="badge">0 שורות</span>
+        </div>
+        <button type="button" id="btnCloseDrawer" class="icon-btn" title="סגור חלון צד (L)">✕</button>
+      </div>
+
+      <!-- חיפוש, סינון וסנכרון זמן -->
+      <div class="drawer-tools">
+        <div class="drawer-search-row">
+          <input type="search" id="drawerSearchInput" class="input-glass" placeholder="🔍 חפש בטקסט המקור או התרגום..." />
+          <select id="drawerFilterSel" class="compact-select">
+            <option value="all">הכל</option>
+            <option value="untranslated">טרם תורגם</option>
+            <option value="qa">בעיות QA</option>
+            <option value="styled">מעוצב מיוחד</option>
+          </select>
+        </div>
+        <div class="drawer-action-row">
+          <button type="button" id="btnDrawerAddCue" class="btn btn-xs btn-primary">➕ שורה</button>
+          <button type="button" id="btnDrawerShiftTime" class="btn btn-xs btn-glass" title="הזזת זמנים, טווח או סנכרון בשתי נקודות">⏱️ סנכרון זמן</button>
+          <button type="button" id="btnGroupSelect" class="btn btn-xs btn-glass" aria-pressed="false">בחירת שורות</button>
+          <button type="button" id="btnDrawerFindReplace" class="btn btn-xs btn-glass">🔁 החלף</button>
+          <button type="button" id="btnRecoverAssLines" class="btn btn-xs btn-glass" title="השווה לקובץ ASS המקורי והוסף רק שורות שתבחר">שחזר שורות חסרות מ-ASS</button>
+          <button type="button" id="btnDrawerAutoFollow" class="btn btn-xs btn-glass active-soft" title="עקוב אוטומטית אחרי השורה המתנגנת">🎯 עקוב</button>
+        </div>
+      </div>
+
+      <div id="groupBar" class="group-bar" hidden>
+        <span id="groupCount" class="small-note" role="status"></span>
+        <button type="button" id="btnGroupFrom" class="btn btn-xs btn-glass">מהשורה שסומנה עד הסוף</button>
+        <button type="button" id="btnGroupStyle" class="btn btn-xs btn-glass">העתקת עיצוב</button>
+        <button type="button" id="btnGroupClear" class="btn btn-xs btn-glass">נקה בחירה</button>
+      </div>
+
+      <!-- רשימת השורות המסודרת לפי זמן -->
+      <div id="drawerCueList" class="drawer-list">
+        <div class="empty-drawer">טען קובץ כתוביות או לחץ "➕ שורה" כדי להתחיל.</div>
+      </div>
+    </aside>
+  </div>
+
+  <!-- מודאל 1: תרגום AI -->
+  <div id="aiTranslateModal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="aiModalTitle">
+    <div class="modal-box glass modal-lg ai-workspace">
+      <div class="modal-header ai-workspace-head">
+        <div><h3 id="aiModalTitle">תרגום AI לעברית</h3><p class="small-note muted">אשר ספקים להרצה הזו, ואז התחל או המשך מהשורות החסרות.</p></div>
+        <span class="ai-free-pill" role="note">חינם בלבד · 1.8.43</span>
+        <button type="button" class="icon-btn" aria-label="סגור חלון תרגום AI" data-close-modal="aiTranslateModal">✕</button>
+      </div>
+      <div id="aiWorkspaceBody" class="modal-body ai-workspace-body">
+        <section class="ai-run-summary" aria-label="בחירת מסלול לתרגום מלא">
+          <div><h4>תרגום מלא</h4><p id="aiRunRoute" class="small-note muted" aria-live="polite"></p></div>
+          <label class="toggle-card compact-toggle"><input type="checkbox" id="aiUseRanked" checked /><span>לפי סדר הגיבוי <small>כשכבוי: לפי המודל שנבחר ידנית.</small></span></label>
+        </section>
+        <section id="aiApprovalSection" class="ai-approval" aria-labelledby="aiApprovalTitle">
+          <div class="ai-approval-head">
+            <div>
+              <h4 id="aiApprovalTitle" tabindex="-1">אילו ספקים רשאים לקבל את הכתוביות בהרצה הזו?</h4>
+              <p class="small-note muted">סמן פעם אחת. המעבר האוטומטי יעבור רק בין הספקים המסומנים, לפי הסדר, וימשיך רק מהשורות החסרות. ספק שלא סומן לא יקבל כתוביות.</p>
+            </div>
+            <span id="aiApprovalSummary" class="badge" role="status"></span>
+          </div>
+          <div id="aiApprovalList" class="ai-approval-list"></div>
+          <p id="aiApprovalNote" class="small-note muted">לספק מאושר יישלחו שורות המקור החסרות, שורות סמוכות כהקשר, שם היצירה, המילון וההוראות, ודוגמאות רלוונטיות מתרגומים שכבר נשמרו. בדיקת דוגמה מוצלחת, למשל ב־OpenRouter, לא מבטיחה שיש מכסה לכל הקובץ; אם המכסה נגמרת באמצע, נעבור אוטומטית לספק המאושר הבא.</p>
+        </section>
+        <section id="aiPrimaryAction" class="ai-primary-action" aria-label="הפעולה הבאה">
+          <div>
+            <strong id="aiPrimaryTitle">מוכן לתרגום</strong>
+            <p id="aiPrimaryText" class="small-note muted" role="status"></p>
+          </div>
+          <button type="button" id="btnAiPrimaryAction" class="btn btn-primary ai-primary-btn">התחל תרגום</button>
+        </section>
+        <div id="aiProgressBox" class="progress-panel hidden">
+          <div class="progress-top">
+            <span id="aiProgressLabel">מתרגם...</span>
+            <span id="aiProgressPct" class="mono-tag">0%</span>
+          </div>
+          <div class="progress-track"><div id="aiProgressFill" class="progress-fill"></div></div>
+          <div id="aiProgressLog" class="muted small-note" role="status"></div>
+          <p id="fbAiStatus" class="small-note muted" hidden></p>
+          <details id="aiFallbackDetails" class="hidden"><summary class="small-note">מה נוסה ומה דולג</summary><ul id="aiFallbackList" class="fallback-list"></ul></details>
+        </div>
+        <p id="aiBatchNotice" class="small-note" role="status"></p>
+        <div id="aiStopActions" class="hidden" role="group" aria-label="פעולות אחרי עצירת תרגום"></div>
+        <p id="aiPanelNotice" class="small-note" role="status"></p>
+        <nav class="ai-workspace-nav" aria-label="הגדרות מתקדמות">
+          <span class="small-note muted">הגדרות מתקדמות:</span>
+          <button type="button" class="btn btn-xs btn-glass" data-ai-jump="aiEngineSection">ספק, מודל ומפתח</button>
+          <button type="button" class="btn btn-xs btn-glass" data-ai-jump="aiFallbackSection">סדר וגיבוי</button>
+          <button type="button" class="btn btn-xs btn-glass" data-ai-jump="aiInstructionsSection">הקשר והעדפות</button>
+          <button type="button" class="btn btn-xs btn-glass" data-ai-jump="aiExtrasSection">השוואה ושחזור</button>
+        </nav>
+        <section id="aiEngineSection" class="ai-engine-panel" aria-labelledby="aiEngineTitle">
+          <div class="ai-section-head"><div><h4 id="aiEngineTitle">ספק, מודל ומפתח</h4><p class="small-note muted">לבדיקה, לשורה אחת ולתרגום מלא כשסדר הגיבוי כבוי.</p></div></div>
+          <div class="ai-engine-grid">
+            <div class="ai-engine-choice">
+          <div class="form-group">
+            <p id="aiManualModeHint" class="small-note" hidden>הספק שבבורר מופיע גם ברשימת האישורים למעלה. כדי לתרגם איתו, סמן אותו שם; אין צורך לכבות את סדר הגיבוי.</p>
+            <label for="aiProviderQuick">ספק לתרגום ידני ולבדיקה</label>
+            <select id="aiProviderQuick" class="input-glass">
+              <option value="modelscope">ModelScope · קהילה חינמית</option>
+              <option value="pollinations">Pollinations · מפתח Quest בלבד</option>
+              <option value="ovh">OVHcloud · אנונימי ומוגבל</option>
+              <option value="classic">Pollinations Classic · בדיקת דוגמה בלבד</option>
+              <option value="gemini">Google Gemini · ישיר, עם מפתח</option>
+              <option value="groq">GroqCloud · ישיר, עם מפתח</option>
+              <option value="openrouter">OpenRouter · מודלים בחינם בלבד</option>
+              <option value="local">תרגום מקומי בדפדפן · ללא מפתח</option>
+            </select>
+          </div>
+        <div class="form-group" id="aiQuickModelRow">
+          <label for="aiModelQuick">המודל אצל הספק</label>
+          <div class="catalog-row">
+            <input type="search" id="aiModelSearch" class="input-glass" placeholder="🔍 חפש מודל ברשימה..." autocomplete="off" />
+            <button type="button" id="btnLoadModelsQuick" class="btn btn-xs btn-glass" title="טען את רשימת המודלים, ללא שליחת מפתח">טען קטלוג</button>
+          </div>
+          <select id="aiModelQuick" class="input-glass" dir="ltr"></select>
+          <label id="aiModelCustomLabel" for="aiModelCustom" class="hidden">מזהה מודל מותאם אישית</label>
+          <input id="aiModelCustom" class="input-glass hidden" dir="ltr" spellcheck="false" maxlength="160" autocomplete="off" />
+          <span id="aiCatalogStatus" class="small-note muted" role="status"></span>
+        </div>
+        <p id="aiQuickNotice" class="small-note muted" role="status"></p>
+              <div id="aiNoKeyTestSlot"></div>
+            </div>
+          <section class="ai-provider-access" aria-labelledby="aiAccessTitle">
+            <div class="ai-access-head"><h4 id="aiAccessTitle">גישה לספק</h4><span id="aiAccessBadge" class="badge"></span></div>
+            <p id="aiAccessHint" class="small-note muted"></p>
+            <div id="aiCredentialList" class="ai-credential-list" hidden></div>
+            <div id="setModelScopeKeyGroup" class="form-group" hidden>
+              <div class="api-key-header"><label for="setModelScopeKey">ModelScope Access Token</label>
+                <a class="api-key-link" href="https://modelscope.cn/my/myaccesstoken" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">קבל טוקן מ-ModelScope ↗</a></div>
+              <input type="text" id="setModelScopeKey" autocomplete="off" data-1p-ignore data-lpignore="true" data-bwignore="true" spellcheck="false" autocorrect="off" autocapitalize="none" class="input-glass" dir="ltr" placeholder="הדבק טוקן חדש" />
+              <p class="small-note muted">העתק טוקן מחשבון ModelScope וקשר חשבון Alibaba Cloud מאומת לפי <a href="https://www.modelscope.cn/docs/model-service/API-Inference/limits" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">דרישות הספק</a>.</p>
+            </div>
+            <div id="setPollinationsKeyGroup" class="form-group" hidden>
+              <div class="api-key-header"><label for="setPollinationsKey">Pollinations Quest Secret Key</label>
+                <a class="api-key-link" href="https://enter.pollinations.ai/keys" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">צור מפתח ב-Pollinations ↗</a></div>
+              <input type="text" id="setPollinationsKey" autocomplete="off" data-1p-ignore data-lpignore="true" data-bwignore="true" spellcheck="false" autocorrect="off" autocapitalize="none" class="input-glass" dir="ltr" placeholder="sk_…" />
+              <p class="small-note muted">צור מפתח <b dir="ltr">Secret</b> אישי, הפעל <b dir="ltr">Quest balance only</b> והשאר הרשאות חשבון ריקות. השתמש ב<a href="https://enter.pollinations.ai/quests" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">נקודות Quest חינמיות</a> בלבד. אם אין נקודות, אל תקנה: בחר מסלול ללא מפתח.</p>
+            </div>
+            <div id="setOpenRouterKeyGroup" class="form-group" hidden>
+              <div class="api-key-header"><label for="setOpenRouterKey">OpenRouter API Key</label>
+                <a class="api-key-link" href="https://openrouter.ai/keys" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">צור מפתח ב-OpenRouter ↗</a></div>
+              <input type="password" id="setOpenRouterKey" autocomplete="off" data-1p-ignore data-lpignore="true" data-bwignore="true" spellcheck="false" autocorrect="off" autocapitalize="none" maxlength="512" class="input-glass" dir="ltr" placeholder="sk-or-v1-…" />
+            </div>
+            <div id="setGeminiKeyGroup" class="form-group" hidden>
+              <div class="api-key-header"><label for="setGeminiKey">Google Gemini API Key</label>
+                <a class="api-key-link" href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">צור מפתח ב-Google AI Studio ↗</a></div>
+              <input type="password" id="setGeminiKey" autocomplete="off" data-1p-ignore data-lpignore="true" data-bwignore="true" spellcheck="false" maxlength="512" class="input-glass" dir="ltr" />
+            </div>
+            <div id="setGroqKeyGroup" class="form-group" hidden>
+              <div class="api-key-header"><label for="setGroqKey">GroqCloud API Key</label>
+                <a class="api-key-link" href="https://console.groq.com/keys" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">צור מפתח ב-GroqCloud ↗</a></div>
+              <input type="password" id="setGroqKey" autocomplete="off" data-1p-ignore data-lpignore="true" data-bwignore="true" spellcheck="false" maxlength="512" class="input-glass" dir="ltr" />
+            </div>
+            <div id="aiDirectFreeGroup" class="form-group" hidden>
+              <label class="ai-direct-confirm small-note"><input type="checkbox" id="aiDirectFreeConfirm" /><span>בדקתי שהמפתח שייך למסלול חינמי ללא חיוב פעיל.</span></label>
+            </div>
+            <div id="aiSaveCredentialActions" class="btn-row" hidden>
+              <button type="button" id="btnSaveSettings" class="btn btn-sm btn-primary">הוסף מפתח</button>
+            </div>
+            <p id="aiCredentialPrivacy" class="small-note muted" hidden>מפתחות נשמרים בדפדפן הזה בלבד ונשלחים רק לספק שלהם, ומוצגים כאן מכוסים בלבד. אל תשתף אותם בצ׳אט, בקוד או ב-GitHub.</p>
+            <p id="aiCredentialStatus" class="small-note" role="status"></p>
+            <div id="aiAccessTestSlot">
+              <div id="aiRouteTest" class="ai-route-test">
+                <button type="button" id="btnQuickAiTest" class="btn btn-sm btn-glass">בדוק מודל יחיד</button>
+                <button type="button" id="btnOpenRouterQuota" class="btn btn-sm btn-glass" hidden>בדוק מכסה בלי לתרגם</button>
+                <p id="aiTestHint" class="small-note muted"></p>
+                <p id="aiQuickResult" class="small-note ai-result" role="status"></p>
+              </div>
+            </div>
+          </section>
+          </div>
+        <p id="aiLegacyNotice" class="small-note muted hidden">מפתחות מהגדרות ישנות של Gemini, Groq ו-OpenRouter לא מיובאים. ל-Gemini, ל-GroqCloud ול-OpenRouter יש להוסיף מפתח במפורש. מפתח ModelScope שנשמר בגרסת החינם והפרויקט נשמרו.</p>
+        </section>
+        <section class="ai-engine-panel" aria-labelledby="aiManualTitle">
+          <div class="ai-section-head">
+            <h4 id="aiManualTitle">תרגום ידני מחוץ ל-SubStudio</h4>
+            <p id="aiManualHelp" class="small-note muted">הקישורים נפתחים בכרטיסייה חדשה. העתק את טקסט הכתוביות והדבק אותו בעצמך בשירות שבחרת. הלחיצה לא מעתיקה ולא שולחת כתוביות או מפתחות. Muse עשוי לדרוש כניסה לחשבון Meta, וזמינותו תלויה באזור.</p>
+          </div>
+          <div class="btn-row">
+            <a id="deeplQuickOpen" class="btn btn-sm btn-glass" href="https://www.deepl.com/en/translator/l/en/he" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer" aria-describedby="aiManualHelp">פתח את DeepL ↗</a>
+            <a id="instinctQuickOpen" class="btn btn-sm btn-glass" href="https://t.me/instinct_telegram_bot" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer" aria-describedby="aiManualHelp">פתח צ׳אט Instinct בטלגרם ↗</a>
+            <a id="museQuickOpen" class="btn btn-sm btn-glass" href="https://muse.ai/" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer" aria-describedby="aiManualHelp">פתח צ׳אט Muse של Meta ↗</a>
+          </div>
+        </section>
+        <details class="ai-group" id="aiFallbackSection">
+          <summary><span>סדר מודלים וגיבוי</span><small>החלפה אוטומטית, הרשאות, סדר הרצה</small></summary>
+          <div class="ai-group-body">
+        <div class="toggle-grid">
+          <label class="toggle-card">
+            <input type="checkbox" id="aiCheckAutoFallback" checked />
+            <span><strong>נסה את המודל החינמי הבא במקרה של כשל:</strong> אצוות שהושלמו נשמרות; ההמשך נעשה לפי הרשימה ובכפוף לאישורי השיתוף.</span>
+          </label>
+          <label class="toggle-card">
+            <input type="checkbox" id="aiCheckCrossCloud" />
+            <span><strong>סמן מראש ספקי גיבוי נוספים:</strong> ברשימת האישורים למעלה יסומנו מראש כל הספקים המוכנים. בכל הרצה אפשר לבטל סימון; רק המסומנים יקבלו כתוביות.</span>
+          </label>
+          <label class="toggle-card">
+            <input type="checkbox" id="aiCheckLocalLast" />
+            <span><strong>גיבוי מקומי מוכן בלבד:</strong> אפשר למתרגם הדפדפן לפעול בתור גיבוי במיקום שהוגדר ברשימה. לא נשלחות כתוביות נוספות ולא מתחילה הורדה אוטומטית. כדי להכין אותו, בחר "תרגום מקומי" ולחץ "בדוק מודל יחיד".</span>
+          </label>
+        </div>
+        <section class="panel-section order-panel" aria-labelledby="aiOrderTitle">
+          <h4 id="aiOrderTitle">סדר מודלים לתרגום מאנגלית לעברית</h4>
+          <p class="small-note muted">המודל הראשון ברשימה קובע את הספק הראשי. מודל בלי מפתח תקף או מכסה זמינה לא יעבוד בהכרח גם אם הוא מופיע בקטלוג. מעבר לספק ענן נוסף אפשרי רק אם סימנת אותו ברשימת האישורים להרצה הזו.</p>
+          <p class="small-note muted" id="aiOrderSelectionHelp">למודל אחד, לחץ על ״לראש״ בשורה שלו. לכמה מודלים, סמן אותם ולחץ על ״העבר לראש הרשימה״. הסדר היחסי ביניהם יישמר.</p>
+          <div class="order-toolbar" id="aiOrderToolbar" tabindex="-1" role="group" aria-label="העברת מודלים מסומנים" aria-describedby="aiOrderSelectionHelp">
+            <button type="button" id="btnAiOrderToTop" class="btn btn-xs btn-primary" disabled><span aria-hidden="true">⇡</span> העבר לראש הרשימה</button>
+            <span id="aiOrderSelectionCount" class="small-note">לא נבחרו מודלים</span>
+            <button type="button" id="btnAiOrderClearSelection" class="btn btn-xs btn-glass" disabled>נקה בחירה</button>
+            <p id="aiOrderStatus" class="small-note" role="status"></p>
+          </div>
+          <ol id="aiOrderList" role="list" aria-labelledby="aiOrderTitle"></ol>
+          <details class="ai-more-models" id="aiMoreModels">
+            <summary><span>עוד מודלים לבחירה</span><small id="aiMoreModelsCount"></small></summary>
+            <div class="ai-more-models-body">
+              <p class="small-note muted">כל שאר המודלים שניתן לבחור במסלולים החינמיים, מקובצים לפי ספק. התצוגה כאן אינה משנה את סדר הגיבוי ואינה מוסיפה מודלים בפני עצמה; לחיצה על "הוסף לסדר" ליד מודל מוסיפה אותו לסוף הרשימה בלבד. טעינת הקטלוג החי של ספק (בחלונית הספק למעלה) מציגה כאן גם מודלים מעבר לרשימה המובנית.</p>
+              <div id="aiMoreModelsGroups"></div>
+            </div>
+          </details>
+          <div class="btn-row">
+            <button type="button" id="btnAiOrderAdd" class="btn btn-sm btn-primary">הוסף לרשימה את המודל שנבחר בספק</button>
+            <button type="button" id="btnAiOrderReset" class="btn btn-sm btn-glass">שחזר את סדר הפתיחה</button>
+          </div>
+        </section>
+        <div id="aiChainPreview" class="chain-preview" aria-live="polite"></div>
+          </div>
+        </details>
+        <details class="ai-group" id="aiInstructionsSection">
+          <summary><span>הקשר והעדפות תרגום</span><small>שם, מילון, הוראות, גודל אצווה</small></summary>
+          <div class="ai-group-body">
+        <div class="form-grid-2">
+          <div class="form-group">
+            <label for="aiContextTitle">שם הסרט / הסדרה (להבנת ההקשר והעולם)</label>
+            <input type="text" id="aiContextTitle" class="input-glass" maxlength="500" placeholder="למשל: Breaking Bad S03E04 / Cyberpunk Edgerunners" />
+          </div>
+          <div class="form-group">
+            <label for="aiContextGenre">ז'אנר וטון דיבור</label>
+            <select id="aiContextGenre" class="input-glass">
+              <option value="natural">🎬 קולנועי טבעי ומדויק (סלנג ישראלי טבעי)</option>
+              <option value="comedy">😂 קומדיה / סלנג רחוב חי ושנון</option>
+              <option value="drama">🎭 דרמה / מתח רציני ומוקפד</option>
+              <option value="scifi">🛸 מדע בדיוני / פנטזיה / אנימה</option>
+              <option value="doc">📚 תיעודי / מדעי / שפה גבוהה ונקייה</option>
+              <option value="kids">🧸 לכל המשפחה / שפה קצרה וברורה</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="aiGlossaryInput">מילון שמות, מגדרים ומונחים קבועים (אופציונלי)</label>
+          <textarea aria-describedby="aiContinuityHint" id="aiGlossaryInput" rows="3" maxlength="12000" class="input-glass" placeholder="לדוגמה:&#10;Walter = וולטר (זכר)&#10;Skyler = סקיילר (נקבה)&#10;Choom = צ'ום / אחי (סלנג)&#10;Shinigami = שיניגאמי"></textarea>
+                <p id="aiContinuityHint" class="small-note muted">המילון שלך קודם. מודל ענן נעזר בהקשר כדי לבחור בנפרד את המגדר של מי שמדבר, למי פונים ועל מי מדברים. דוגמאות רלוונטיות עוזרות לשמור על צורות שכבר נקבעו גם במעבר מודל. כשאין ראיה ברורה, המודל מתבקש לנסח באופן ניטרלי בלי לנחש מהשם. המנוע המקומי לא מקבל מילון או הקשר.</p>
+        </div>
+
+        <div class="form-group">
+          <div class="api-key-header"><label for="aiCustomInstructions">הוראות למודל לפני התרגום (ניתנות לעריכה)</label>
+            <button type="button" id="btnAiDefaultInstructions" class="btn btn-xs btn-glass" title="החזר את הוראות ברירת המחדל">↩️ שחזר ברירת מחדל</button>
+          </div>
+          <textarea id="aiCustomInstructions" lang="en" dir="auto" rows="7" maxlength="8000" class="input-glass" placeholder="מה המודל צריך לבדוק ולשמור עליו לפני שהוא מתרגם..."></textarea>
+          <p class="small-note muted">ההוראות מתווספות לכל בקשת תרגום ענן ונשמרות עם הפרויקט. המודל מחזיר כתוביות בעברית. כדי להחיל גופן, גודל ועיצוב, בחר תבנית ASS בחלון ייצוא; ההוראות כאן אינן משנות את עיצוב הקובץ בעצמן. בתרגום מקומי בדפדפן הן אינן נשלחות ואינן מופעלות.</p>
+        </div>
+
+        <p class="small-note muted">בתרגום ענן, הכתוביות, השורות הסמוכות, שם היצירה, המילון וההוראות נשלחים לספק שנבחר ולתשתית המודלים שלו. אל תשלח תוכן חסוי. בתרגום מקומי הטקסט אינו נשלח לשרת.</p>
+          <div class="btn-row"><button type="button" id="btnClearAiGlossary" class="btn btn-xs btn-glass">נקה שם יצירה ומילון</button></div>
+        <div class="toggle-grid">
+          <label class="toggle-card">
+            <input type="checkbox" id="aiCheckCriticPass" checked />
+            <span>🧐 <strong>בדיקה באותה בקשה:</strong> בדוק שוב ניבים, מגדר, שמות ופיסוק לפני החזרת התרגום. אין קריאת תיקון נפרדת</span>
+          </label>
+          <label class="toggle-card">
+            <input type="checkbox" id="aiCheckNikud" />
+            <span>אֶ <strong>ניקוד חלקי חכם:</strong> מוסיף ניקוד רק במילים דו-משמעיות (כמו סֵפֶר/סַפָּר, אַתְּ/אֶת)</span>
+          </label>
+          <label class="toggle-card">
+            <input type="checkbox" id="aiCheckOnlyUntranslated" checked />
+            <span>⏭️ <strong>דלג על שורות שכבר מתורגמות לעברית</strong> (חוסך זמן וטוקנים)</span>
+          </label>
+          <label class="toggle-card">
+            <input type="checkbox" id="aiCheckAutoRtl" checked />
+            <span>🔁 <strong>תיקון פיסוק בעברית</strong> (רווחים ותיקון שמרני של סימן סוף משפט שהופיע בהתחלה)</span>
+          </label>
+        </div>
+          <div class="form-group">
+            <label for="aiBatchSize">גודל אצווה (שורות בבקשה)</label>
+            <select id="aiBatchSize" class="input-glass">
+              <option value="20">20 שורות (פחות שורות לפרש בכל תשובה)</option>
+              <option value="35" selected>35 שורות (ברירת מחדל)</option>
+              <option value="50">50 שורות (פחות בקשות בפרויקט גדול)</option>
+            </select>
+          </div>
+          </div>
+        </details>
+        <details class="ai-group" id="aiExtrasSection">
+          <summary><span>השוואה ושחזור</span><small>בדיקת שני מודלים, רומאג׳י, ביטול ואיפוס</small></summary>
+          <div class="ai-group-body">
+        <section class="panel-section compare-panel">
+          <h4>השוואת מודלים על קטע קצר</h4>
+          <p class="small-note muted">השווה עד שש כתוביות משותפות בשני מודלי ענן חינמיים, בלי לשנות את הפרויקט. השוואה בין ספקים דורשת אישור שיתוף נפרד. שתי הבקשות עשויות לצרוך מכסה.</p>
+          <button type="button" id="btnPrepareAiCompare" class="btn btn-sm btn-glass">בחר דוגמה מנקודת הצפייה</button>
+          <div id="aiComparePanel" class="hidden">
+            <p id="aiCompareCaption" class="small-note muted"></p>
+            <div class="form-grid-2">
+              <div class="form-group"><label for="aiCompareProvider">ספק למודל ב׳</label>
+                <select id="aiCompareProvider" class="input-glass"><option value="modelscope">ModelScope</option><option value="pollinations">Pollinations Quest</option><option value="ovh">OVHcloud</option><option value="classic">Pollinations Classic</option><option value="gemini">Google Gemini</option><option value="groq">GroqCloud</option><option value="openrouter">OpenRouter</option></select>
+              </div>
+              <div class="form-group"><label for="aiCompareModel">מזהה מודל ב׳</label>
+                <input id="aiCompareModel" class="input-glass" dir="ltr" placeholder="בחר מהרשימה או הזן מזהה" maxlength="160" list="aiCompareModelsList" autocomplete="off" />
+                <datalist id="aiCompareModelsList"></datalist>
+              </div>
+            </div>
+            <div class="btn-row"><button type="button" id="btnCompareProviderAccess" class="btn btn-xs btn-glass">גישה לספק של מודל ב׳</button></div>
+            <div class="compare-columns compare-labels"><b id="aiCompareChosen" dir="ltr"></b><b id="aiCompareSecond" dir="ltr"></b></div>
+            <div id="aiCompareRows"></div>
+            <div class="btn-row">
+              <button type="button" id="btnRunAiCompare" class="btn btn-sm btn-primary">שלח לשני המודלים</button>
+              <button type="button" id="btnStopAiCompare" class="btn btn-sm btn-glass hidden">עצור השוואה</button>
+            </div>
+            <p id="aiCompareStatus" class="small-note" role="status"></p>
+          </div>
+        </section>
+        <div class="panel-section">
+          <h4>שמירה על רומאג'י בשירים</h4>
+          <p class="small-note muted">שורות הגייה יפנית באותיות לטיניות שמזוהות כרומאג'י אינן נשלחות לתרגום, גם לא כשורות הקשר. שורות באנגלית נשארות כשירות לתרגום. הזיהוי מקומי ומשלב את הטקסט עם סימני קריוקי, סגנון ומיקום ב-ASS; לא כל שורה קצרה או מעורבת ניתנת לזיהוי ודאי.</p>
+          <button type="button" id="btnRestoreRomaji" class="btn btn-sm btn-glass" title="משחזר רק תרגומי AI שנשמרו עם טקסט המקור, בלי לדרוס עריכות ידניות">↩️ שחזר שורות רומאג'י שתורגמו ב-AI</button>
+        </div>
+        <div class="panel-section">
+          <h4>תרגום מחדש בעותק נפרד</h4>
+          <p class="small-note muted">מתחיל את התרגום מההתחלה בעותק חדש, עם הספקים שאישרת למעלה ומעבר אוטומטי ביניהם. הפרויקט הנוכחי נשמר קודם בארכיון המקומי ולא נדרס.</p>
+          <label class="small-note ai-stop-share"><input type="checkbox" id="aiRestartShareTranslated" /><span>שלח לספקים המאושרים גם תרגומים שכבר נשמרו, כהקשר ודוגמאות</span></label>
+          <div class="btn-row"><button type="button" id="btnAiRestartCopy" class="btn btn-sm btn-glass">תרגם מחדש מההתחלה בעותק נפרד</button></div>
+        </div>
+        <p id="aiUndoHint" class="small-note muted">ביטול תרגום AI מחזיר את הטקסט שקדם לתרגום, רק בשורות שתורגמו מגרסה 1.8.0 ואילך ולא נערכו אחר כך. זמנים, עיצוב ועריכות ידניות נשמרים. אפשר לבטל את הפעולה.</p>
+            <div class="btn-row">
+              <button type="button" id="btnResetAiTranslation" class="btn btn-sm btn-glass" aria-describedby="aiUndoHint">בטל תרגום AI</button>
+              <button type="button" id="btnResetRecommended" class="btn btn-sm btn-glass">שחזר הגדרות מומלצות</button>
+            </div>
+          </div>
+        </details>
+      </div>
+      <div class="modal-footer ai-workspace-footer">
+        <p id="aiRunFeedback" class="small-note" role="status" aria-live="polite"></p>
+        <button type="button" id="btnAiCancelRun" class="btn btn-sm btn-danger hidden">עצור תרגום</button>
+        <button type="button" id="btnAiResumeRun" class="btn btn-sm btn-glass" title="דלג על שורות שכבר תורגמו, גם אם האפשרות הראשית לא מסומנת">המשך שורות חסרות</button>
+        <button type="button" id="btnAiStartRun" class="btn btn-sm btn-primary">התחל תרגום</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- מודאל 2: בקרת איכות QA (מבקר כתוביות) -->
+  <div id="qaModal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-label="בקרת איכות כתוביות">
+    <div class="modal-box glass modal-lg">
+      <div class="modal-header">
+        <h3>🔍 בקרת איכות כתוביות</h3>
+        <button type="button" class="icon-btn" aria-label="סגור בקרת איכות" data-close-modal="qaModal">✕</button>
+      </div>
+      <div class="modal-body">
+        <p id="qaNotice" class="qa-notice" role="status" hidden></p>
+        <div id="qaReport" class="qa-report">
+          <p id="qaTarget" class="qa-intro"></p>
+          <div id="qaStatsBar" class="qa-stats-grid"></div>
+          <details class="qa-guide">
+            <summary>מה כל מדד אומר?</summary>
+            <dl id="qaMetricHelp"></dl>
+          </details>
+          <section class="qa-actions" aria-label="תיקונים מוצעים">
+            <div><strong>תיקונים מוצעים</strong><p class="small-note muted">בחר סוג תיקון כדי לראות מה ישתנה. עד לאישור שלך, דבר לא נשמר.</p></div>
+            <div class="btn-row">
+              <button type="button" id="btnQaFixAll" class="btn btn-sm btn-primary"></button>
+              <button type="button" id="btnQaFixOverlaps" class="btn btn-sm btn-glass"></button>
+              <button type="button" id="btnQaFixPunct" class="btn btn-sm btn-glass"></button>
+              <button type="button" id="btnQaWrapLines" class="btn btn-sm btn-glass"></button>
+            </div>
+            <p id="qaOverlapNote" class="small-note muted" hidden></p>
+          </section>
+          <div class="qa-list-head">
+            <div><h4>מה צריך בדיקה?</h4><p id="qaResultsLimit" class="small-note muted" aria-live="polite"></p></div>
+            <label class="qa-filter">סוג הערה <select id="qaIssueFilter" class="input-glass"></select></label>
+          </div>
+          <div id="qaIssueList" class="qa-list"></div>
+        </div>
+        <section id="qaFixPreview" class="qa-fix-preview" hidden aria-labelledby="qaFixTitle">
+          <h4 id="qaFixTitle" tabindex="-1"></h4>
+          <p id="qaFixPreservedNote" class="small-note muted"></p>
+          <p id="qaPreviewCount" class="small-note muted" aria-live="polite"></p>
+          <div class="btn-row"><button type="button" id="btnQaToggleAll" class="btn btn-xs btn-glass" hidden></button></div>
+          <div id="qaFixList" class="qa-fix-list"></div>
+        </section>
+      </div>
+      <div class="modal-footer qa-footer">
+        <button type="button" id="btnQaUndoFix" class="btn btn-sm btn-glass" hidden>↩ בטל את תיקון ה-QA האחרון</button>
+        <button type="button" id="btnQaApplyFixes" class="btn btn-sm btn-primary" hidden disabled>החל תיקונים נבחרים</button>
+        <button type="button" id="btnQaCancelFixes" class="btn btn-sm btn-glass" hidden>חזרה לדוח בלי שינוי</button>
+        <button type="button" id="btnQaBackToExport" class="btn btn-sm btn-glass" hidden>חזרה לייצוא</button>
+        <button type="button" class="btn btn-sm btn-glass" data-close-modal="qaModal">סגור</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- מודאל 3: ייצוא כתוביות + ייצוא וידאו MKV (Soft-Subs + בחירת שפת ברירת מחדל) -->
+  <div id="exportModal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-label="ייצוא כתוביות ווידאו MKV">
+    <div class="modal-box glass modal-lg">
+      <div class="modal-header">
+        <h3>⬇️ ייצוא כתוביות ויצירת קובץ MKV (כתוביות צמודות — לא צרובות)</h3>
+        <button type="button" class="icon-btn" data-close-modal="exportModal">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="info-callout export-qa-note">
+          <button type="button" id="btnQaFromExport" class="btn btn-sm btn-glass">🔍 בקרת איכות לפני ייצוא</button>
+          <span class="small-note">בדיקה במכשיר בלבד. אפשר לייצא גם בלי לבדוק או לתקן.</span>
+        </div>
+        <!-- חלק 1: הורדת קובץ הכתוביות בלבד -->
+        <div class="panel-section">
+          <h4>📄 1. הורדת קובץ כתוביות מתוקן</h4>
+          <div class="form-grid-2">
+            <div class="form-group">
+              <label for="expBaseName">שם קובץ בסיס</label>
+              <input type="text" id="expBaseName" class="input-glass" dir="ltr" value="subtitles_he" />
+            </div>
+            <div class="form-group">
+              <label class="toggle-card compact-toggle">
+                <input type="checkbox" id="expFixRtlMarks" checked />
+                <span>הוסף סימני כיוון RTL לכתוביות בעברית (מומלץ; אפשר לכבות לפי הנגן)</span>
+              </label>
+            </div>
+          </div>
+          <div class="form-grid-2" id="assTemplateSettings">
+            <div class="form-group">
+              <label for="expAssTypography">עיצוב כתוביות ASS</label>
+              <select id="expAssTypography" class="input-glass">
+                <option value="custom" selected>עיצוב מותאם אישית מסרגל הנגן</option>
+                <option value="source">שמור עיצוב מקור</option>
+                <option value="may">תבנית מאי: Narkisim, רגיל 66 / מיוחד 75</option>
+                <option value="april">תבנית אפריל: Narkisim, מודגש וקו מתאר 3</option>
+              </select>
+            </div>
+            <label class="toggle-card compact-toggle"><input type="checkbox" id="expAssLegacyRtl" /><span>RTL חזותי ל-ASS בנגן ישן בלבד (לא לנגנים מודרניים)</span></label>
+          </div>
+          <label class="toggle-card compact-toggle"><input type="checkbox" id="expCleanRomaji" /><span>הפרד שורות רומאג׳י פשוטות והסתר כפילויות (לא מזיז קריוקי מתוזמן)</span></label>
+          <p class="small-note muted" id="exportStyleHint">תצוגה וייצוא ASS משתמשים ב־Narkisim ושומרים את צבעי המקור של קובצי ASS. שורות שירי פתיחה וסיום בתחתית מוצגות בגודל ברירת המחדל (37) בלי להחליף צבע. SRT ו־VTT לא שומרים עיצוב ASS.</p>
+          <button type="button" id="btnEditExportStyle" class="btn btn-xs btn-glass">ערוך עיצוב בנגן</button>
+          <div class="form-group">
+            <label for="fileAssPreviewFonts">גופנים לתצוגה בלבד (למשל Narkisim וגופני הקריוקי המקוריים)</label>
+            <input id="fileAssPreviewFonts" class="input-glass" type="file" multiple accept=".ttf,.otf,.ttc,.woff,.woff2" />
+            <div class="btn-row">
+              <button type="button" id="btnUseInstalledFonts" class="btn btn-sm btn-glass">🔡 השתמש ב-Narkisim שמותקן במחשב</button>
+              <button type="button" id="btnClearPreviewFonts" class="btn btn-sm btn-glass">🗑️ הסר גופנים שנטענו</button>
+            </div>
+            <p id="assPreviewFontStatus" class="small-note muted" role="status">גופנים אלה משמשים לתצוגה. אם הפעלת גיבוי Firebase, הם נכללים בגיבוי שלך. הם לא מצורפים לקובץ הכתוביות המיוצא.</p>
+            <p id="assFontAvailability" class="small-note" role="status" hidden></p>
+          </div>
+          <div class="btn-row">
+            <button type="button" id="btnExportAss" class="btn btn-sm btn-accent">🎨 הורד .ASS (שומר סגנונות ומיקום)</button>
+            <button type="button" id="btnExportSrt" class="btn btn-sm btn-primary">📄 הורד .SRT (פורמט נפוץ לנגנים ולטלוויזיות)</button>
+            <button type="button" id="btnExportVtt" class="btn btn-sm btn-glass">🌐 הורד .VTT</button>
+          </div>
+        </div>
+
+        <!-- חלק 2: יצירת MKV עם כתוביות צמודות ובחירת שפות ברירת מחדל -->
+        <div class="panel-section">
+          <h4>🎞️ 2. הורדת וידאו MKV עם כתוביות צמודות (Soft Subtitles — ללא צריבה)</h4>
+          <p class="muted small-note">איחוד ללא קידוד מחדש (Lossless Copy) — איכות התמונה והשמע נשמרת ב-100%, והכתוביות ניתנות להדלקה/כיבוי והחלפת שפה בנגנים תומכים.</p>
+
+          <div id="mkvTracksContainer" class="tracks-box"></div>
+
+          <div class="form-grid-2" style="margin-top:10px;">
+            <div class="form-group">
+              <label for="mkvSubFormatSel">פורמט הכתובית העברית בתוך ה-MKV</label>
+              <select id="mkvSubFormatSel" class="input-glass">
+                <option value="ass" selected>ASS – שומר גופן, גודל, מתאר, צבעים ומיקום (מומלץ)</option>
+                <option value="srt">SRT – תאימות רחבה, בלי הגדרות עיצוב</option>
+              </select>
+              <p id="mkvStyleNotice" class="small-note muted">העיצוב נשמר במסלול ASS, ללא צריבה בווידאו.</p>
+            </div>
+            <div class="form-group">
+              <label for="mkvDefaultSubSel">שפת כתובית ברירת מחדל בקובץ ה-MKV</label>
+              <select id="mkvDefaultSubSel" class="input-glass">
+                <option value="new_he" selected>🇮🇱 עברית (הכתובית הערוכה החדשה)</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="form-grid-2">
+            <div class="form-group">
+              <label for="mkvDefaultAudioSel">שפת שמע ברירת מחדל בקובץ ה-MKV</label>
+              <select id="mkvDefaultAudioSel" class="input-glass">
+                <option value="keep" selected>שמור ברירת מחדל מקורית</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label>הוסף רצועות כתוביות נוספות ל-MKV (נדרש אם בוחרים בספק זה)</label>
+              <div class="btn-row">
+                <button type="button" id="btnAddExtraSubTrack" class="btn btn-xs btn-glass">➕ צרף קובץ שפה נוספת</button>
+                <label class="qs-check"><input type="checkbox" id="mkvIncludeOrigEn" checked /> כלול גם את רצועת המקור (EN)</label>
+              </div>
+            </div>
+          </div>
+
+          <div id="extraTracksList" class="extra-tracks-list"></div>
+
+          <div id="mkvSizeNotice" class="info-callout"></div>
+
+          <div id="mkvMuxProgressBox" class="progress-panel hidden">
+            <div class="progress-top">
+              <span id="mkvMuxStatusLbl">מאחד קובץ MKV...</span>
+              <span id="mkvMuxPctLbl" class="mono-tag">0%</span>
+            </div>
+            <div class="progress-track"><div id="mkvMuxFill" class="progress-fill"></div></div>
+          </div>
+
+          <div class="btn-row" style="margin-top:12px;">
+            <button type="button" id="btnMuxBrowserMkv" class="btn btn-sm btn-primary">⚡ צור והורד MKV ישירות בדפדפן (עד ~1.5GB)</button>
+            <button type="button" id="btnMuxScriptWin" class="btn btn-sm btn-accent">🚀 איחוד מקומי עם FFmpeg: Windows (.bat)</button>
+            <button type="button" id="btnMuxScriptUnix" class="btn btn-sm btn-glass">🍎 איחוד מקומי עם FFmpeg: Mac/Linux (.sh)</button>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-sm btn-glass" data-close-modal="exportModal">סגור</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- מודאל 4: הגדרות API, קיצורים וניהול פרויקט -->
+  <div id="settingsModal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-label="הגדרות">
+    <div class="modal-box glass">
+      <div class="modal-header">
+        <h3>⚙️ הגדרות מנועי AI, עבודה וקיצורי מקלדת</h3>
+        <button type="button" class="icon-btn" data-close-modal="settingsModal">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="panel-section">
+          <h4>תרגום AI</h4>
+          <p class="small-note muted">מפתחות, מודלים ובדיקות נמצאים במקום אחד בחלון תרגום AI.</p>
+          <button type="button" id="btnSettingsOpenAi" class="btn btn-sm btn-glass">פתח מודלים ומפתחות</button>
+        </div>
+
+        <div class="panel-section">
+          <h4>⌨️ קיצורי מקלדת מהירים</h4>
+          <div class="shortcuts-grid">
+            <div><kbd>Space</kbd> נגן / השהה</div>
+            <div><kbd>E</kbd> ערוך כתובית על הווידאו</div>
+            <div><kbd>L</kbd> פתח/סגור חלון שורות</div>
+            <div><kbd>←</kbd> / <kbd>→</kbd> קפיצה 3 שניות</div>
+            <div><kbd>[</kbd> / <kbd>]</kbd> כתובית קודמת/הבאה</div>
+            <div><kbd>Ctrl+Enter</kbd> שמור והמשך צפייה</div>
+            <div><kbd>Ctrl+Z</kbd> בטל פעולה</div>
+            <div><kbd>F</kbd> מסך מלא / יציאה; <kbd>Tab</kbd> להצגת הפקדים במסך מלא</div>
+            <div><kbd>M</kbd> השתקה, <kbd>↑</kbd> / <kbd>↓</kbd> עוצמת שמע במסך מלא</div>
+          </div>
+        </div>
+
+        <div class="panel-section">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+            <h4>💾 זיכרון מקומי קבוע ופרויקטים שמורים</h4>
+            <span id="storagePersistBadge" class="badge badge-ok">🔒 שמירה קבועה</span>
+          </div>
+          <p class="muted small-note">כל שינוי נשמר מיידית במסד הנתונים המקומי (IndexedDB) ושורד כיבוי מחשב. דבר לא נמחק עד שתבחר למחוק פריט ספציפי.</p>
+
+          <div class="btn-row">
+            <button type="button" id="btnSaveArchiveNow" class="btn btn-sm btn-primary">💾 שמור עותק לארכיון המקומי</button>
+            <button type="button" id="btnExportProjectJson" class="btn btn-sm btn-glass">📦 ייצוא גיבוי (JSON)</button>
+            <button type="button" id="btnImportProjectJson" class="btn btn-sm btn-glass">📥 ייבוא גיבוי</button>
+          </div>
+
+          <div class="account-settings-link">
+            <span class="small-note muted">כניסה עם Google, גיבוי ענן וניהול חשבון</span>
+            <button type="button" id="btnSettingsAccount" class="btn btn-sm btn-glass" aria-haspopup="dialog" aria-controls="accountDialog">פתח את מסך החשבון</button>
+          </div>
+          <details id="fbSharedBox" class="full-backup-box" hidden>
+            <summary>תבנית הגדרות מוצעת של SubStudio</summary>
+            <p class="small-note muted">אפשר לבדוק ולהחיל בלי להתחבר. שום דבר לא משתנה לפני אישור.</p>
+            <div class="btn-row">
+              <button id="fbSharedCheck" type="button" class="btn btn-xs btn-glass">בדוק תבנית מוצעת</button>
+              <button id="fbSharedApply" type="button" class="btn btn-xs btn-primary" hidden>החל הגדרות</button>
+            </div>
+            <p id="fbSharedStatus" class="small-note" role="status"></p>
+          </details>
+          <details id="versionsBox" class="full-backup-box">
+            <summary>גרסאות בשם של הפרויקט</summary>
+            <p class="small-note muted">נקודות שחזור מקומיות לפרויקט הזה. אפשר לחזור לגרסה קודמת בלי חשבון ובלי להחליף את קובץ הווידאו.</p>
+            <form id="versionForm" class="btn-row">
+              <input id="versionName" class="input-glass" aria-label="שם הגרסה" placeholder="למשל: לפני תיקוני תזמון" maxlength="80" required>
+              <button class="btn btn-xs btn-primary">שמור גרסה</button>
+            </form>
+            <p id="versionStatus" class="small-note" role="status"></p>
+            <div id="namedVersionsList" class="saved-projects-list"></div>
+          </details>
+          <section id="fullBackupBox" class="full-backup-box" aria-labelledby="fullBackupTitle">
+            <h4 id="fullBackupTitle">🗄️ גיבוי מלא של האתר</h4>
+            <p class="muted small-note">כולל: הפרויקט הפתוח עם כל העריכות, הארכיון המקומי, ההגדרות (ספק, מודלים, סדר גיבוי, אישורי שיתוף, עיצוב ASS, עוצמת קול ועיצוב כתוביות) וגופנים שנטענו לתצוגה. לא כולל: קובץ הווידאו, שנטען מחדש ידנית, ומפתחות API, אלא אם תבחר אותם בנפרד למטה. הכול נעשה במכשיר, בלי שליחה לשום מקום.</p>
+            <label class="small-note"><input type="checkbox" id="fullBackupKeys"> כלול מפתחות API נתמכים, מוצפנים בסיסמה (ללא Gemini ו-GroqCloud)</label>
+            <div id="fullBackupPassBox" hidden>
+              <label class="small-note">סיסמה לגיבוי (8 תווים לפחות) <input type="password" id="fullBackupPass" class="input-glass" autocomplete="new-password" dir="ltr"></label>
+              <label class="small-note">הקלד שוב <input type="password" id="fullBackupPass2" class="input-glass" autocomplete="new-password" dir="ltr"></label>
+              <p class="muted small-note">הסיסמה לא נשמרת בשום מקום. בלעדיה אי אפשר לשחזר את המפתחות מהקובץ.</p>
+            </div>
+            <div class="btn-row"><button type="button" id="btnExportFullBackup" class="btn btn-sm btn-primary">⬇️ הורד גיבוי מלא</button></div>
+            <label class="small-note">סיסמה לשחזור מפתחות (רק אם הקובץ כולל מפתחות) <input type="password" id="fullRestorePass" class="input-glass" autocomplete="off" dir="ltr"></label>
+            <div class="btn-row"><button type="button" id="btnImportFullBackup" class="btn btn-sm btn-glass">⬆️ שחזר מגיבוי מלא</button></div>
+            <p id="fullBackupStatus" class="qa-notice" role="status" hidden></p>
+          </section>
+          <input type="file" id="fileInputFullBackup" accept=".json" hidden />
+
+          <div id="savedProjectsList" class="saved-projects-list"></div>
+
+          <div class="granular-delete-box">
+            <span class="small-note muted">מחיקה ספציפית בלבד (לפי בחירה):</span>
+            <div class="btn-row">
+              <button type="button" id="btnClearProject" class="btn btn-xs btn-danger">🗑️ מחק רק כתוביות בפרויקט הפתוח</button>
+              <button type="button" id="btnClearVideoLink" class="btn btn-xs btn-danger">🗑️ הסר וידאו שמור מהמכשיר</button>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-sm btn-glass" data-close-modal="settingsModal">סגור</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- מודאל 5: כלי עזר (הזזת זמנים / חיפוש והחלפה) -->
+  <div id="utilityModal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="utilModalTitle">
+    <div class="modal-box glass">
+      <div class="modal-header">
+        <h3 id="utilModalTitle">כלי כתוביות</h3>
+        <button type="button" class="icon-btn" data-close-modal="utilityModal">✕</button>
+      </div>
+      <div id="utilModalBody" class="modal-body"></div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-sm btn-glass" data-close-modal="utilityModal">ביטול</button>
+        <button type="button" id="btnUtilApply" class="btn btn-sm btn-primary">✅ החל</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- קלט קבצים נסתר -->
+  <input type="file" id="fileInputVideo" accept="video/*,.mkv,.mp4,.webm,.mov,.avi,.m4v" hidden />
+  <input type="file" id="fileInputSubs" accept=".srt,.ass,.ssa,.vtt,.sbv,.sub,.txt" hidden />
+  <input type="file" id="fileInputRecoverAss" accept=".ass,.ssa" hidden />
+  <input type="file" id="fileInputExtraSub" accept=".srt,.ass,.ssa,.vtt" hidden />
+  <input type="file" id="fileInputProjectJson" accept=".json" hidden />
+
+  <!-- צ'יפ תרגום ברקע: מוצג גם כשחלון התרגום סגור, והסיכום נשאר עד סגירה ידנית -->
+  <div id="aiBgStatus" class="ai-bg-status glass hidden">
+    <span id="aiBgStatusText">✨ מתרגם ברקע...</span>
+    <div class="ai-bg-actions">
+      <button type="button" id="aiBgStatusOpen" class="btn btn-xs btn-glass">פרטים</button>
+      <button type="button" id="aiBgStatusResume" class="btn btn-xs btn-primary hidden" title="ממשיך את ריצת התרגום שהופסקה, בלי לתרגם מחדש שורות שכבר נשמרו">▶ המשך תרגום</button>
+      <button type="button" id="aiBgStatusStop" class="btn btn-xs btn-danger">⏹ עצור</button>
+      <button type="button" id="aiBgStatusDismiss" class="icon-btn" title="סגור">✕</button>
+    </div>
+  </div>
+
+  <!-- התראות צפות -->
+  <div id="toastContainer" class="toast-container"></div>
+
+  <script type="module" src="./app.js?v=1.8.43"></script>
+</body>
+</html>

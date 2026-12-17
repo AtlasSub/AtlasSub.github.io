@@ -1,0 +1,170 @@
+diff --git a/src/JASSUB.cpp b/src/JASSUB.cpp
+index 03d856a..214fec5 100644
+--- a/src/JASSUB.cpp
++++ b/src/JASSUB.cpp
+@@ -78,6 +78,7 @@ const float MAX_UINT8_CAST = 255.9 / 255;
+ typedef struct RenderResult {
+ public:
+   int x, y, w, h;
++  int cue;
+   size_t image;
+   RenderResult *next;
+ } RenderResult;
+@@ -402,6 +403,7 @@ public:
+       result->y = img->dst_y;
+       result->image = (size_t)data;
+       result->next = NULL;
++      result->cue = img->substudio_event;
+ 
+       if (tmp) {
+         tmp->next = result;
+@@ -679,6 +681,7 @@ public:
+     storage->next.y = rect.min_y;
+     storage->next.w = width;
+     storage->next.h = height;
++    storage->next.cue = 0;
+     storage->next.image = (size_t)result;
+ 
+     return &storage->next;
+@@ -771,6 +774,7 @@ static RenderResult getNext(const RenderResult &res) {
+ EMSCRIPTEN_BINDINGS(JASSUB) {
+   emscripten::class_<RenderResult>("RenderResult")
+     .property("x", &RenderResult::x)
++    .property("cue", &RenderResult::cue)
+     .property("y", &RenderResult::y)
+     .property("w", &RenderResult::w)
+     .property("h", &RenderResult::h)
+diff --git a/src/worker.js b/src/worker.js
+index 48afebc..2a7e150 100644
+--- a/src/worker.js
++++ b/src/worker.js
+@@ -21,7 +21,7 @@ const readAsync = (url, load, err) => {
+ }
+ 
+ let lastCurrentTime = 0
+-const rate = 1
++let playbackRate = 1
+ let rafId = null
+ let nextIsRaf = false
+ let lastCurrentTimeReceivedAt = Date.now()
+@@ -72,6 +72,7 @@ const allocFont = uint8 => {
+   self.HEAPU8.set(uint8, ptr)
+   jassubObj.addFont('font-' + (fontId++), ptr, uint8.byteLength)
+   jassubObj.reloadFonts()
++  if (trackLoaded && _isPaused && self.width && self.height) render(lastCurrentTime, true)
+ }
+ 
+ const processAvailableFonts = content => {
+@@ -97,13 +98,20 @@ const processAvailableFonts = content => {
+  * Set the subtitle track.
+  * @param {!string} content the content of the subtitle file.
+  */
+-self.setTrack = ({ content }) => {
++let trackRevision = 0
++let trackLoaded = false
++let nextFrameMustPaint = false
++
++self.setTrack = ({ content, revision = 0 }) => {
++  trackRevision = revision
++  nextFrameMustPaint = true
+   // Make sure that the fonts are loaded
+   processAvailableFonts(content)
+ 
+   if (dropAllBlur) content = dropBlur(content)
+   // Tell libass to render the new track
+   jassubObj.createTrackMem(content)
++  trackLoaded = true
+ 
+   subtitleColorSpace = libassYCbCrMap[jassubObj.trackColorSpace]
+   postMessage({ target: 'verifyColorSpace', subtitleColorSpace })
+@@ -116,6 +124,7 @@ self.getColorSpace = () => postMessage({ target: 'verifyColorSpace', subtitleCol
+  */
+ self.freeTrack = () => {
+   jassubObj.removeTrack()
++  trackLoaded = false
+ }
+ 
+ /**
+@@ -135,7 +144,7 @@ const getCurrentTime = () => {
+       console.error('Didn\'t received currentTime > 5 seconds. Assuming video was paused.')
+       setIsPaused(true)
+     }
+-    return lastCurrentTime + (diff * rate)
++    return lastCurrentTime + (diff * playbackRate)
+   }
+ }
+ const setCurrentTime = currentTime => {
+@@ -179,7 +188,10 @@ const d = 'FCC'
+ const libassYCbCrMap = [null, a, null, a, a, b, b, c, c, d, d]
+ 
+ const render = (time, force) => {
++  force ||= nextFrameMustPaint
++  nextFrameMustPaint = false
+   const times = {}
++  const revision = trackRevision
+   const renderStartTime = performance.now()
+   const renderResult = blendMode === 'wasm' ? jassubObj.renderBlend(time, force || 0) : jassubObj.renderImage(time, force || 0)
+   if (debug) {
+@@ -192,7 +204,7 @@ const render = (time, force) => {
+   if (jassubObj.changed !== 0 || force) {
+     const images = []
+     const buffers = []
+-    if (!renderResult) return paintImages({ images, buffers, times })
++    if (!renderResult) return paintImages({ images, buffers, times, revision })
+     if (asyncRender) {
+       const promises = []
+       for (let result = renderResult, i = 0; i < jassubObj.count; result = result.next, ++i) {
+@@ -208,11 +220,11 @@ const render = (time, force) => {
+           images[i].image = bitmaps[i]
+         }
+         if (debug) times.JSRenderTime = performance.now() - times.JSRenderTime
+-        paintImages({ images, buffers: bitmaps, times })
++        paintImages({ images, buffers: bitmaps, times, revision })
+       })
+     } else {
+       for (let image = renderResult, i = 0; i < jassubObj.count; image = image.next, ++i) {
+-        const reassigned = { w: image.w, h: image.h, x: image.x, y: image.y, image: image.image }
++        const reassigned = { w: image.w, h: image.h, x: image.x, y: image.y, image: image.image, cue: image.cue }
+         if (!offCanvasCtx) {
+           const buf = self.wasmMemory.buffer.slice(image.image, image.image + image.w * image.h * 4)
+           buffers.push(buf)
+@@ -220,7 +232,7 @@ const render = (time, force) => {
+         }
+         images.push(reassigned)
+       }
+-      paintImages({ images, buffers, times })
++      paintImages({ images, buffers, times, revision })
+     }
+   } else {
+     postMessage({
+@@ -242,9 +254,10 @@ const renderLoop = force => {
+   }
+ }
+ 
+-const paintImages = ({ times, images, buffers }) => {
++const paintImages = ({ times, images, buffers, revision }) => {
+   const resultObject = {
+     target: 'render',
++    revision,
+     asyncRender,
+     images,
+     times,
+@@ -449,6 +462,7 @@ self.init = data => {
+     for (const font of data.fonts || []) asyncWrite(font)
+ 
+     jassubObj.createTrackMem(subContent)
++    trackLoaded = true
+ 
+     subtitleColorSpace = libassYCbCrMap[jassubObj.trackColorSpace]
+ 
+@@ -488,9 +502,9 @@ self.canvas = ({ width, height, videoWidth, videoHeight, force }) => {
+ }
+ 
+ self.video = ({ currentTime, isPaused, rate }) => {
++  if (Number.isFinite(rate) && rate > 0) playbackRate = rate
+   if (currentTime != null) setCurrentTime(currentTime)
+   if (isPaused != null) setIsPaused(isPaused)
+-  rate = rate || rate
+ }
+ 
+ self.destroy = () => {

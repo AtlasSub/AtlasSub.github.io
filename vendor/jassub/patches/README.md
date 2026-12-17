@@ -1,0 +1,13 @@
+# SubStudio ASS preview renderer
+
+The website ships the worker and WASM. A browser needs no build step. The font and all copyright notices are from JASSUB 1.8.8 and are unchanged.
+
+The upstream source is JASSUB tag [1.8.8](https://github.com/ThaUnknown/jassub/tree/1.8.8), commit `ca27d60a672612b2b8a80d0728092c2164e32a07`, with its pinned submodules. ASS uses the pinned [libass revision](https://github.com/libass/libass/tree/695509365f152bd28720a0c0e036d46836ee9345). The corresponding licensed dependency sources, including [FriBidi](https://github.com/fribidi/fribidi/tree/247fddc3599e3fe7b1b5cc21020c9eb51e662637), are identified in the upstream checkout's submodule pins. The unmodified FriBidi source used here is also included as `fribidi-source.tar.gz`. Licenses are in `../COPYRIGHT` and `../LICENSE`. Nothing in this directory is needed at runtime.
+
+`libass-cue-hit.patch` sets each final bitmap's cue index after alignment and collision processing. `jassub-cue-hit.patch` carries that index and the track revision through the worker to the browser. The worker also refreshes a stopped frame when a font arrives and honors the actual playback rate. The `Name`/`Actor` field is repurposed only in the transient preview document. User exports keep the original field untouched.
+
+## Rebuild
+
+1. Check out the tag with its submodules (`git submodule update --init --recursive`) and build in the upstream Dockerfile environment (Emscripten 4.0.22). Apply `jassub-cue-hit.patch` from the root and `libass-cue-hit.patch` from `lib/libass`. The two upstream JASSUB files use CRLF, as does their patch context.
+2. Build the standard target (no `MODERN=1`). Build/install the static libraries as in the upstream Makefile, then build `dist/js/jassub-worker.js`. If a parallel build races the dependencies, add `$(LIBASS_DEPS)` to the prerequisites of `dist/js/$(WORKER_NAME).js` or build sequentially. If FreeType's out-of-tree recipe tries to fetch its already-pinned `dlg`, place `subprojects/dlg/include/dlg/{dlg,output}.h` in `include/dlg` and its `src/dlg/dlg.c` in `src/dlg` before configuring. The shipped link used `-s WASM=1` and `-O2` instead of the upstream `-s WASM=2` and `-O3` and omitted the extra Binaryen inlining pass.
+3. Use esbuild 0.25.12: `esbuild src/worker.js --alias:wasm=./dist/js/jassub-worker.js --bundle --minify --format=iife --outfile=jassub-worker.js`. Use the linked `dist/js/jassub-worker.wasm` with that worker. The browser-facing `jassub.es.js` in this directory is already the source for the browser wrapper; it passes track revisions and emits the bitmaps it painted to the app.

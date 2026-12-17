@@ -1,0 +1,38 @@
+diff --git a/libass/ass.h b/libass/ass.h
+index c7b70e2..5b1a3d3 100644
+--- a/libass/ass.h
++++ b/libass/ass.h
+@@ -82,6 +82,8 @@ typedef struct ass_image {
+         IMAGE_TYPE_SHADOW
+     } type;
+ 
++    int substudio_event; // Preview-only subtitle ID, assigned after collision handling.
++
+     // New fields can be added here in new ABI-compatible library releases.
+ } ASS_Image;
+ 
+diff --git a/libass/ass_render.c b/libass/ass_render.c
+index 68b11fe..73b3bd0 100644
+--- a/libass/ass_render.c
++++ b/libass/ass_render.c
+@@ -3308,6 +3308,8 @@ fix_collisions(ASS_Renderer *render_priv, EventImages *imgs, int cnt)
+  */
+ static int ass_image_compare(ASS_Image *i1, ASS_Image *i2)
+ {
++    if (i1->substudio_event != i2->substudio_event)
++        return 2;
+     if (i1->w != i2->w)
+         return 2;
+     if (i1->h != i2->h)
+@@ -3415,8 +3417,11 @@ ASS_Image *ass_render_frame(ASS_Renderer *priv, ASS_Track *track,
+     // concat lists
+     ASS_Image **tail = &priv->images_root;
+     for (int i = 0; i < cnt; i++) {
++        const char *name = priv->eimg[i].event->Name;
++        int id = name ? atoi(name) : 0;
+         ASS_Image *cur = priv->eimg[i].imgs;
+         while (cur) {
++            cur->substudio_event = id;
+             *tail = cur;
+             tail = &cur->next;
+             cur = cur->next;
