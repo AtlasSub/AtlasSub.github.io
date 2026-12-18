@@ -402,14 +402,17 @@ export function defaultLyricAssSize(height) {
 }
 // In the derived render/export only: all style variants and inline font resets
 // use the same family. Lower song dialogue takes the built-in, not saved, size.
-function useRequestedTypography(body, size) {
-  const font = `\\fn${REQUESTED_SUBTITLE_FONT}`, sizing = size == null ? '' : `\\fs${size}`;
+function useRequestedTypography(body, size, family = REQUESTED_SUBTITLE_FONT) {
+  const font = `\\fn${family}`, sizing = size == null ? '' : `\\fs${size}`;
   const patched = body.replace(/\{([^}]*)\}/g, (_, block) => {
     let next = block.replace(/\\fn[^\\{}(),]*/gi, () => font);
     if (sizing) next = next.replace(/\\fs(?:\s*[+-]?(?:\d*\.)?\d+)?(?=[\\{}),\s]|$)/gi,() => sizing);
     return `{${next.replace(/\\r[^\\{}(),]*/gi,reset => reset + font + sizing)}}`;
   });
-  return `{${font}${sizing}}${patched}`;
+  // The style already carries the requested font; an inline override is
+  // only needed when the source line itself overrides or resets the font.
+  const needsFont = /\\(?:fn|r)/.test(body);
+  return needsFont || sizing ? `{${needsFont ? font : ""}${sizing}}${patched}` : patched;
 }
 
 // The controls use a common 1080-line reference, even in existing ASS/SSA files
@@ -576,6 +579,10 @@ function sourceStylePalettes(header, legacy) {
   return palettes;
 }
 
+const requestedFontOf = (globalStyle = {}) =>
+  ["Heebo", "Narkisim", "David", "FrankRuehl", "Rubik", "Assistant", "Arial"].includes(globalStyle.previewFontFamily)
+    ? globalStyle.previewFontFamily : REQUESTED_SUBTITLE_FONT;
+
 export function exportAssDocument(doc, cues, globalStyle = {}, { fixRtlMarks = false, typography = "source", legacyRtl = false, cleanRomaji = false, previewIds, previewFont, requestedTypography = false } = {}) {
   if (!doc?.header || !Array.isArray(doc.eventCols)) return exportToAss(cues, globalStyle, { fixRtlMarks, typography, legacyRtl, previewIds, previewFont, requestedTypography });
   const mode = assTemplateMode(typography);
@@ -624,12 +631,15 @@ export function exportAssDocument(doc, cues, globalStyle = {}, { fixRtlMarks = f
   if (custom) for (const cue of cues) {
     if (lowerLyrics.has(cue) || !usesCustomSubtitleStyle(cue, doc.playResY, preserved.has(cue))) continue;
     const styleName = assRomajiEvidence(cue, doc.playResY).styleName.toLowerCase();
-    const palette = cue.ass && requestedTypography ? palettes.get(styleName) || palettes.get('default') || palettes.values().next().value : null;
+    // Custom mode means the user's own style controls win for normal
+    // dialogue; authored palettes stay on preserved/song/positioned rows,
+    // which never reach this custom-style path.
+    const palette = null;
     const key = palette || null;
     if (!variantByPalette.has(key)) {
       const name = variantByPalette.size ? `${customName}_${variantByPalette.size}` : customName;
       variantByPalette.set(key,name);
-      header = insertCustomAssStyle(header,name,requestedTypography ? {...custom,font:REQUESTED_SUBTITLE_FONT} : custom,legacy,palette);
+      header = insertCustomAssStyle(header,name,requestedTypography ? {...custom,font:requestedFontOf(globalStyle)} : custom,legacy,palette);
     }
     customStyles.set(cue,variantByPalette.get(key));
   }
@@ -640,7 +650,7 @@ export function exportAssDocument(doc, cues, globalStyle = {}, { fixRtlMarks = f
       if (/^format/i.test(kind)) { cols = cells.map(c=>c.trim()); return record; }
       const at = cols.findIndex(k=>k.toLowerCase() === 'fontname');
       if (at < 0 || at >= cells.length) return record;
-      cells[at] = cells[at].replace(/\S(?:.*?\S)?(?=\s*$)/,REQUESTED_SUBTITLE_FONT).replace(/^\s*$/,REQUESTED_SUBTITLE_FONT);
+      cells[at] = cells[at].replace(/\S(?:.*?\S)?(?=\s*$)/,requestedFontOf(globalStyle)).replace(/^\s*$/,requestedFontOf(globalStyle));
       return kind + cells.join(',');
     }));
   }
@@ -678,7 +688,7 @@ export function exportAssDocument(doc, cues, globalStyle = {}, { fixRtlMarks = f
     } else if (fixRtlMarks && !preserved.has(cue)) {
       body = markAssDialogue(body);
     }
-    if (customCue) body = removeSourceAppearance(body, requestedTypography);
+    if (customCue) body = removeSourceAppearance(body, false);
     if (tags.length) {
       const overrides = `{${tags.join("")}}`;
       const initialTags = body.match(/^(?:\{[^}]*\})+/)?.[0].length || 0;
@@ -696,7 +706,9 @@ export function exportAssDocument(doc, cues, globalStyle = {}, { fixRtlMarks = f
       if (!keepFont) body = applyPreviewFont(body, previewFont);
     }
     body = withCuePosition(body, cue, doc, legacy);
-    if (requestedTypography && /\S/u.test(currentText)) body = useRequestedTypography(body,lowerLyrics.has(cue) ? defaultLyricAssSize(doc.playResY || 288) : null);
+    // Preserved romaji/karaoke fragments stay byte-identical: their timing
+    // and positions were computed for the original font.
+    if (requestedTypography && !preserved.has(cue) && /\S/u.test(currentText)) body = useRequestedTypography(body,lowerLyrics.has(cue) ? defaultLyricAssSize(doc.playResY || 288) : null, requestedFontOf(globalStyle));
     const preserveStart = original.start && parseTimeToSec(original.start) === cue.start;
     const preserveEnd = original.end && parseTimeToSec(original.end) === cue.end;
     const row = { ...original, start: preserveStart ? original.start : formatAssTime(cue.start), end: preserveEnd ? original.end : formatAssTime(cue.end), text: body };
@@ -1133,7 +1145,7 @@ export function exportToAss(cues, globalStyle = {}, { useOriginal = false, fixRt
   const mode = useOriginal ? "source" : assTemplateMode(typography);
   if (legacyRtl) fixRtlMarks = false;
   const custom = mode === "custom" ? customSubtitleStyle(globalStyle) : null;
-  const font = requestedTypography ? REQUESTED_SUBTITLE_FONT : custom?.font || globalStyle.fontFamily || "Heebo";
+  const font = requestedTypography ? requestedFontOf(globalStyle) : custom?.font || globalStyle.fontFamily || "Heebo";
   const fontSize = custom?.size ?? Math.round((Number(globalStyle.fontSize) || 28) * 2.15);
   const primaryCol = hexToAssColor(custom?.color ?? (globalStyle.color || "#ffffff"), "00");
   const hasBox = custom?.boxed ?? Boolean(globalStyle.bgBox);

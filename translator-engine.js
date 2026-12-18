@@ -338,9 +338,7 @@ export const LEGACY_DEFAULT_MODEL_ORDER = Object.freeze([
   ["modelscope", "Qwen/Qwen3.8-27B"], ["pollinations", "deepseek/deepseek-v4.1-flash-1017"],
   ["local", ""]
 ].map(([provider, model]) => Object.freeze({ provider, model })));
-// Start with OVHcloud keyless models. Classic remains an opt-in route because
-// its catalog and endpoint can disagree. This is not a model-quality ranking.
-export const DEFAULT_MODEL_ORDER = Object.freeze([
+export const PREVIOUS_DEFAULT_MODEL_ORDER = Object.freeze([
   ["ovh", "Mistral-Small-3.2-24B-Instruct-2506"], ["ovh", "DeepSeek-V4.1-Flash-1017"],
   ["ovh", "Qwen3.5-397B-A17B"], ["ovh", "gemma-4-26b-a4b"], ["ovh", "gpt-oss-120b"],
   ["ovh", "Qwen3.8-27B"],
@@ -348,8 +346,30 @@ export const DEFAULT_MODEL_ORDER = Object.freeze([
   ["modelscope", "Qwen/Qwen3.8-27B"], ["pollinations", "deepseek/deepseek-v4.1-flash-1017"],
   ["local", ""]
 ].map(([provider, model]) => Object.freeze({ provider, model })));
+// Quality-first order for English-to-Hebrew subtitle translation, based on
+// the Intento 2026 Hebrew benchmark and the Hebrew LLM Chat Leaderboard:
+// Gemini leads Hebrew, then Qwen3.5-397B, GLM-5.3, GPT-6 Luna and Mistral
+// Large; smaller/older models and the local translator come last. Models
+// without a key or quota are skipped in the run, not blocking it.
+export const DEFAULT_MODEL_ORDER = Object.freeze([
+  ["gemini", "gemini-3.8-flash"],
+  ["ovh", "Qwen3.5-397B-A17B"],
+  ["openrouter", "z-ai/glm-5.3:free"],
+  ["pollinations", "openai/gpt-6-luna"],
+  ["pollinations", "mistralai/mistral-large-4"],
+  ["modelscope", "ZhipuAI/GLM-5.2"],
+  ["modelscope", "deepseek-ai/DeepSeek-V4.1-Flash-1017"],
+  ["pollinations", "deepseek/deepseek-v4.1-flash-1017"],
+  ["modelscope", "moonshotai/Kimi-K3.1-Pro"],
+  ["gemini", "gemini-3.5-flash-lite"],
+  ["groq", "qwen/qwen3.8-27b"],
+  ["openrouter", "google/gemma-4-26b-a4b-it:free"],
+  ["groq", "openai/gpt-oss-120b"],
+  ["ovh", "Mistral-Small-3.2-24B-Instruct-2506"],
+  ["local", ""]
+].map(([provider, model]) => Object.freeze({ provider, model })));
 // Bump when the recommended default order changes, so untouched saved orders upgrade once.
-const ORDER_VERSION = 2;
+const ORDER_VERSION = 3;
 export const MAX_MODEL_ORDER = 40;
 const modelId = ({ provider, model }) => `${provider}:${model}`;
 export function sanitizeModelOrder(value) {
@@ -449,7 +469,7 @@ function migrateAiSettings(raw) {
     if (!Array.isArray(raw.modelOrder)) { raw.modelOrder = DEFAULT_MODEL_ORDER.map((row) => ({ ...row })); changed = true; }
     else {
       const saved = sanitizeModelOrder(raw.modelOrder);
-      if (sameOrder(saved, LEGACY_DEFAULT_MODEL_ORDER)) { raw.modelOrder = DEFAULT_MODEL_ORDER.map((row) => ({ ...row })); changed = true; }
+      if (sameOrder(saved, LEGACY_DEFAULT_MODEL_ORDER) || sameOrder(saved, PREVIOUS_DEFAULT_MODEL_ORDER)) { raw.modelOrder = DEFAULT_MODEL_ORDER.map((row) => ({ ...row })); changed = true; }
     }
     raw.orderVersion = ORDER_VERSION;
     changed = true;
@@ -476,7 +496,7 @@ export function saveAiSettings(patch = {}) {
   return loadAiSettings();
 }
 export function resetRecommendedAiSettings() {
-  return saveAiSettings({ provider: "ovh", ...Object.fromEntries(AI_CLOUD_PROVIDERS.map((p) => [`${p}Model`, AI_MODELS[p][0]])), autoFallback: true, rankedMode: true, modelOrder: DEFAULT_MODEL_ORDER, crossCloudV182: false, localLast: false, orderVersion: ORDER_VERSION });
+  return saveAiSettings({ provider: "gemini", geminiModel: "gemini-3.8-flash", ...Object.fromEntries(AI_CLOUD_PROVIDERS.filter((p) => p !== "gemini").map((p) => [`${p}Model`, AI_MODELS[p][0]])), autoFallback: true, rankedMode: true, modelOrder: DEFAULT_MODEL_ORDER, crossCloudV182: true, localLast: true, orderVersion: ORDER_VERSION });
 }
 export function resolveAiConfig(settings = loadAiSettings(), provider = settings.provider) {
   if (!PROVIDERS.has(provider)) throw new AiRequestError("מסלול זה אינו פעיל בגרסת חינם בלבד.", { kind: "config" });
@@ -624,7 +644,9 @@ export function fallbackFailureKind(err, { exhausted = false } = {}) {
 }
 
 export function nextPlanStepIndex(runnable, index, kind, isApproved, blockedProviders = new Set()) {
-  if (["auth", "billing", "account_quota", "catalog", "classic_model", "classic_unavailable", "ovh_long_quota", "provider_cooldown", "direct_quota", "free_key", "route_revoked"].includes(kind)) blockedProviders.add(runnable[index].provider);
+  // ovh_long_quota is per anonymous model, so another free OVH model may
+  // still work; account/auth/billing/cooldown failures block the provider.
+  if (["auth", "billing", "account_quota", "catalog", "classic_model", "classic_unavailable", "provider_cooldown", "direct_quota", "free_key", "route_revoked", "network"].includes(kind)) blockedProviders.add(runnable[index].provider);
   for (let i = index + 1; i < runnable.length; i++) {
     if (!blockedProviders.has(runnable[i].provider) && isApproved(runnable[i])) return i;
   }
@@ -1385,7 +1407,7 @@ function ovhQuotaError(model) {
   const remaining = (quota?.until || 0) - Date.now();
   if (remaining <= 0) return null;
   return Object.assign(new AiRequestError(
-    `OVHcloud דיווח שמכסת המודל האנונימית נוצלה${quota.status ? " (HTTP 429)" : ""}. לפי הספק, אפשר לנסות שוב לכל המוקדם ב-${printRetryAt(quota.until)} (שעון המכשיר). האפליקציה לא תחכה ברקע עד אז ולא תעבור אוטומטית למודל אחר ב-OVHcloud.`,
+    `OVHcloud דיווח שמכסת המודל האנונימית נוצלה${quota.status ? " (HTTP 429)" : ""}. לפי הספק, אפשר לנסות שוב לכל המוקדם ב-${printRetryAt(quota.until)} (שעון המכשיר). האפליקציה לא תחכה ברקע עד אז; היא תנסה מודל חינמי אחר של OVHcloud או ספק מאושר אחר.`,
     { status: quota.status, kind: "ovh_long_quota", retryAfterMs: remaining }),
     { retryAfterFromHeader: quota.status === 429, retryAtMs: quota.until });
 }

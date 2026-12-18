@@ -14,7 +14,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Assistant:wght@400;600;700;800&family=Heebo:wght@400;600;700;800;900&family=Rubik:ital,wght@0,400;0,600;0,800;1,400;1,700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=1.8.43" />
+  <link rel="stylesheet" href="./styles.css?v=1.8.46" />
 </head>
 <body>
   <!-- פס טעינה עליון -->
@@ -571,7 +571,7 @@
     <div class="modal-box glass modal-lg ai-workspace">
       <div class="modal-header ai-workspace-head">
         <div><h3 id="aiModalTitle">תרגום AI לעברית</h3><p class="small-note muted">אשר ספקים להרצה הזו, ואז התחל או המשך מהשורות החסרות.</p></div>
-        <span class="ai-free-pill" role="note">חינם בלבד · 1.8.43</span>
+        <span class="ai-free-pill" role="note">חינם בלבד · 1.8.46</span>
         <button type="button" class="icon-btn" aria-label="סגור חלון תרגום AI" data-close-modal="aiTranslateModal">✕</button>
       </div>
       <div id="aiWorkspaceBody" class="modal-body ai-workspace-body">
@@ -588,6 +588,7 @@
             <span id="aiApprovalSummary" class="badge" role="status"></span>
           </div>
           <div id="aiApprovalList" class="ai-approval-list"></div>
+          <div class="btn-row"><button type="button" id="btnAiQualityOrder" class="btn btn-sm btn-primary">סדר לפי איכות עברית · מהטוב ביותר והלאה</button></div>
           <p id="aiApprovalNote" class="small-note muted">לספק מאושר יישלחו שורות המקור החסרות, שורות סמוכות כהקשר, שם היצירה, המילון וההוראות, ודוגמאות רלוונטיות מתרגומים שכבר נשמרו. בדיקת דוגמה מוצלחת, למשל ב־OpenRouter, לא מבטיחה שיש מכסה לכל הקובץ; אם המכסה נגמרת באמצע, נעבור אוטומטית לספק המאושר הבא.</p>
         </section>
         <section id="aiPrimaryAction" class="ai-primary-action" aria-label="הפעולה הבאה">
@@ -730,7 +731,7 @@
         </div>
         <section class="panel-section order-panel" aria-labelledby="aiOrderTitle">
           <h4 id="aiOrderTitle">סדר מודלים לתרגום מאנגלית לעברית</h4>
-          <p class="small-note muted">המודל הראשון ברשימה קובע את הספק הראשי. מודל בלי מפתח תקף או מכסה זמינה לא יעבוד בהכרח גם אם הוא מופיע בקטלוג. מעבר לספק ענן נוסף אפשרי רק אם סימנת אותו ברשימת האישורים להרצה הזו.</p>
+          <p class="small-note muted">הסדר המומלץ מתחיל במודלים החזקים ביותר בעברית לפי מדידות Intento 2026 ולוח התוצאות העברי: Gemini 3.8 Flash, אחריו Qwen3.5-397B, GLM-5.3, GPT-6 Luna ו-Mistral Large, ורק אחריהם השאר. מודל בלי מפתח או מכסה מדולג ולא עוצר את ההרצה. המודל הראשון ברשימה קובע את הספק הראשי. מודל בלי מפתח תקף או מכסה זמינה לא יעבוד בהכרח גם אם הוא מופיע בקטלוג. מעבר לספק ענן נוסף אפשרי רק אם סימנת אותו ברשימת האישורים להרצה הזו.</p>
           <p class="small-note muted" id="aiOrderSelectionHelp">למודל אחד, לחץ על ״לראש״ בשורה שלו. לכמה מודלים, סמן אותם ולחץ על ״העבר לראש הרשימה״. הסדר היחסי ביניהם יישמר.</p>
           <div class="order-toolbar" id="aiOrderToolbar" tabindex="-1" role="group" aria-label="העברת מודלים מסומנים" aria-describedby="aiOrderSelectionHelp">
             <button type="button" id="btnAiOrderToTop" class="btn btn-xs btn-primary" disabled><span aria-hidden="true">⇡</span> העבר לראש הרשימה</button>
@@ -748,7 +749,7 @@
           </details>
           <div class="btn-row">
             <button type="button" id="btnAiOrderAdd" class="btn btn-sm btn-primary">הוסף לרשימה את המודל שנבחר בספק</button>
-            <button type="button" id="btnAiOrderReset" class="btn btn-sm btn-glass">שחזר את סדר הפתיחה</button>
+            <button type="button" id="btnAiOrderReset" class="btn btn-sm btn-primary">סדר לפי איכות עברית · מהטוב ביותר</button>
           </div>
         </section>
         <div id="aiChainPreview" class="chain-preview" aria-live="polite"></div>
@@ -1183,6 +1184,6 @@
   <!-- התראות צפות -->
   <div id="toastContainer" class="toast-container"></div>
 
-  <script type="module" src="./app.js?v=1.8.43"></script>
+  <script type="module" src="./app.js?v=1.8.46"></script>
 </body>
 </html>
