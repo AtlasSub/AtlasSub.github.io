@@ -5,7 +5,7 @@ import { legacyVisualAssText } from '../ass-template.js';
 import { readProjectBackup } from '../project-backup.js';
 const disk = new Map();
 globalThis.localStorage = { getItem: (k) => disk.get(k), setItem: (k,v) => disk.set(k,v) };
-assert.deepEqual(DEFAULT_MODEL_ORDER.slice(0,3).map(x=>[x.provider,x.model]), [['ovh','Mistral-Small-3.2-24B-Instruct-2506'],['ovh','DeepSeek-V4.1-Flash-1017'],['ovh','Qwen3.5-397B-A17B']]);
+assert.deepEqual(DEFAULT_MODEL_ORDER.slice(0,3).map(x=>[x.provider,x.model]), [['gemini','gemini-3.8-flash'],['ovh','Qwen3.5-397B-A17B'],['openrouter','z-ai/glm-5.3:free']]);
 assert.equal(DEFAULT_MODEL_ORDER.some(x=>x.provider==='classic'),false);
 const settingsKey = 'meir_substudio_settings_free_v1';
 disk.set(settingsKey, JSON.stringify({modelOrder:LEGACY_DEFAULT_MODEL_ORDER, crossCloudV182:false, modelscopeKey:'fixture'}));

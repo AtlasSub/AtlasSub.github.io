@@ -47,8 +47,9 @@ assert.match(opCustom, /^Dialogue: [^\r\n]*Default,HebLyric,0,0,0,,\{\\k50\}אנ
 assert.ok(opCustom.includes('Dialogue: 0,0:00:01.00,0:00:03.00,Default,TopRomaji,0,0,0,,{\\an8\\k50}kimi no kokoro'), 'upper karaoke line is byte-preserved');
 console.log('PASS original palette preserved for lower song lyrics and upper karaoke');
 
-// Current site policy: same authored palettes in each profile, Narkisim in every
-// text/font tag, built-in size for the lower OP/ED only, and no stored edits.
+// Current site policy: authored palettes on preserved/song rows, the user's
+// chosen font and colors for normal dialogue, built-in size for the lower
+// OP/ED only, and no stored edits.
 const policySource = `[Script Info]
 ScriptType: v4.00+
 PlayResX: 960
@@ -74,22 +75,21 @@ const rows = (text,who) => text.split('\n').find(row=>row.startsWith('Dialogue:'
 for (const typography of ['source','custom','may','april']) {
   const output = exportAssDocument(policyDoc,policyDoc.cues,style,{typography,requestedTypography:true});
   const upper = rows(output,'Upper'), low = rows(output,'HebLyric'), plain = rows(output,'Plain'), mid = rows(output,'Credit');
-  assert.match(upper,/\\pos\(405,30\)\\fnNarkisim\\fs52\\k20\\2c&HACA011&/);
-  assert.match(low,/\\fnNarkisim\\fs30\.05/);
+  assert.match(upper,/\\pos\(405,30\)\\fnFancy Source\\fs52\\k20\\2c&HACA011&/);
+  assert.match(low,/\\fnRubik\\fs30\.05/);
   assert.match(low,/\\t\(0,500,\\3c&H382A22&\\fs30\.05\)/);
-  assert.match(low,/\\rED English\\fnNarkisim\\fs30\.05\\fs30\.05\\alpha&H22&/);
-  assert.match(plain,/\\1c&H4422FF&/);
+  assert.match(low,/\\rED English\\fnRubik\\fs30\.05\\fs30\.05\\alpha&H22&/);
+  if (typography === 'custom') assert.doesNotMatch(plain,/\\1c&H4422FF&/); else assert.match(plain,/\\1c&H4422FF&/);
   assert.match(mid,/\\an5\\pos\(480,204\)\\fs66/);
   assert.doesNotMatch(low,/\\fs(?:\+8|45|80)\b/);
-  assert.match(output,/Style: Default,Narkisim,[^,]+,&H00AA44FF,&H00AB54DC,&H430D0718,&H90504030/);
+  assert.match(output,/Style: Default,Rubik,[^,]+,&H00AA44FF,&H00AB54DC,&H430D0718,&H90504030/);
   if (typography === 'custom') {
-    assert.match(output,/Style: SubStudio_Custom,Narkisim,[^,]+,&H00AA44FF,&H00AB54DC,&H430D0718,&H90504030/);
-    assert.match(output,/Style: SubStudio_Custom_1,Narkisim,[^,]+,&H00AABBFF,&H00AB66DC,&H44881E33,&H91404030/);
+    assert.match(output,/Style: SubStudio_Custom,Rubik,[^,]+,&H0031D6FF,[^,]+,&H00FF5C14/);
   }
 }
 const translated = policyDoc.cues.map((row,i)=>i === 1 ? {...row,text:'תרגום חדש לשיר'} : row);
 assert.match(rows(exportAssDocument(policyDoc,translated,style,{typography:'custom',requestedTypography:true}),'HebLyric'),/\\fs30\.05[\s\S]*\\1c&H4ED2FF&[\s\S]*תרגום חדש לשיר/);
 assert.deepEqual(policyDoc,policyBefore);
-assert.match(exportAssDocument(ssaDoc,ssaDoc.cues,style,{typography:'custom',requestedTypography:true}),/^Style: SubStudio_Custom,Narkisim,[^,]+,16777215,65535,0,0,/m);
-assert.match(exportToAss([cue],style,{typography:'custom',requestedTypography:true}),/^Style: Default,Narkisim,[^,]+,&H0031D6FF,/m);
-console.log('PASS requested rendering: Narkisim, distinct authored palettes and color tags, 37-equivalent lower OP/ED, exact upper positioning, untouched source and preferences');
+assert.match(exportAssDocument(ssaDoc,ssaDoc.cues,style,{typography:'custom',requestedTypography:true}),/^Style: SubStudio_Custom,Rubik,[^,]+,3266303,3266303,16735252,16735252,/m);
+assert.match(exportToAss([cue],style,{typography:'custom',requestedTypography:true}),/^Style: Default,Rubik,[^,]+,&H0031D6FF,/m);
+console.log('PASS requested rendering: chosen font/colors for dialogue, authored palettes and color tags on preserved rows, 37-equivalent lower OP/ED, exact upper positioning, untouched source and preferences');

@@ -96,9 +96,13 @@ try{const tested=[
   assert.deepEqual(calls.map(x=>x.model),[M]);assert.match(await log(),/HTTP 429/);assert.match(await p.locator('#aiQuotaInfo').innerText(),/Retry-After/);
  },true),
  ()=>scenario('annual-quota',{provider:'ovh', modelOrder:order(M,D)},()=>({status:429,json:{error:{message:'rate limit'}},headers:{'Retry-After':'1235755','RateLimit-Limit':'1','RateLimit-Remaining':'0','RateLimit-Reset':'1235755'}}),async({p,calls,log})=>{
-  assert.deepEqual(calls.map(x=>x.model),[M]);
+  // Per-model quota: the run tries the other approved OVH models, including
+  // same-provider backup models, then stops instead of blindly retrying.
+  assert.deepEqual(calls.map(x=>x.model),[M,D,Q,'gemma-4-26b-a4b']);
   assert.match(await log(),/מכסת המודל האנונימית נוצלה.*HTTP 429.*לכל המוקדם.*לא תחכה ברקע/);
   assert.equal(await p.locator('[data-stop-action=resume]').isDisabled(),true);
+  assert.match(await p.locator('#aiStopActions').innerText(),/כל הספקים שאישרת נכשלו/);
+  assert.equal(await p.locator('[data-stop-add-key="gemini"]').count(),1);
  },true),
  ()=>scenario('pinned',{provider:'classic',modelOrder:order(C,D,Q)},({provider,model})=>provider===klass?{status:400,json:bad}:model===D?{status:404,json:{error:{message:'model not found'}}}:null,async({p,calls,wait,log,dialogs})=>{
   // Classic first and nothing approved yet: no dead end, no request. One
@@ -115,7 +119,7 @@ try{const tested=[
   await p.locator('#btnAiRestartCopy').click();for(let i=0;i<100&&calls.length<3;i++)await p.waitForTimeout(100);await wait();assert.deepEqual(calls.map(x=>x.model),[D,Q,Q]);assert.equal(calls.at(-1).rows.length,5);assert(!JSON.stringify(calls.at(-1).payload.reference_dialogue).includes('מירה הגיעה'));
   const archived=await p.evaluate(async()=>(await (await import('/storage-db.js')).listProjectArchives()).map(x=>x.snapshot.cues));assert.deepEqual(archived.at(0),before);
  }),
- ()=>scenario('stock',{provider:'ovh'},()=>null,async({p,calls,dialogs,log})=>{assert.deepEqual(calls.map(x=>x.model),[M]);assert.match(await log(),/תורגמו 5 שורות/);assert.equal(dialogs.length,0);}),
+ ()=>scenario('stock',{provider:'ovh'},()=>null,async({p,calls,dialogs,log})=>{assert.deepEqual(calls.map(x=>x.model),['Qwen3.5-397B-A17B']);assert.match(await log(),/תורגמו 5 שורות/);assert.equal(dialogs.length,0);}),
  ()=>scenario('stop-checkpoint',{provider:'ovh',modelOrder:order(M)},()=>null,async({p,calls,log})=>{
   assert.equal(calls.length,1);assert.equal(calls[0].rows.length,20);assert.match(await log(),/נשמרו 20 שורות/);
   await p.reload();await p.waitForFunction(()=>+document.querySelector('#cueCountBadge').textContent===26);

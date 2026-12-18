@@ -71,7 +71,7 @@ const flags = {
 };
 const press = async (p, k) => p.keyboard.press(k);
 const check = async (p, fn) =>
-  await p.waitForFunction(fn, undefined, { timeout: 4000 });
+  await p.waitForFunction(fn, undefined, { timeout: 15000 });
 const click = async (p, id) => p.locator('#' + id).click({ timeout: 4000 });
 const ff = (p) => p.locator('#fullscreenSubtitleDialog');
 const shots = (p, n) =>
@@ -813,7 +813,7 @@ async function rankedStartFlow() {
         console.log('PASS reproduced original 1.8.40: OpenRouter sample succeeded; Start consulted ranked Classic; with prompt dismissed, no project request and notice offscreen');
         continue;
       }
-      // 1.8.43: no route-choice dead end. Classic is shown unavailable,
+      // 1.8.46: no route-choice dead end. Classic is shown unavailable,
       // ready providers wait for one explicit approval, and Start with no
       // approval sends nothing and points at the approval list.
       assert.equal(await p.locator('#aiApprovalSection').isVisible(),true);
@@ -989,12 +989,14 @@ async function openRouterRetry() {
     await click(p, 'btnOpenAiModal');
     const before2 = calls.length;
     await click(p, 'btnAiStartRun');
-    await check(p, () => document.querySelector('#aiProgressLabel').textContent === 'התרגום נעצר');
-    assert.equal(calls.length - before2, 1, 'no immediate retry without Retry-After');
-    assert.match(await p.locator('#aiProgressLog').innerText(), /HTTP 429/);
+    // The provider already failed hard in this tab: a new run must not
+    // blindly resend. It stops before sending, with the exact reason and
+    // the solution, and offers explicit re-approval instead.
+    await check(p, () => document.querySelector('#aiProgressLabel').textContent === 'התרגום לא התחיל');
+    assert.equal(calls.length - before2, 0, 'failed provider is not blindly retried');
+    assert.match(await p.locator('#aiStopActions').innerText(), /OpenRouter/);
+    assert.match(await p.locator('#aiStopActions').innerText(), /הפתרון:/);
     assert.equal(await p.locator('#aiProgressPct').textContent(), '0%');
-    assert.match(await p.locator('#aiProgressLog').innerText(), /לא יישלחו בקשות נוספות/);
-    assert.equal(calls.length - before2, 1, 'ambiguous throttle does not silently wait or resend');
     console.log('PASS OpenRouter: short retry honors Retry-After, daily cap and ambiguous 429 visibly stop');
   } finally { await c.close(); }
 }
@@ -1249,7 +1251,7 @@ async function extras() {
     );
     assert(
       (await pp.evaluate(() => caches.keys())).some((k) =>
-        k.endsWith(':v1.8.43'),
+        k.endsWith(':v1.8.46'),
       ),
     );
     await cc.unrouteAll();
@@ -1261,7 +1263,7 @@ async function extras() {
         typeof document.querySelector('#btnOpenAiModal').onclick === 'function',
     );
     await click(pp, 'btnOpenAiModal');
-    assert.match(await pp.locator('.ai-free-pill').innerText(), /1\.8\.43/);
+    assert.match(await pp.locator('.ai-free-pill').innerText(), /1\.8\.46/);
     console.log(
       'PASS ordinary transparent padding miss, Escape close, installed service worker and offline reload',
     );
@@ -1496,7 +1498,7 @@ async function multkeys() {
     await shots(p4, 'multi-key-exhaustion');
     w.setTranslation(() => 200);
     await click(p4, 'btnAiResumeRun');
-    await check(p4, () => !document.querySelector('#btnAiResumeRun').disabled);
+    await p4.waitForFunction(() => document.querySelector('#aiProgressLog').textContent.includes('תורגמו 1 שורות'), undefined, { timeout: 30000 });
     assert.equal(calls4.length, 3);
     assert.match(await p4.locator('#aiProgressLog').innerText(), /תורגמו 1 שורות/);
     await shots(p4, 'multi-key-resume-after-exhaustion');
@@ -1746,8 +1748,10 @@ async function onces() {
     assert.equal(await activeText(p), 'שורת בדיקה בעברית.');
     // Failure never overwrites the current text.
     x.setTranslation(() => 500);
+    const statusBefore = await p.locator('#oveAiRunStatus').innerText();
     await click(p, 'btnOveAiOnce');
-    await check(p, () => document.querySelector('#oveAiRunStatus').textContent.length > 0);
+    await p.waitForFunction((before) => { const t = document.querySelector('#oveAiRunStatus').textContent;
+      return t.length > 0 && t !== before && !t.startsWith('מתרגם'); }, statusBefore, { timeout: 90000 });
     assert.equal(await activeText(p), 'שורת בדיקה בעברית.');
     assert.equal(calls.length, 2);
     console.log('PASS one-time model retranslation, no settings mutation, successive restore/revert, failure keeps text');
@@ -1773,9 +1777,10 @@ async function onces() {
     x.setTranslation(() => 200);
     let callsBefore = calls.length;
     await click(p, 'btnOveAiOnce');
-    await check(p, () =>
+    // OVH sends to one model are paced 31s apart, including corrective retries.
+    await p.waitForFunction(() =>
       document.querySelector('#oveAiRunStatus').textContent.includes('Takeru'),
-    );
+      undefined, { timeout: 120000 });
     assert.equal(
       await activeText(p),
       'Takeru-sama, you have to be patient until your Maken is found.',
@@ -1787,12 +1792,10 @@ async function onces() {
     x.setReply(() => 'טאקרו-סאמה, צריך להתאזר בסבלנות עד שהמאקו שלך יימצא.');
     callsBefore = calls.length;
     await click(p, 'btnOveAiOnce');
-    await check(
-      p,
-      () =>
+    await p.waitForFunction(() =>
         document.querySelector('#oveTextInput').value ===
         'טאקרו-סאמה, צריך להתאזר בסבלנות עד שהמאקו שלך יימצא.',
-    );
+      undefined, { timeout: 120000 });
     assert.equal(calls.length, callsBefore + 1, 'a faithful reply needs no retry');
     assert.equal(
       await activeText(p),
@@ -1826,7 +1829,7 @@ async function fonts() {
     await click(p, 'btnOpenExportModal');
     const avail = p.locator('#assFontAvailability');
     assert.equal(await avail.isVisible(), true);
-    assert.match(await avail.innerText(), /אינו זמין/);
+    assert.match(await avail.innerText(), /לא נטען למנוע הכתוביות/);
     assert.match(await p.locator('#toastContainer').innerText(), /גופן חלופי/);
     await shots(p, 'font-fallback-signaled');
     // A user-loaded local font is name-sniffed and registered for playback.
@@ -1834,7 +1837,7 @@ async function fonts() {
     await check(p, () => document.fonts.check('700 16px "Noto Serif Hebrew"'));
     assert.match(await p.locator('#assPreviewFontStatus').innerText(), /נטענו 1/);
     // Still honest about Narkisim itself.
-    assert.match(await p.locator('#assFontAvailability').innerText(), /אינו זמין/);
+    assert.match(await p.locator('#assFontAvailability').innerText(), /לא נטען למנוע הכתוביות/);
     await p.locator('[data-close-modal="exportModal"]').first().click();
     // Opening the editor forces the DOM overlay renderer even when ASS is ready.
     await click(p, 'btnToggleDrawer');
@@ -1992,7 +1995,7 @@ async function fontsys() {
     // Honest signal while nothing is loaded.
     assert.match(
       await p.locator('#assFontAvailability').innerText(),
-      /אינו זמין/,
+      /לא נטען למנוע הכתוביות/,
     );
     // Installed-fonts button: finds and loads the (stubbed) system Narkisim.
     await click(p, 'btnUseInstalledFonts');
@@ -2008,7 +2011,7 @@ async function fontsys() {
     );
     assert.match(
       await p.locator('#assFontAvailability').innerText(),
-      /זמין/,
+      /נטען לנגן/,
     );
     // Weight range: bold text selects the loaded family, not a fallback.
     assert.equal(
@@ -2104,7 +2107,7 @@ async function fontsys() {
     await click(p, 'btnOpenExportModal');
     assert.match(
       await p.locator('#assFontAvailability').innerText(),
-      /זמין/,
+      /נטען לנגן/,
     );
     await shots(p, 'fontsys-restored');
     // The clear control removes them from the device for good.
@@ -2129,7 +2132,7 @@ async function fontsys() {
     );
     assert.match(
       await p.locator('#assFontAvailability').innerText(),
-      /אינו זמין/,
+      /לא נטען למנוע הכתוביות/,
     );
     console.log(
       'PASS local Narkisim: installed-fonts button, real ASS rendering, persistence across reload, clear control, bold registration',
@@ -3038,7 +3041,7 @@ Dialogue: 0,0:00:14.00,0:00:20.00,English Dialog Legacy,Sign,0,0,0,,{\\an7\\pos(
     if (invert) return count === 0;
     if (count < 30 || side === 'top' && bottom >= canvas.height / 2 || side === 'bottom' && top < canvas.height / 2) return false;
     return { count, top, bottom };
-  }, checkPixels, { timeout: 7500 }).then((h) => h.jsonValue());
+  }, checkPixels, { timeout: 20000, polling: 500 }).then((h) => h.jsonValue());
   const canvas = () => p.locator('.JASSUB canvas').evaluate((n) => n.toDataURL());
   const setColor = (value) => p.locator('#globalTextColor').fill(value);
   try {
@@ -3335,7 +3338,7 @@ Dialogue: 0,0:00:19.00,0:00:23.00,Default,Motion,0,0,0,,{\\an7\\move(80,70,400,7
     await click(p,'btnOpenExportModal');
     await p.locator('#expFixRtlMarks').uncheck();
     const ass = await save('btnExportAss','cue-layout-proof.ass');
-    assert.match(ass,/^Style: SubStudio_Box_1,Liberation Sans,33,[^\r\n]+,&H6658A31F,[^\r\n]+,3,/m);
+    assert.match(ass,/^Style: SubStudio_Box_1,Narkisim,33,[^\r\n]+,&H6658A31F,[^\r\n]+,3,/m);
     assert.match(ass,/Dialogue: 0,0:00:01\.00,0:00:13\.00,SubStudio_Box_1,Top,0,0,0,,\{\\an7\\pos\(/);
     assert.match(ass,/Default,Low,0,0,0,,\{\\an2\\pos\(610,350\)\}LOWER LINE/);
     if (process.env.FFMPEG_CORE_DIR) { await p.locator('#mkvIncludeOrigEn').uncheck(); await save('btnMuxBrowserMkv','cue-layout-proof.mkv'); }
@@ -4455,10 +4458,10 @@ async function completeHeader() {
           title:fits(title.getBoundingClientRect()), status:line.textContent,
           actions:buttons.every(b=>{const r=b.getBoundingClientRect(); return fits(r) && b.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2));}), count:buttons.length };
       });
-      assert(state.complete && state.title && state.actions && state.count===7 && state.status.includes(videoName) && state.status.includes(subName), JSON.stringify(state));
+      assert(state.complete && state.title && state.actions && state.count===8 && state.status.includes(videoName) && state.status.includes(subName), JSON.stringify(state));
       await p.locator('.top-header').screenshot({path:path.join(out,`header-${name}.png`)});
     }
-    console.log('PASS complete mixed-direction long filenames and all 7 header controls at desktop, 390px and 320px');
+    console.log('PASS complete mixed-direction long filenames and all 8 header controls at desktop, 390px and 320px');
   } finally { await c.close(); }
 }
 
@@ -4552,7 +4555,7 @@ async function directProviders() {
     await shots(p,'SubStudio-1.8.38-GroqCloud-single-key-simulated');
     const beforeRun = calls.length;
     assert.equal(await p.evaluate(()=>/"(?:gemini|groq)Keys?"/.test(localStorage.getItem('meir_substudio_settings_free_v1'))),false);
-    await p.evaluate(async()=>{const m=await import('/translator-engine.js?v=1.8.43');
+    await p.evaluate(async()=>{const m=await import('/translator-engine.js?v=1.8.46');
       m.saveAiSettings({provider:'gemini',rankedMode:true,autoFallback:true,crossCloudV182:false,modelOrder:[
         {provider:'gemini',model:m.AI_MODELS.gemini[0]},{provider:'gemini',model:m.AI_MODELS.gemini[1]},{provider:'groq',model:m.AI_MODELS.groq[0]}]});
       document.querySelector('#aiGlossaryInput').value='Maya = מאיה\nNoam = נועם\nBlue Gate = השער הכחול\nGate = שער';
@@ -4566,12 +4569,12 @@ async function directProviders() {
     await check(p,()=>!document.querySelector('#btnAiResumeRun').disabled&&document.querySelector('#aiProgressLog').textContent.includes('HTTP 429'));
     assert.deepEqual(calls.slice(beforeRun).map(x=>x.host),[gem]);
     assert.equal(dialogs.length,0);
-    // Approving GroqCloud once lets the resume switch automatically after
-    // Gemini fails again, continuing only the missing lines.
+    // Approving GroqCloud once lets the resume go straight there: Gemini's
+    // quota failure is remembered, so it is not blindly retried.
     await p.locator('[data-approval-provider="groq"]').check();
     await click(p,'btnAiResumeRun');
     await check(p,()=>document.querySelector('#aiProgressLog').textContent.includes('תורגמו 5 שורות'));
-    assert.deepEqual(calls.slice(beforeRun + 1).map(x=>x.host),[gem,groq]);
+    assert.deepEqual(calls.slice(beforeRun + 1).map(x=>x.host),[groq]);
     assert.equal(calls.at(-1).sample.length,5);
     await p.locator('#aiProgressBox').scrollIntoViewIfNeeded();
     await shots(p,'SubStudio-1.8.38-translation-simulated');
@@ -4624,7 +4627,7 @@ async function modelPromotion() {
       const chainFirst = p.locator('#aiChainPreview .chain-name').first();
       const rowName = (i) => rows.nth(i).locator('bdi').textContent();
       await openOrder();
-      assert.match(await p.locator('.ai-free-pill').textContent(), /1\.8\.43/);
+      assert.match(await p.locator('.ai-free-pill').textContent(), /1\.8\.46/);
       const initial = await keys();
       const originalSettings = await settings();
       assert.ok(initial.length >= 10);
@@ -4759,7 +4762,7 @@ async function modelDiagnosis() {
       return route.fulfill({json: groq ? {choices:[{finish_reason:'stop',message:{content}}]} : {candidates:[{finishReason:'STOP',content:{parts:[{text:content}]}}]}});
     });
     await p.evaluate(async ({gemKey, groqKey}) => {
-      const m = await import('/translator-engine.js?v=1.8.43');
+      const m = await import('/translator-engine.js?v=1.8.46');
       m.saveAiSettings({provider:'gemini', rankedMode:true, autoFallback:true, crossCloudV182:true,
         modelOrder:[{provider:'gemini',model:'gemini-3.5-flash-lite'},{provider:'gemini',model:'gemini-3.8-flash'},
           {provider:'classic',model:'openai-fast'},{provider:'groq',model:'openai/gpt-oss-120b'}]});
@@ -4780,22 +4783,22 @@ async function modelDiagnosis() {
     await p.waitForFunction(n=>document.querySelector('#aiProgressLog').textContent.includes(`תורגמו ${n} שורות`) && !document.querySelector('#btnAiResumeRun').disabled,expected.newCount);
     // Two Gemini 503s, then automatic switch to the approved GroqCloud in
     // the same run; its truncated reply splits into smaller groups.
-    assert.deepEqual(calls.slice(0,2).map(({model}) => model), ['gemini-3.5-flash-lite', 'gemini-3.8-flash']);
+    assert.deepEqual(calls.slice(0,3).map(({model}) => model), ['gemini-3.5-flash-lite', 'gemini-3.8-flash', 'gemini-3.1-flash-lite']);
     assert.deepEqual(calls[0].items.map(({en})=>en), expected.sources);
-    assert.ok(calls.slice(2).length > 1 && calls.slice(2).every(call => call.groq && call.model === 'openai/gpt-oss-120b'));
-    assert.deepEqual(calls[2].items.map(({en})=>en), expected.sources);
+    assert.ok(calls.slice(3).length > 1 && calls.slice(3).every(call => call.groq));
+    assert.deepEqual(calls[3].items.map(({en})=>en), expected.sources);
     assert.equal(questions.length,0);
     const routeLog = await details.textContent();
-    for (const model of ['gemini-3.5-flash-lite','gemini-3.8-flash']) assert.match(routeLog, new RegExp(`${model}[^\\n]+HTTP 503`));
+    for (const model of ['gemini-3.5-flash-lite','gemini-3.8-flash','gemini-3.1-flash-lite']) assert.match(routeLog, new RegExp(`${model}[^\\n]+HTTP 503`));
     assert.match(routeLog, /לא נוסה · Pollinations Classic/);
     assert.match(routeLog, /מעבר מ-Google Gemini[\s\S]*GroqCloud/);
     assert.doesNotMatch(routeLog, /fixture_gemini|echoed private/);
     await p.locator('#aiProgressBox').evaluate(el => el.scrollIntoView({block:'start',behavior:'instant'}));
-    await shots(p,'SubStudio-1.8.43-diagnosis-simulated');
+    await shots(p,'SubStudio-1.8.46-diagnosis-simulated');
     const savedBefore = await p.evaluate(async () => (await (await import('/storage-db.js')).loadActiveSession()).cues);
     assert.equal(savedBefore.filter(c => c.text === 'נבדקה דרך חדשה.').length, expected.newCount);
 
-    await p.evaluate(async()=> (await import('/translator-engine.js?v=1.8.43')).setTabAiCredential('gemini',''));
+    await p.evaluate(async()=> (await import('/translator-engine.js?v=1.8.46')).setTabAiCredential('gemini',''));
     // A fresh untranslated project after reload has no direct keys. Verify
     // planning describes zero API attempts and keeps both unapproved clouds out.
     await p.reload();

@@ -32,7 +32,7 @@ await assert.rejects(batch(ovh(1)), e => {
   assert.equal(fallbackFailureKind(e,{exhausted:true}),'ovh_long_quota');
   assert.equal(e.status,429);
   assert(e.retryAtMs > Date.now());
-  assert.equal(nextPlanStepIndex([ovh(1),ovh(2),classic],0,e.kind,()=>true),2);
+  assert.equal(nextPlanStepIndex([ovh(1),ovh(2),classic],0,e.kind,()=>true),1,'per-model OVH quota tries another free OVH model');
   return true;
 });
 reply = () => success({choices:[{finish_reason:'length',message:valid.choices[0].message}]});

@@ -12,7 +12,7 @@ globalThis.localStorage = { getItem: (k) => mem.get(k), setItem: (k, v) => mem.s
 const oldKey = 'meir_substudio_settings_v1';
 const newKey = 'meir_substudio_settings_free_v1';
 const primary = AI_MODELS.modelscope[0], second = AI_MODELS.modelscope[1], third = AI_MODELS.modelscope[2];
-const defaults = { provider: 'ovh', modelscopeKey: '', modelscopeKeys: [], pollinationsKey: '', pollinationsKeys: [], openrouterKey: '', openrouterKeys: [], geminiKey: '', geminiKeys: [], groqKey: '', groqKeys: [], ...Object.fromEntries(Object.entries(AI_MODELS).filter(([p])=>p!=='local').map(([p, list])=>[`${p}Model`,list[0]])), autoFallback: true, rankedMode: true, modelOrder: DEFAULT_MODEL_ORDER, crossCloudV182: false, localLast: false, orderVersion: 2 };
+const defaults = { provider: 'ovh', modelscopeKey: '', modelscopeKeys: [], pollinationsKey: '', pollinationsKeys: [], openrouterKey: '', openrouterKeys: [], geminiKey: '', geminiKeys: [], groqKey: '', groqKeys: [], ...Object.fromEntries(Object.entries(AI_MODELS).filter(([p])=>p!=='local').map(([p, list])=>[`${p}Model`,list[0]])), autoFallback: true, rankedMode: true, modelOrder: DEFAULT_MODEL_ORDER, crossCloudV182: false, localLast: false, orderVersion: 3 };
 const savedLegacy = JSON.stringify({ provider: 'gemini', autoFallback: true, crossProvider: true, freeLast: true,
   fallbackApprovedV2: true, geminiKey: 'legacy-gemini', groqKey: 'legacy-groq', openRouterKey: 'legacy-or' });
 mem.set(oldKey, savedLegacy);
@@ -28,7 +28,7 @@ assert(buildTranslationPlan(saved, { model: `${primary}:DashScope` })[0].skipped
 assert.equal(mem.get(oldKey), savedLegacy);
 assert(!mem.get(newKey).includes('not-serialized'));
 const reset = resetRecommendedAiSettings();
-assert.deepEqual(reset, { ...defaults, modelscopeKey:'test-only', modelscopeKeys:['test-only'] });
+assert.deepEqual(reset, { ...defaults, provider:'gemini', geminiModel:'gemini-3.8-flash', crossCloudV182:true, localLast:true, modelscopeKey:'test-only', modelscopeKeys:['test-only'] });
 
 // Multi-credential storage: unbounded list, deduped, active key is the first entry.
 const creds = saveAiSettings({ modelscopeKeys: ['ms-two', 'ms-three'], modelscopeKey: 'ms-two' });
@@ -69,7 +69,7 @@ assert.equal(buildTranslationPlan(saved,{crossCloud:true}).every(s=>s.provider==
 const multi = saveAiSettings({provider:'modelscope',crossCloudV182:true,pollinationsKey:'sk_synthetic',modelscopeKey:'test-only'});
 assert.equal(buildTranslationPlan(multi).every(s=>s.provider==='modelscope'),true);
 assert.deepEqual(buildTranslationPlan(multi,{crossCloud:true}).slice(3).map(s=>s.provider),['pollinations','ovh','classic']);
-assert.equal(resetRecommendedAiSettings().crossCloudV182,false);
+assert.equal(resetRecommendedAiSettings().crossCloudV182,true);
 assert.equal(loadAiSettings().pollinationsKey,'sk_synthetic');
 
 const doc = parseAssDocument(String.raw`[Script Info]
