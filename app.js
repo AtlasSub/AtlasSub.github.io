@@ -6,7 +6,7 @@ import {
   analyzeSubtitlesQa, isAssSource, parseAssDocument, exportAssDocument, isHebrewDialogue, cueDisplayDirection, cueReadingMetrics, subtitleReadingLimit, countSubtitleChars,
   looksUntranslatedEnglish, isPreservedRomaji, findPreservedRomaji, findMissingAssDialogue, QA_LINE_LIMIT, QA_MIN_DURATION, QA_MAX_DURATION, QA_MAX_AUTO_OVERLAP, qaLineWrap
 } from "./subtitle-engine.js";
-import { loadAiSettings, saveAiSettings, resetRecommendedAiSettings, translateProjectCues as translateCueBatch, prepareTranslationScene, testAiConnection, checkOpenRouterQuota, describeOpenRouterQuota, validateAiConfig, AI_MODELS, AI_KEY_LINKS, AI_LABELS, checkFreeCloudConfig, legacyAiSettingsPresent, MODEL_NOTES, aiModelLabel, aiSelectionNotice, resolveAiConfig, buildTranslationPlan, buildRankedTranslationPlan, nextPlanStepIndex, fallbackFailureKind, sanitizeModelOrder, DEFAULT_MODEL_ORDER, MAX_MODEL_ORDER, fetchProviderModels, listAiCredentials, maskAiCredential, credentialRotationAllowed, isTabKeyProvider, setTabAiCredential, GEMINI_LOCAL_KEY, AI_CLOUD_PROVIDERS, DEFAULT_AI_CUSTOM_INSTRUCTIONS, migrateAiInstructions, CLASSIC_PROJECT_PAUSED, planStepBlockKind, deriveEstablishedNames, buildTranslationBible, bibleEstablishedNames, cleanTranslationBible, GROQ_LOCAL_KEY, sameModelRoutes, PROVIDER_QUOTA_INFO, providerCooldownUntil, modelTemporarilyUnavailable, providerCoolingDown, aiRouteLimit } from "./translator-engine.js?v=1.8.48";
+import { loadAiSettings, saveAiSettings, resetRecommendedAiSettings, translateProjectCues as translateCueBatch, prepareTranslationScene, testAiConnection, checkOpenRouterQuota, describeOpenRouterQuota, validateAiConfig, AI_MODELS, AI_KEY_LINKS, AI_LABELS, checkFreeCloudConfig, legacyAiSettingsPresent, MODEL_NOTES, aiModelLabel, aiSelectionNotice, resolveAiConfig, buildTranslationPlan, buildRankedTranslationPlan, nextPlanStepIndex, fallbackFailureKind, sanitizeModelOrder, DEFAULT_MODEL_ORDER, MAX_MODEL_ORDER, fetchProviderModels, listAiCredentials, maskAiCredential, credentialRotationAllowed, isTabKeyProvider, setTabAiCredential, GEMINI_LOCAL_KEY, AI_CLOUD_PROVIDERS, DEFAULT_AI_CUSTOM_INSTRUCTIONS, migrateAiInstructions, CLASSIC_PROJECT_PAUSED, planStepBlockKind, deriveEstablishedNames, buildTranslationBible, bibleEstablishedNames, cleanTranslationBible, GROQ_LOCAL_KEY, sameModelRoutes, PROVIDER_QUOTA_INFO, providerCooldownUntil, modelTemporarilyUnavailable, providerCoolingDown, aiRouteLimit } from "./translator-engine.js?v=1.8.49";
 import {
   BROWSER_MUX_SAFE_LIMIT_BYTES, triggerBlobDownload,
   muxMkvInBrowser, exportUnlimitedMkvMuxBundle
@@ -1488,12 +1488,13 @@ const failedRoutes = new Set(); // provider:model, for failures that are specifi
 // but are tried after providers that have not failed.
 const providerFailures = new Map();
 const HARD_FAILURES = new Set(["auth", "billing", "account_quota", "direct_quota", "free_key", "catalog", "provider_cooldown"]);
-function recordProviderFailure(provider, failure, reason) {
+function recordProviderFailure(provider, failure, reason, extra = {}) {
   if (!provider || failure === "route_revoked") return;
   const hard = HARD_FAILURES.has(failure);
   const prev = providerFailures.get(provider);
   if (prev?.hard && !hard) return;
-  providerFailures.set(provider, { failure, reason, hard, at: Date.now() });
+  providerFailures.set(provider, { failure, reason, hard, at: Date.now(),
+    resetAtMs: extra.resetAtMs || 0, status: extra.status || 0, model: extra.model || "" });
   failedProviders.add(provider);
 }
 // Exact, actionable next step for every failure kind the runner records.
@@ -1501,8 +1502,8 @@ function failureSolution(failure, provider) {
   const label = AI_LABELS[provider] || provider;
   const solutions = {
     auth: `הפתרון: בדוק שהמפתח של ${label} נכון ופעיל, או החלף אותו במפתח חינמי חדש. עד אז אשר ספק אחר כדי להמשיך עכשיו.`,
-    billing: `הפתרון: החשבון ב-${label} דורש חיוב, והאתר חינם בלבד. אשר ספק חינמי אחר, או הוסף מפתח חינמי ל-Gemini, OpenRouter או GroqCloud.`,
-    account_quota: `הפתרון: מכסת החשבון ב-${label} נוצלה. המתן לחידוש המכסה אצל הספק, או אשר ספק אחר כדי להמשיך עכשיו מהשורות החסרות.`,
+    billing: `הפתרון: החשבון ב-${label} דורש חיוב, והאתר חינם בלבד. אשר ספק חינמי אחר, או הוסף מפתח חינמי ל-Cohere, Gemini, OpenRouter או GroqCloud.`,
+    account_quota: `הפתרון: מכסת החשבון ב-${label} נוצלה. המתן לחידוש המכסה אצל הספק (אפשר להפעיל «המשך אוטומטית בחידוש» למטה), או אשר ספק אחר כדי להמשיך עכשיו מהשורות החסרות.`,
     direct_quota: `הפתרון: המכסה החינמית ב-${label} נוצלה. המתן לחידוש, או אשר ספק אחר כדי להמשיך עכשיו מהשורות החסרות.`,
     free_key: `הפתרון: המפתח של ${label} אינו במסלול חינמי מאושר. החלף אותו במפתח חינמי, או אשר ספק אחר.`,
     catalog: `הפתרון: המודל אינו זמין עוד בקטלוג החינמי של ${label}. בחר מודל אחר של הספק או אשר ספק אחר; ההרצה כבר מנסה מודלים חינמיים נוספים של אותו ספק.`,
@@ -2035,10 +2036,11 @@ const PROVIDER_ACCESS = {
   gemini: { type: "מפתח בדפדפן · מסלול חינמי", hint: "חיבור ישיר ל-Google AI Studio. השתמש בפרויקט שמופיע בו Free tier ושאין בו חיוב פעיל. Google מציינת שתוכן במסלול החינמי עשוי לשמש לשיפור מוצרים." },
   groq: { type: "מפתח שמור בדפדפן · מסלול חינמי", hint: "חיבור ישיר ל-GroqCloud (לא Grok). השתמש במפתח של ארגון במסלול Free בלבד, לא Developer. המכסה לפי ארגון." },
   ovh: { type: "אנונימי חינמי · או מפתח אישי", hint: "בלי מפתח: מסלול אנונימי חינמי ומוגבל מאוד (2 בקשות לדקה למודל ומכסה אנונימית ארוכה לכל מודל). עם מפתח OVHcloud אישי מפרויקט Public Cloud: עד 400 בקשות לדקה למודל, אבל OVH מחייבת לפי טוקנים (או קרדיט ניסיון אם יש). הוסף מפתח רק אם אתה מבין ומאשר את החיוב; בלי מפתח האתר נשאר על המסלול האנונימי החינמי ועובר אוטומטית לספקים אחרים כשנגמרת המכסה." },
+  cohere: { type: "נדרש מפתח · חינם עד מגבלת קצב", hint: "Command A Translate, מודל ייעודי לתרגום עם תמיכה בעברית. חינמי עד מגבלת הקצב של המפתח לפי תיעוד Cohere; מפתח ניסיון חינמי מוגבל בדרך כלל בכ־20 בקשות לדקה ובכ־1,000 קריאות בחודש (המספר המדויק תלוי בחשבון). צור מפתח ניסיון חינמי בלי להפעיל חיוב." },
   classic: { type: "בדיקת דוגמה בלבד", hint: CLASSIC_PROJECT_PAUSED },
   local: { type: "מקומי · ללא מפתח", hint: "הכתוביות לא נשלחות לספק. בדיקת מודל יכולה להכין חבילת שפה בדפדפן תומך." },
 };
-const credentialFieldIds = Object.freeze({ modelscope: "setModelScopeKey", pollinations: "setPollinationsKey", openrouter: "setOpenRouterKey", gemini: "setGeminiKey", groq: "setGroqKey", ovh: "setOvhKey" });
+const credentialFieldIds = Object.freeze({ modelscope: "setModelScopeKey", pollinations: "setPollinationsKey", openrouter: "setOpenRouterKey", gemini: "setGeminiKey", groq: "setGroqKey", cohere: "setCohereKey", ovh: "setOvhKey" });
 const credentialInput = (provider) => Object.hasOwn(credentialFieldIds, provider) ? $(credentialFieldIds[provider]) : null;
 function focusProviderAccess(provider) {
   if (!Object.hasOwn(PROVIDER_ACCESS, provider)) return;
@@ -2155,7 +2157,7 @@ function syncProviderAccess(provider, settings = loadAiSettings()) {
     ? "אני מבין שמפתח OVHcloud אישי מחויב לפי טוקנים (או קרדיט ניסיון), ומאשר להשתמש בו."
     : "בדקתי שהמפתח שייך למסלול חינמי ללא חיוב פעיל.";
   $("btnSaveSettings").textContent = direct ? (saved ? "החלף מפתח שמור" : "שמור מפתח בדפדפן") : "הוסף מפתח";
-  if (input) input.placeholder = saved ? (direct ? "הדבק מפתח חלופי" : "הדבק מפתח נוסף להוספה") : ({ modelscope: "הדבק Access Token", pollinations: "הדבק מפתח sk_…", openrouter: "הדבק מפתח sk-or-v1-…", gemini: "הדבק מפתח Google AI Studio", groq: "הדבק מפתח gsk_…" })[provider];
+  if (input) input.placeholder = saved ? (direct ? "הדבק מפתח חלופי" : "הדבק מפתח נוסף להוספה") : ({ modelscope: "הדבק Access Token", pollinations: "הדבק מפתח sk_…", openrouter: "הדבק מפתח sk-or-v1-…", gemini: "הדבק מפתח Google AI Studio", groq: "הדבק מפתח gsk_…", cohere: "הדבק מפתח Cohere", ovh: "הדבק מפתח OVHcloud" })[provider];
   renderCredentialList(provider, settings);
   $("aiAccessBadge").textContent = direct ? (saved ? "מפתח שמור בדפדפן" : info.type)
     : input ? (saved ? (count === 1 ? "מפתח אחד שמור" : `נשמרו ${count} מפתחות`) : "לא שמור מפתח") : info.type;
@@ -2626,6 +2628,42 @@ function focusApprovalPanel() {
   first?.focus({ preventScroll: true });
 }
 
+// Auto-resume at quota reset: armed explicitly by the user in the stop
+// panel, persisted so the next visit can prompt, timer only while tab open.
+const AUTO_RESUME_KEY = "meir_substudio_auto_resume_v1";
+let autoResumeTimer = null;
+const fmtResetAt = (ms) => new Date(ms).toLocaleString("he-IL", { day: "numeric", month: "numeric", year: "numeric", hour: "2-digit", minute: "2-digit" });
+function loadAutoResume() { try { return JSON.parse(localStorage.getItem(AUTO_RESUME_KEY) || "null"); } catch { return null; } }
+function armAutoResume(at) {
+  try { localStorage.setItem(AUTO_RESUME_KEY, JSON.stringify({ at, projectId: state.projectId })); } catch {}
+  clearTimeout(autoResumeTimer);
+  const fire = () => {
+    if (state.projectId !== loadAutoResume()?.projectId || state.aiAbortCtrl) return;
+    try { localStorage.removeItem(AUTO_RESUME_KEY); } catch {}
+    for (const [provider, failure] of providerFailures) if (failure.resetAtMs && failure.resetAtMs <= Date.now()) clearProviderFailure(provider);
+    renderChainPreview();
+    if (missingAiCues().length) runBatchAiTranslation({ resume: true });
+  };
+  const wait = Math.max(0, at - Date.now());
+  autoResumeTimer = setTimeout(fire, Math.min(wait, 2147483647));
+  if (wait > 2147483647) autoResumeTimer = setTimeout(() => armAutoResume(at), 2147483647);
+}
+function disarmAutoResume() { clearTimeout(autoResumeTimer); autoResumeTimer = null; try { localStorage.removeItem(AUTO_RESUME_KEY); } catch {} }
+function offerAutoResume() {
+  const saved = loadAutoResume();
+  if (!saved || saved.projectId !== state.projectId || !state.cues.length) return;
+  const remaining = missingAiCues().length;
+  if (!remaining) { disarmAutoResume(); return; }
+  if (saved.at > Date.now()) {
+    if ($("aiBatchNotice")) $("aiBatchNotice").textContent = `המשך אוטומטי מתוכנן לחידוש המכסה ב-${fmtResetAt(saved.at)} (${remaining} שורות חסרות). השאר את הכרטיסייה פתוחה, או לחץ «המשך שורות חסרות» כדי לנסות עכשיו.`;
+    armAutoResume(saved.at);
+  } else {
+    if ($("aiBatchNotice")) $("aiBatchNotice").textContent = `מועד חידוש המכסה (${fmtResetAt(saved.at)}) חלף ויש ${remaining} שורות חסרות. לחץ «המשך שורות חסרות» כדי להמשיך מהן בלבד.`;
+    $("aiBgStatus")?.classList.remove("hidden");
+    $("aiBgStatusResume")?.classList.remove("hidden");
+  }
+}
+
 // After a stop there is one obvious next action, in the center: continue
 // only the missing lines with the providers already approved for this run,
 // switching automatically between them. Restarting from scratch lives in a
@@ -2640,7 +2678,8 @@ function renderStopActions() {
   if (quotaTimer) { clearInterval(quotaTimer); quotaTimer = null; }
   const headline = document.createElement("p");
   headline.className = "ai-stop-headline";
-  headline.textContent = "התרגום נעצר. שורות שהושלמו נשמרו ולא יתורגמו מחדש.";
+  const savedCount = state.cues.filter((c) => isHebrewDialogue(c.text)).length;
+  headline.textContent = `התרגום נעצר · נשמרו ${savedCount} שורות מתורגמות · שורות שהושלמו לא יתורגמו מחדש.`;
   box.append(headline);
   if (lastStop.quota) {
     const qEl = document.createElement("p");
@@ -2658,7 +2697,8 @@ function renderStopActions() {
   const candidates = approvalCandidates(settings, opts);
   const failedNames = candidates.filter((c) => c.failure).map((c) => AI_LABELS[c.provider]);
   const readyUnchecked = candidates.filter((c) => c.status === "ready" && !approved.some((a) => a.provider === c.provider));
-  const keyMissing = candidates.filter((c) => c.status === "key" && ["gemini", "openrouter", "groq"].includes(c.provider));
+  const keyMissing = candidates.filter((c) => c.status === "key" && Object.hasOwn(AI_KEY_LINKS, c.provider))
+    .sort((a, b) => (a.provider === "cohere" ? -1 : b.provider === "cohere" ? 1 : 0));
   const note = document.createElement("p");
   note.className = "small-note";
   note.textContent = !missing
@@ -2668,68 +2708,94 @@ function renderStopActions() {
       : `נותרו ${missing} שורות חסרות. אין כרגע מסלול מאושר מוכן; בחר פעולה אחת למטה.`;
   box.append(note);
   const failedCandidates = candidates.filter((c) => c.failure);
-  if (failedCandidates.length) {
-    const details = document.createElement("details");
-    details.className = "ai-stop-failures";
-    const summary = document.createElement("summary");
-    const failedLabels = [...new Set(failedCandidates.map((c) => AI_LABELS[c.provider]))];
-    summary.textContent = `למה ${failedLabels.join(", ")} ${failedLabels.length > 1 ? "נעצרו" : "נעצר"} — סיבה מדויקת ופתרון`;
-    details.append(summary);
-    const seenProviders = new Set();
-    for (const candidate of failedCandidates) {
-      if (seenProviders.has(candidate.provider)) continue;
-      seenProviders.add(candidate.provider);
-      const line = document.createElement("p");
-      line.className = "small-note ai-stop-failure";
-      line.textContent = `${AI_LABELS[candidate.provider]}: ${candidate.failure.reason} ${failureSolution(candidate.failure.failure, candidate.provider)}`;
-      details.append(line);
-    }
-    if (lastStop.reason) {
-      const exact = document.createElement("p");
-      exact.className = "small-note muted ai-stop-reason";
-      exact.textContent = lastStop.reason;
-      details.append(exact);
-    }
-    box.append(details);
+  // Exact per-provider table: what happened, why, and the concrete fix
+  // button for that row. No wall of duplicated text; full detail expandable.
+  const rowsBox = document.createElement("div");
+  rowsBox.className = "ai-stop-rows";
+  const seenProviders = new Set();
+  const addRow = (candidate, statusText, fixText, button) => {
+    if (seenProviders.has(candidate.provider)) return;
+    seenProviders.add(candidate.provider);
+    const rowEl = document.createElement("div");
+    rowEl.className = "ai-stop-row";
+    rowEl.dataset.stopProvider = candidate.provider;
+    const main = document.createElement("div");
+    main.className = "ai-stop-row-main";
+    const title = document.createElement("strong");
+    title.textContent = AI_LABELS[candidate.provider];
+    const status = document.createElement("span");
+    status.className = "small-note ai-stop-row-status";
+    status.textContent = statusText;
+    const fix = document.createElement("span");
+    fix.className = "small-note muted ai-stop-row-fix";
+    fix.textContent = fixText;
+    main.append(title, status, fix);
+    rowEl.append(main);
+    if (button) rowEl.append(button);
+    rowsBox.append(rowEl);
+  };
+  const mkButton = (text, dataset, onclick, primary = false) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = primary ? "btn btn-sm btn-primary" : "btn btn-sm btn-glass";
+    Object.assign(button.dataset, dataset);
+    button.textContent = text;
+    button.onclick = onclick;
+    return button;
+  };
+  const resetCandidates = [];
+  for (const candidate of failedCandidates) {
+    const f = candidate.failure;
+    const resetAt = f.resetAtMs > Date.now() ? f.resetAtMs : 0;
+    if (resetAt) resetCandidates.push(resetAt);
+    const statusText = `${f.model ? f.model + " · " : ""}${f.status ? "HTTP " + f.status + " · " : ""}${f.reason}${resetAt ? ` חידוש: ${fmtResetAt(resetAt)}.` : ""}`;
+    const button = resetAt
+      ? mkButton(`המשך אוטומטית בחידוש (${fmtResetAt(resetAt)})`, { stopAutoResume: candidate.provider }, () => { armAutoResume(resetAt); renderStopActions(); })
+      : f.hard && Object.hasOwn(AI_KEY_LINKS, candidate.provider)
+        ? mkButton(`בדוק/החלף מפתח ${AI_LABELS[candidate.provider]}`, { stopAddKey: candidate.provider }, () => focusProviderAccess(candidate.provider))
+        : mkButton("נסה שוב בקבוצות קטנות", { stopRetryProvider: candidate.provider }, () => {
+            clearProviderFailure(candidate.provider); setApprovalChoice(candidate.provider, true);
+            renderChainPreview(); runBatchAiTranslation({ resume: true });
+          });
+    addRow(candidate, statusText, failureSolution(f.failure, candidate.provider), button);
   }
-  if (missing && !freshApproved.length && (readyUnchecked.length || keyMissing.length || approved.length)) {
+  for (const candidate of readyUnchecked) {
+    addRow(candidate, "מוכן אבל לא מאושר להרצה הזו.", "אישור ישלח אליו רק את השורות החסרות.",
+      mkButton(`אשר את ${AI_LABELS[candidate.provider]} והמשך ${missing} שורות`, { stopApprove: candidate.provider }, () => {
+        setApprovalChoice(candidate.provider, true); renderChainPreview(); runBatchAiTranslation({ resume: true });
+      }, true));
+  }
+  for (const candidate of keyMissing) {
+    addRow(candidate, "חסר מפתח חינמי.", candidate.provider === "cohere"
+      ? "הוסף מפתח ניסיון חינמי של Cohere (Command A Translate, עברית) - המסלול החינמי החדש."
+      : `הוסף מפתח חינמי ל-${AI_LABELS[candidate.provider]} כדי לפתוח מסלול נוסף.`,
+      mkButton(`הוסף מפתח חינמי ל־${AI_LABELS[candidate.provider]}`, { stopAddKey: candidate.provider }, () => focusProviderAccess(candidate.provider),
+        candidate.provider === "cohere"));
+  }
+  if (rowsBox.children.length) box.append(rowsBox);
+  const armed = loadAutoResume();
+  if (missing && armed?.projectId === state.projectId && armed.at > Date.now()) {
+    const line = document.createElement("p");
+    line.className = "small-note ai-stop-autoresume";
+    line.textContent = `✅ המשך אוטומטית בחידוש פעיל: התרגום ימשיך מהשורות החסרות ב-${fmtResetAt(armed.at)} אם הכרטיסייה תישאר פתוחה.`;
+    const cancel = mkButton("בטל המשך אוטומטי", { stopAction: "cancel-auto-resume" }, () => { disarmAutoResume(); renderStopActions(); });
+    line.append(" ", cancel);
+    box.append(line);
+  } else if (missing && !freshApproved.length && resetCandidates.length) {
+    const at = Math.min(...resetCandidates);
+    const line = document.createElement("p");
+    line.className = "small-note ai-stop-autoresume";
+    line.textContent = `אין מסלול שעובד עכשיו. המסלול הקרוב ביותר יתחדש ב-${fmtResetAt(at)}.`;
+    box.append(line);
+  }
+  if (missing && !freshApproved.length && approved.length) {
     const options = document.createElement("div");
     options.className = "btn-row ai-stop-options";
-    for (const candidate of readyUnchecked) {
-      const button = document.createElement("button");
-      button.type = "button";
-      button.className = "btn btn-sm btn-primary";
-      button.dataset.stopApprove = candidate.provider;
-      button.textContent = `אשר את ${AI_LABELS[candidate.provider]} והמשך ${missing} שורות`;
-      button.onclick = () => {
-        setApprovalChoice(candidate.provider, true);
-        renderChainPreview();
-        runBatchAiTranslation({ resume: true });
-      };
-      options.append(button);
-    }
-    if (approved.length) {
-      const retry = document.createElement("button");
-      retry.type = "button";
-      retry.className = "btn btn-sm btn-glass";
-      retry.dataset.stopAction = "retry-failed";
-      retry.textContent = "נסה שוב את הספקים שנכשלו, בקבוצות קטנות";
-      retry.onclick = () => {
-        for (const candidate of approved) clearProviderFailure(candidate.provider);
-        renderChainPreview();
-        runBatchAiTranslation({ resume: true });
-      };
-      options.append(retry);
-    }
-    for (const candidate of keyMissing) {
-      const button = document.createElement("button");
-      button.type = "button";
-      button.className = "btn btn-sm btn-glass";
-      button.dataset.stopAddKey = candidate.provider;
-      button.textContent = `הוסף מפתח חינמי ל־${AI_LABELS[candidate.provider]}`;
-      button.onclick = () => focusProviderAccess(candidate.provider);
-      options.append(button);
-    }
+    const retry = mkButton("נסה שוב את הספקים שנכשלו, בקבוצות קטנות", { stopAction: "retry-failed" }, () => {
+      for (const candidate of approved) clearProviderFailure(candidate.provider);
+      renderChainPreview(); runBatchAiTranslation({ resume: true });
+    });
+    options.append(retry);
     box.append(options);
   }
 
@@ -2921,6 +2987,8 @@ async function runBatchAiTranslation({ resume = false, alt = null } = {}) {
   let doneCount = 0, skippedCount = 0;
   let stepIdx = 0;
   const rateRetries = new Set();
+  const transientRetries = new Map();
+  const poorYield = new Map();
   const smallerGroups = new Map();
   // Credential rotation is bounded per run: each saved credential of a provider
   // is tried at most once, only after a genuinely credential-specific
@@ -2937,10 +3005,41 @@ async function runBatchAiTranslation({ resume = false, alt = null } = {}) {
   };
   const blockedProviders = new Set();
   const malformedRecoveryUsed = new Set();
-  // Adaptive group cap: free models time out on big batches, so groups start
-  // at most 20 lines and shrink run-wide after any timeout/bad reply; the
-  // next model inherits the smaller size instead of repeating the failure.
-  let runGroupCap = 20;
+  // Adaptive batch-size ladder (Meir, 2026-12-19): start up to 30 lines per
+  // request on strong routes (fewer requests, protects daily quotas), and on
+  // timeout / invalid JSON / partial yield step down per route
+  // 30 -> 20 -> 15 -> 10 -> 7 -> 5 -> 3 -> 2 -> 1 until it works, so a run
+  // never stalls on batch size. The working size is remembered per route,
+  // persisted across runs, and steps back up cautiously after successes.
+  const BATCH_LADDER = [30, 20, 15, 10, 7, 5, 3, 2, 1];
+  const BATCH_SIZES_KEY = "meir_substudio_batch_sizes_v1";
+  const routeSizes = new Map();
+  try {
+    for (const [route, size] of Object.entries(JSON.parse(localStorage.getItem(BATCH_SIZES_KEY) || "{}")))
+      if (BATCH_LADDER.includes(size)) routeSizes.set(route, size);
+  } catch {}
+  const routeSuccesses = new Map();
+  let quotaWarned = false;
+  const persistRouteSizes = () => { try { localStorage.setItem(BATCH_SIZES_KEY, JSON.stringify(Object.fromEntries(routeSizes))); } catch {} };
+  const routeKeyOf = (cfg) => `${cfg.provider}:${cfg.model}`;
+  const ladderSizeFor = (cfg) => {
+    const cap = cfg.provider === "cohere" ? 10 : 30; // Cohere 8k input window
+    const remembered = routeSizes.get(routeKeyOf(cfg));
+    return Math.min(cap, remembered || cap, Math.max(1, batchSize));
+  };
+  const setRouteSize = (cfg, size) => { routeSizes.set(routeKeyOf(cfg), size); persistRouteSizes(); return size; };
+  const stepDownRoute = (cfg, currentItems) => {
+    const current = Math.min(ladderSizeFor(cfg), currentItems || ladderSizeFor(cfg));
+    const next = BATCH_LADDER.find((size) => size < current) || 1;
+    routeSuccesses.set(routeKeyOf(cfg), 0);
+    return setRouteSize(cfg, next);
+  };
+  const noteBatchSize = (cfg, size, why) => {
+    const msg = `📉 ${aiModelLabel(cfg)}: ${why} מקטין את השליחה ל-${size} שורות בבקשה וממשיך.`;
+    switchEvents.push(msg); renderFallbackEvents(switchEvents);
+    $("aiProgressLog").textContent = msg;
+  };
+  let runGroupCap = 30;
   let ovhQuotaFailures = 0;
   const softFailedSteps = new Set();
   // רשומת ריצה מתמשכת: ספירות בלבד (בלי תוכן), לנקודת המשך אחרי רענון או הופעלה מחדש.
@@ -3015,7 +3114,9 @@ async function runBatchAiTranslation({ resume = false, alt = null } = {}) {
       // bounded extra requests per batch), a lone cue gets one direct retry.
       // Rows are applied only after full validation and are never re-requested.
       const groups = [];
-      const maxGroup = Math.min(runGroupCap, smallerGroups.get(orderModelKey(config)) || scene.items.length);
+      // OpenRouter free is 50 requests/day: larger groups, fewer requests.
+      // Cohere input window is 8k tokens: smaller groups.
+      const maxGroup = Math.max(1, Math.min(ladderSizeFor(config), smallerGroups.get(orderModelKey(config)) || scene.items.length));
       for (let i = 0; i < scene.items.length; i += maxGroup) groups.push({ items: scene.items.slice(i, i + maxGroup), depth: 0, loneTried: false });
       let extraGroupRequests = 0;
       while (groups.length) {
@@ -3025,6 +3126,16 @@ async function runBatchAiTranslation({ resume = false, alt = null } = {}) {
         while (!groupRows) {
         if (state.aiAbortCtrl.signal.aborted) break;
         try {
+          const sendSize = ladderSizeFor(config);
+          if (group.items.length > sendSize) {
+            const chunks = [];
+            for (let i = 0; i < group.items.length; i += sendSize)
+              chunks.push({ items: group.items.slice(i, i + sendSize), depth: group.depth, loneTried: false });
+            groups.unshift(...chunks);
+            groupRows = [];
+            break;
+          }
+          $("aiProgressLabel").textContent = `מתרגם · ${aiModelLabel(config)} · שליחה של ${group.items.length} שורות בבקשה`;
           if (config.key && Object.hasOwn(AI_KEY_LINKS, config.provider) && !listAiCredentials(config.provider, loadAiSettings()).includes(config.key)) {
             throw Object.assign(new Error("המפתח השתנה או הוסר. לא נשלחה בקשת תרגום עם המפתח הקודם."), { kind: "route_revoked", stage: "preflight" });
           }
@@ -3042,6 +3153,11 @@ async function runBatchAiTranslation({ resume = false, alt = null } = {}) {
                 throw Object.assign(new Error("אישור השיתוף עם ספק זה בוטל. לא נשלחו אליו כתוביות נוספות."), { kind: "route_revoked" });
               }
             },
+            onPoorYield: () => {
+              const routeKey = `${config.provider}:${config.model}`;
+              poorYield.set(routeKey, (poorYield.get(routeKey) || 0) + 1);
+              noteBatchSize(config, stepDownRoute(config, group.items.length), "החזיר רק חלק מהשורות.");
+            },
             onLocalProgress: (pct) => { $("aiProgressLog").textContent = `מוריד חבילת תרגום מקומית: ${pct}%`; } }, config, signal: state.aiAbortCtrl.signal });
         } catch (err) {
           if (state.aiAbortCtrl.signal.aborted) break;
@@ -3054,6 +3170,12 @@ async function runBatchAiTranslation({ resume = false, alt = null } = {}) {
               if (entry && row.he && unchanged(entry)) { applyAiTranslation(entry.c, row.he); doneCount++; }
             }
             const missingIds = new Set(err.missingIds || []);
+            const attempted = err.partialRows.length + missingIds.size;
+            if (attempted >= 4 && err.partialRows.length / attempted <= 0.34) {
+              const routeKey = `${config.provider}:${config.model}`;
+              poorYield.set(routeKey, (poorYield.get(routeKey) || 0) + 1);
+              if (poorYield.get(routeKey) >= 2) err.poorYieldAdvance = true;
+            }
             group.items = group.items.filter((item) => missingIds.has(Number(item.i)));
             updateProgress();
             await checkpointRun();
@@ -3076,19 +3198,39 @@ async function runBatchAiTranslation({ resume = false, alt = null } = {}) {
               }
             }
           }
-          // Retry only a confirmed short server-directed wait, at most once
-          // per route. No blind minute-long pause or provider-wide key cycling.
-          if (opts.autoFallback && fallbackStillApproved(runnable[stepIdx]) && err?.kind === "ratelimit"
-              && !err.directQuota && err.retryAfterMs > 0 && err.retryAfterMs <= 30000 && !rateRetries.has(stepIdx)) {
-            rateRetries.add(stepIdx);
-            const waitMs = Math.max(1200, err.retryAfterMs || 2500) + 100;
-            $("aiProgressLog").textContent = `⏳ ${shortFailReason(err)}. מנסה שוב בעוד ${Math.ceil(waitMs / 1000)} שניות...`;
-            batchFeedback(`ממתין לפי הספק · ניסיון נוסף בעוד ${Math.ceil(waitMs / 1000)} שניות`, "running");
-            await waitForAiRetry(waitMs, state.aiAbortCtrl.signal);
+          // Transient failures (Gemini HTTP 503, short 429) wait and retry
+          // inside the run, bounded to 2 retries per route, with a visible
+          // countdown - never an immediate hard-fail, never an endless loop.
+          const transient = err?.kind === "server" || (err?.kind === "ratelimit" && !err.directQuota);
+          const transientCount = transientRetries.get(stepIdx) || 0;
+          if (opts.autoFallback && fallbackStillApproved(runnable[stepIdx]) && transient
+              && transientCount < 2 && !(err.retryAfterMs > 120000)) {
+            transientRetries.set(stepIdx, transientCount + 1);
+            const waitMs = Math.min(60000, Math.max(3000, err.retryAfterMs || (transientCount ? 20000 : 8000)));
+            for (let left = Math.ceil(waitMs / 1000); left > 0; left--) {
+              if (state.aiAbortCtrl.signal.aborted) break;
+              $("aiProgressLog").textContent = `⏳ ${shortFailReason(err)}. תקלה זמנית - מנסה שוב באותו מודל בעוד ${left} שניות (ניסיון ${transientCount + 1} מתוך 2)...`;
+              batchFeedback(`ממתין לתקלה זמנית · ניסיון נוסף בעוד ${left} שניות`, "running");
+              await waitForAiRetry(1000, state.aiAbortCtrl.signal);
+            }
+            if (state.aiAbortCtrl.signal.aborted) break;
             continue;
           }
           const betterRouteAvailable = opts.autoFallback && loadAiSettings().autoFallback && runnable.slice(stepIdx + 1)
             .some((step) => !blockedProviders.has(step.provider) && fallbackStillApproved(step));
+          if (err?.poorYieldAdvance && betterRouteAvailable) {
+            // A model returning 1-of-7 twice must not burn the chain:
+            // deprioritize it for this run and move to the next route.
+            switchEvents.push(`${aiModelLabel(config)}: החזיר רק חלק קטן מהשורות בשתי אצוות, ולכן יורד בעדיפות בהרצה זו. ממשיך במודל הבא; השורות התקינות נשמרו.`);
+            renderFallbackEvents(switchEvents);
+            failedRoutes.add(`${config.provider}:${config.model}`);
+            stepIdx = nextPlanStepIndex(runnable, stepIdx, "bad_response", (step) => opts.autoFallback && loadAiSettings().autoFallback && fallbackStillApproved(step), blockedProviders);
+            if (stepIdx < runnable.length) {
+              config = resolveAiConfig({ ...settings, [`${runnable[stepIdx].provider}Model`]: runnable[stepIdx].model }, runnable[stepIdx].provider);
+              noteSwitch(runnable[stepIdx - 1]?.label || "", aiModelLabel(config));
+              continue;
+            }
+          }
           const malformed = err?.kind === "bad_response";
           const slow = err?.kind === "timeout";
           if ((malformed || slow || err?.kind === "batch_size") && fallbackStillApproved(runnable[stepIdx])) {
@@ -3096,18 +3238,34 @@ async function runBatchAiTranslation({ resume = false, alt = null } = {}) {
             // Stay on the active model: split the failed group into smaller
             // remaining groups, so validated rows are never re-requested and
             // one bad cue cannot discard a whole batch.
-            if (group.items.length > 1 && group.depth < 5 && extraGroupRequests < 16) {
-              extraGroupRequests++;
-              const mid = Math.ceil(group.items.length / 2);
-              runGroupCap = Math.min(runGroupCap, Math.max(5, mid));
-              const key = orderModelKey(config);
-              smallerGroups.set(key, Math.min(smallerGroups.get(key) || mid, mid));
-              groups.unshift(
-                { items: group.items.slice(0, mid), depth: group.depth + 1, loneTried: false },
-                { items: group.items.slice(mid), depth: group.depth + 1, loneTried: false }
-              );
-              $("aiProgressLog").textContent = `⏳ ${shortFailReason(err)}. מפצל לקבוצות קטנות יותר באותו מודל ובאותו מפתח (${aiModelLabel(config)})...`;
-              break;
+            if (group.items.length > 1 && extraGroupRequests < 600) {
+              // Daily-quota guard: on OpenRouter prefer switching route over
+              // tiny batches that would burn the 50/day budget.
+              const nextSize = BATCH_LADDER.find((size) => size < group.items.length) || 1;
+              if (config.provider === "openrouter" && nextSize < 7 && betterRouteAvailable) {
+                switchEvents.push(`OpenRouter: שליחה קטנה מ-7 שורות תשרוף את מכסת 50 הבקשות היומית, ולכן עוברים למסלול הבא במקום להקטין עוד.`);
+                renderFallbackEvents(switchEvents);
+              } else {
+                extraGroupRequests++;
+                const size = stepDownRoute(config, group.items.length);
+                runGroupCap = Math.min(runGroupCap, size);
+                const key = orderModelKey(config);
+                smallerGroups.set(key, Math.min(smallerGroups.get(key) || size, size));
+                const chunks = [];
+                for (let i = 0; i < group.items.length; i += size)
+                  chunks.push({ items: group.items.slice(i, i + size), depth: group.depth + 1, loneTried: false });
+                groups.unshift(...chunks);
+                noteBatchSize(config, size, shortFailReason(err) + ".");
+                if (config.provider === "openrouter" && !quotaWarned) {
+                  const remainingLines = Math.max(0, targets.length - doneCount - skippedCount);
+                  if (Math.ceil(remainingLines / size) > 40) {
+                    quotaWarned = true;
+                    switchEvents.push(`⚠️ OpenRouter: בקצב של ${size} שורות לבקשה יידרשו כ-${Math.ceil(remainingLines / size)} בקשות לשורות שנותרו, קרוב למכסת 50 היומית. כדאי לאשר ספק נוסף.`);
+                    renderFallbackEvents(switchEvents);
+                  }
+                }
+                break;
+              }
             }
             // A lone cue (or the split bound) gets one bounded same-model retry
             // with the same credential; only then does the approved fallback run.
@@ -3128,7 +3286,7 @@ async function runBatchAiTranslation({ resume = false, alt = null } = {}) {
           renderFallbackEvents(switchEvents);
           if (["provider_cooldown", "direct_quota", "auth", "billing", "account_quota", "free_key", "route_revoked", "catalog", "classic_model", "classic_unavailable", "ovh_long_quota"].includes(failure)) failedProviders.add(failedStep.provider);
           else failedRoutes.add(`${failedStep.provider}:${failedStep.model}`);
-          recordProviderFailure(failedStep.provider, failure, `${failedLabel}: ${why}`);
+          recordProviderFailure(failedStep.provider, failure, `${failedLabel}: ${why}`, { resetAtMs: err?.resetAtMs || (err?.retryAfterFromHeader && err.retryAfterMs > 3600000 ? Date.now() + err.retryAfterMs : 0), status: err?.status || 0, model: failedStep.model });
           if (["timeout", "bad_response", "network", "server"].includes(failure)) softFailedSteps.add(failedStepIdx);
           if (failure === "ovh_long_quota" && ++ovhQuotaFailures >= 2) {
             // Two OVH models reporting the annual anonymous quota means the
@@ -3191,6 +3349,31 @@ async function runBatchAiTranslation({ resume = false, alt = null } = {}) {
           await checkpointRun(); // שמירה מאומתת לפני האצווה הבאה — שורות שאומתו לא הולכות לאיבוד ברענון
           firebaseSync?.dirty(true); // Queue the committed rows during the run, not at the end.
           refreshAllViews();
+          if (groupRows.length) {
+            const rk = routeKeyOf(config);
+            const wins = (routeSuccesses.get(rk) || 0) + 1;
+            routeSuccesses.set(rk, wins);
+            const current = ladderSizeFor(config);
+            const cap = config.provider === "cohere" ? 10 : 30;
+            if (wins >= (current <= 3 ? 4 : 2) && current < cap) {
+              const up = [...BATCH_LADDER].reverse().find((size) => size > current && size <= cap);
+              if (up) { setRouteSize(config, up); routeSuccesses.set(rk, 0);
+                $("aiProgressLog").textContent = `📈 ${aiModelLabel(config)} עובד טוב; מגדיל בזהירות את השליחה ל-${up} שורות בבקשה.`; }
+            }
+          }
+          const poorKey = `${config.provider}:${config.model}`;
+          if ((poorYield.get(poorKey) || 0) >= 2 && opts.autoFallback && loadAiSettings().autoFallback) {
+            const nextIdx = nextPlanStepIndex(runnable, stepIdx, "bad_response", (step) => fallbackStillApproved(step), blockedProviders);
+            if (nextIdx < runnable.length) {
+              switchEvents.push(`${aiModelLabel(config)}: החזיר רק חלק קטן מהשורות בשתי אצוות, ולכן יורד בעדיפות בהרצה זו. ממשיך במודל הבא; השורות התקינות נשמרו.`);
+              renderFallbackEvents(switchEvents);
+              failedRoutes.add(poorKey);
+              const fromLabel = aiModelLabel(config);
+              stepIdx = nextIdx;
+              config = resolveAiConfig({ ...settings, [`${runnable[stepIdx].provider}Model`]: runnable[stepIdx].model }, runnable[stepIdx].provider);
+              noteSwitch(fromLabel, aiModelLabel(config));
+            }
+          }
         }
       }
 
@@ -6131,7 +6314,7 @@ function bindEvents() {
         const {ai,ass} = prefs;
         const safeAi = Object.fromEntries(['provider','autoFallback','rankedMode','modelOrder','localLast',...AI_CLOUD_PROVIDERS.map(p => `${p}Model`)].map(k => [k,ai[k]]));
         const recovery = JSON.stringify(buildFullBackup({project:projectBackupObject(buildSessionSnapshot()),
-          archives, settings:{ai:safeAi,ass,player:mediaControls.soundPreferences(),export:exportOptions(),playbackRate:prefs.playbackRate}, previewFontsBase64:encodeBackupFonts(localAssFonts).data, sealedKeys:null, appVersion:'1.8.48'}));
+          archives, settings:{ai:safeAi,ass,player:mediaControls.soundPreferences(),export:exportOptions(),playbackRate:prefs.playbackRate}, previewFontsBase64:encodeBackupFonts(localAssFonts).data, sealedKeys:null, appVersion:'1.8.49'}));
         assertNoPlainSecrets(recovery, knownSecrets());
         if (archives.length > 60 || new Blob([recovery]).size > SITE_BACKUP_LIMIT) throw new Error('עותק הבטיחות המקומי גדול מדי. לא בוצע שחזור.');
         clearTimeout(saveTimer);
@@ -6189,7 +6372,7 @@ function bindEvents() {
         .map((row) => ({ id: row.id, kind: row.kind, name: row.name || "", cueCount: row.cueCount || 0, updatedAt: row.updatedAt || "", snapshot: projectBackupObject(row.snapshot) }));
       if (archives.length > 60) throw new BackupError("יש יותר מ-60 פריטים בארכיון ובגרסאות בשם. אפשר לייצא את הפרויקט הפתוח בנפרד; דבר לא נמחק.");
       const backup = buildFullBackup({ project: projectBackupObject(buildSessionSnapshot()), settings: { ai, ass: { typography, legacyRtl }, player, export:exportOptions(), playbackRate:Number($("playbackRateSel").value) || 1 },
-        archives, previewFontsBase64: encodeBackupFonts(localAssFonts).data, sealedKeys, appVersion: "1.8.48" });
+        archives, previewFontsBase64: encodeBackupFonts(localAssFonts).data, sealedKeys, appVersion: "1.8.49" });
       const textOut = JSON.stringify(backup);
       assertNoPlainSecrets(textOut, allSecrets);
       if (textOut.length > SITE_BACKUP_LIMIT) throw new BackupError("הגיבוי גדול מהמגבלה (192 MB). ייצא את הפרויקט והארכיון בנפרד.");
@@ -6461,6 +6644,7 @@ function applyGlobalStyleToInputs() {
   refreshAllViews();
 
   await offerInterruptedTranslation();
+  offerAutoResume();
 
   // שמירה מיידית לפני סגירת דפדפן, מעבר לשונית או כיבוי מחשב
   document.addEventListener("visibilitychange", () => {

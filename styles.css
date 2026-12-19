@@ -1027,3 +1027,9 @@ button.qa-stat:hover { background: rgba(99,102,241,.30); }
 .ai-stop-share input { margin-top: 2px; accent-color: var(--accent, #7867ff); }
 #aiProgressLog.ai-stop-diagnosis { max-height: 9.5em; overflow: auto; }
 #aiFallbackList { overflow-wrap: anywhere; }
+
+.ai-stop-rows { display: grid; gap: 6px; }
+.ai-stop-row { display: flex; gap: 10px; align-items: flex-start; justify-content: space-between; padding: 8px 10px; border: 1px solid #33496e; border-radius: 10px; background: rgba(255,255,255,.03); }
+.ai-stop-row-main { display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+.ai-stop-row .btn { flex: 0 0 auto; }
+@media (max-width: 550px) { .ai-stop-row { flex-direction: column; } .ai-stop-row .btn { width: 100%; } }

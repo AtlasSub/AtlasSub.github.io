@@ -19,7 +19,7 @@ function allowPrefs(settings, providers) {
   delete prefs.ai.crossCloudV182;
   return {...prefs, playbackRate:rateChoices.has(settings?.playbackRate) ? settings.playbackRate : 1};
 }
-const KEY_PROVIDERS = ["modelscope", "pollinations", "openrouter", "gemini", "groq", "ovh"];
+const KEY_PROVIDERS = ["modelscope", "pollinations", "openrouter", "gemini", "groq", "ovh", "cohere"];
 export function cleanCloudKeys(raw) {
   const out = {};
   if (!record(raw)) return out;

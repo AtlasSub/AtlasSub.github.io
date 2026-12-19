@@ -17,8 +17,9 @@ const CLASSIC_BASE = "https://text.pollinations.ai";
 const OPENROUTER_BASE = "https://openrouter.ai/api/v1";
 const GEMINI_BASE = "https://generativelanguage.googleapis.com/v1beta";
 const GROQ_BASE = "https://api.groq.com/openai/v1";
+const COHERE_BASE = "https://api.cohere.com/v2";
 export const isTabKeyProvider = (p) => p === "gemini" || p === "groq";
-export const AI_CLOUD_PROVIDERS = Object.freeze(["modelscope", "pollinations", "ovh", "classic", "openrouter", "gemini", "groq"]);
+export const AI_CLOUD_PROVIDERS = Object.freeze(["modelscope", "pollinations", "ovh", "classic", "openrouter", "gemini", "groq", "cohere"]);
 const PROVIDERS = new Set([...AI_CLOUD_PROVIDERS, "local"]);
 // The paid external API-Provider path requires a suffix such as :DashScope.
 // ASCII owner/model IDs only; reject every suffix, escape, URL and extra segment.
@@ -43,11 +44,16 @@ const CLASSIC_MODELS = Object.freeze(["openai-fast"]);
 const OR_MODELS = Object.freeze(["z-ai/glm-5.3:free", "google/gemma-4-26b-a4b-it:free", "nvidia/nemotron-3.5-lightning:free", "meta/muse-ember-1.1:free"]);
 const GEMINI_MODELS = Object.freeze(["gemini-3.5-flash-lite", "gemini-3.8-flash", "gemini-3.1-flash-lite"]);
 const GROQ_MODELS = Object.freeze(["openai/gpt-oss-120b", "qwen/qwen3.8-27b", "openai/gpt-oss-20b"]);
+// Cohere Command A Translate: translation-specialized, Hebrew supported,
+// free until rate limits on trial/production keys (Cohere docs, checked
+// 2026-12-19). Trial keys are commonly capped (about 20 RPM / 1,000 calls a
+// month); exact limits are the account's, so the UI never promises a number.
+const COHERE_MODELS = Object.freeze(["command-a-translate-08-2025"]);
 const OPENROUTER_FREE_ID = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,95}\/[A-Za-z0-9][A-Za-z0-9_.-]{0,95}:free$/;
 const OPENROUTER_KEY = /^sk-or-v1-[A-Za-z0-9_-]{1,480}$/;
-export const AI_MODELS = Object.freeze({ modelscope: MS_MODELS, pollinations: P_MODELS, ovh: OVH_MODELS, classic: CLASSIC_MODELS, openrouter: OR_MODELS, gemini: GEMINI_MODELS, groq: GROQ_MODELS, local: Object.freeze([]) });
-export const AI_KEY_LINKS = Object.freeze({ modelscope: "https://modelscope.cn/my/myaccesstoken", pollinations: "https://enter.pollinations.ai/keys", openrouter: "https://openrouter.ai/keys", gemini: "https://aistudio.google.com/apikey", groq: "https://console.groq.com/keys", ovh: "https://www.ovhcloud.com/en/public-cloud/ai-endpoints/" });
-export const AI_LABELS = Object.freeze({ modelscope: "ModelScope", pollinations: "Pollinations Quest", ovh: "OVHcloud", classic: "Pollinations Classic", openrouter: "OpenRouter", gemini: "Google Gemini", groq: "GroqCloud", local: "תרגום מקומי בדפדפן" });
+export const AI_MODELS = Object.freeze({ modelscope: MS_MODELS, pollinations: P_MODELS, ovh: OVH_MODELS, classic: CLASSIC_MODELS, openrouter: OR_MODELS, gemini: GEMINI_MODELS, groq: GROQ_MODELS, cohere: COHERE_MODELS, local: Object.freeze([]) });
+export const AI_KEY_LINKS = Object.freeze({ modelscope: "https://modelscope.cn/my/myaccesstoken", pollinations: "https://enter.pollinations.ai/keys", openrouter: "https://openrouter.ai/keys", gemini: "https://aistudio.google.com/apikey", groq: "https://console.groq.com/keys", cohere: "https://dashboard.cohere.com/api-keys", ovh: "https://www.ovhcloud.com/en/public-cloud/ai-endpoints/" });
+export const AI_LABELS = Object.freeze({ modelscope: "ModelScope", pollinations: "Pollinations Quest", ovh: "OVHcloud", classic: "Pollinations Classic", openrouter: "OpenRouter", gemini: "Google Gemini", groq: "GroqCloud", cohere: "Cohere", local: "תרגום מקומי בדפדפן" });
 // Same model (or closest equivalent) on several providers. Failover tries
 // these next, before dropping to a different model, so names/gender/style
 // stay consistent and a quota on one provider does not lose the model.
@@ -74,6 +80,7 @@ export const PROVIDER_QUOTA_INFO = Object.freeze({
   pollinations: "Quest עובד על נקודות Pollen חינמיות מהמשימות; אין מכסה מספרית קבועה מפורסמת. כשנגמרות הנקודות צריך לחכות לחידוש או להשלים משימות.",
   modelscope: "טוקן אישי עם מכסות לפי מודל וחשבון Alibaba מקושר; הספק לא מפרסם מכסה אחידה. שגיאת 403 היא בעיית גישה/קישור חשבון, לא מכסה.",
   groq: "מסלול Free עם מגבלות לדקה וליום לכל מודל (בקשות וטוקנים); המספרים שונים בין מודלים ומוצגים בקונסולת Groq.",
+  cohere: "Command A Translate חינמי עד מגבלת הקצב של המפתח (מפתח ניסיון מוגבל בדרך כלל בכ־20 בקשות לדקה ובכ־1,000 קריאות בחודש; המספר המדויק תלוי בחשבון). מתחדש לדקה ולחודש לפי סוג המפתח.",
   classic: "מסלול ישן שהספק דוחה כרגע (HTTP 400); לא זמין לתרגום כתוביות.",
   local: "תרגום מקומי בדפדפן, בלי מכסה ובלי שליחה החוצה.",
 });
@@ -81,6 +88,7 @@ const CATALOG_ID = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,95}(?:\/[A-Za-z0-9][A-Za-z0-9_.
 const legalModel = (p, model) => p === "modelscope" ? isCommunityModel(model) : p === "classic" ? CLASSIC_MODELS.includes(model)
   : p === "pollinations" ? typeof model === "string" && CATALOG_ID.test(model) && model.includes("/") && !/^(?:community|agent)\//i.test(model) && !NON_CHAT.test(model)
   : p === "openrouter" ? typeof model === "string" && OPENROUTER_FREE_ID.test(model) && !NON_CHAT.test(model)
+  : p === "cohere" ? COHERE_MODELS.includes(model)
   : isTabKeyProvider(p) ? AI_MODELS[p].includes(model)
   : p === "ovh" ? typeof model === "string" && CATALOG_ID.test(model) && !model.includes("/") && !NON_CHAT.test(model) : false;
 export const MODEL_NOTES = Object.freeze({
@@ -121,7 +129,8 @@ export function aiSelectionNotice(config) {
     : config.provider === "openrouter" ? "הזן מזהה OpenRouter שמסתיים בדיוק ב-:free ומופיע בקטלוג החינמי."
     : "מותר רק מזהה רשמי ממסלול החינם הנבחר. אין גם סיומות, כתובות, סוכנים או מודלים קהילתיים של צד שלישי.";
   if (config.provider === "openrouter") return "רק מודלי :free עם מחיר אפס בקטלוג החי. אין מעבר למודל בתשלום.";
-  if (isTabKeyProvider(config.provider)) return "רשימת מודלים מובנית עם מסלול חינמי לפי תיעוד הספק. הזכאות והמכסה תלויות בחשבון שלך.";
+  if (config.provider === "cohere") return "Command A Translate חינמי עד מגבלת הקצב של המפתח. השתמש במפתח ניסיון חינמי; אל תפעיל חיוב.";
+  if (isTabKeyProvider(config.provider) || config.provider === "cohere") return "רשימת מודלים מובנית עם מסלול חינמי לפי תיעוד הספק. הזכאות והמכסה תלויות בחשבון שלך.";
   if (config.provider === "classic") return "מסלול ישן ללא מפתח. שירות הטקסט אינו אמין כרגע; אפשר לבצע בדיקה קצרה, אבל אל תסתמך עליו לתרגום מלא.";
   if (config.provider === "ovh") return "מסלול אנונימי ללא מפתח. בפועל חלק מהמודלים עשויים לאפשר רק בקשת ניסיון אחת לפני השהיה ארוכה. תשובת דוגמה אינה מבטיחה שאפשר לתרגם קובץ שלם.";
   return "";
@@ -296,6 +305,7 @@ function orError(stage, status, payload, headers, retryAfterMs) {
     // same route before the provider cools down for the run. A daily cap sets
     // a far reset and stays "quota"; a 429 with no directed wait is unchanged.
     if (retryAfterMs > 0 && retryAfterMs <= 30000) kind = "ratelimit";
+    else if (platform && reportedRemaining === 0 && resetAtMs > now + 3600000) kind = "account_quota";
   } else if (status === 503) {
     reason = stage !== "chat" ? "שירות OpenRouter לא זמין לבדיקה הזאת כרגע. נסה שוב מאוחר יותר."
       : m?.error_type === "provider_overloaded" ? "ספק המודל עמוס זמנית. המתן או בחר מודל חינמי אחר."
@@ -380,6 +390,15 @@ export const PREVIOUS_DEFAULT_MODEL_ORDER = Object.freeze([
 // Gemini leads Hebrew, then Qwen3.5-397B, GLM-5.3, GPT-6 Luna and Mistral
 // Large; smaller/older models and the local translator come last. Models
 // without a key or quota are skipped in the run, not blocking it.
+export const STOCK_1848_MODEL_ORDER = Object.freeze([
+  ["gemini", "gemini-3.8-flash"], ["ovh", "Qwen3.5-397B-A17B"], ["openrouter", "z-ai/glm-5.3:free"],
+  ["pollinations", "openai/gpt-6-luna"], ["pollinations", "mistralai/mistral-large-4"],
+  ["modelscope", "ZhipuAI/GLM-5.2"], ["modelscope", "deepseek-ai/DeepSeek-V4.1-Flash-1017"],
+  ["pollinations", "deepseek/deepseek-v4.1-flash-1017"], ["modelscope", "moonshotai/Kimi-K3.1-Pro"],
+  ["gemini", "gemini-3.5-flash-lite"], ["groq", "qwen/qwen3.8-27b"],
+  ["openrouter", "google/gemma-4-26b-a4b-it:free"], ["groq", "openai/gpt-oss-120b"],
+  ["ovh", "Mistral-Small-3.2-24B-Instruct-2506"], ["local", ""]
+].map(([provider, model]) => Object.freeze({ provider, model })));
 export const DEFAULT_MODEL_ORDER = Object.freeze([
   ["gemini", "gemini-3.8-flash"],
   ["ovh", "Qwen3.5-397B-A17B"],
@@ -393,12 +412,13 @@ export const DEFAULT_MODEL_ORDER = Object.freeze([
   ["gemini", "gemini-3.5-flash-lite"],
   ["groq", "qwen/qwen3.8-27b"],
   ["openrouter", "google/gemma-4-26b-a4b-it:free"],
+  ["cohere", "command-a-translate-08-2025"],
   ["groq", "openai/gpt-oss-120b"],
   ["ovh", "Mistral-Small-3.2-24B-Instruct-2506"],
   ["local", ""]
 ].map(([provider, model]) => Object.freeze({ provider, model })));
 // Bump when the recommended default order changes, so untouched saved orders upgrade once.
-const ORDER_VERSION = 3;
+const ORDER_VERSION = 4;
 export const MAX_MODEL_ORDER = 40;
 const modelId = ({ provider, model }) => `${provider}:${model}`;
 export function sanitizeModelOrder(value) {
@@ -502,7 +522,7 @@ function migrateAiSettings(raw) {
     if (!Array.isArray(raw.modelOrder)) { raw.modelOrder = DEFAULT_MODEL_ORDER.map((row) => ({ ...row })); changed = true; }
     else {
       const saved = sanitizeModelOrder(raw.modelOrder);
-      if (sameOrder(saved, LEGACY_DEFAULT_MODEL_ORDER) || sameOrder(saved, PREVIOUS_DEFAULT_MODEL_ORDER)) { raw.modelOrder = DEFAULT_MODEL_ORDER.map((row) => ({ ...row })); changed = true; }
+      if (sameOrder(saved, LEGACY_DEFAULT_MODEL_ORDER) || sameOrder(saved, PREVIOUS_DEFAULT_MODEL_ORDER) || sameOrder(saved, STOCK_1848_MODEL_ORDER)) { raw.modelOrder = DEFAULT_MODEL_ORDER.map((row) => ({ ...row })); changed = true; }
     }
     raw.orderVersion = ORDER_VERSION;
     changed = true;
@@ -702,7 +722,7 @@ const CATALOGS = Object.freeze({
   openrouter: [`${OPENROUTER_BASE}/models`]
 });
 export async function fetchProviderModels(provider, signal, { force = false } = {}) {
-  if (isTabKeyProvider(provider)) {
+  if (isTabKeyProvider(provider) || provider === "cohere") {
     signal?.throwIfAborted();
     return { models: AI_MODELS[provider].map(id => ({ id, label: id, free: true })), fetchedAt: Date.now(), aliases: null, curated: true };
   }
@@ -811,7 +831,7 @@ export async function checkFreeCloudConfig(config, signal) {
   validateAiConfig(config);
   if (config.provider === "local") return;
   requireFreeTabKey(config);
-  if (isTabKeyProvider(config.provider)) return;
+  if (isTabKeyProvider(config.provider) || config.provider === "cohere") return; // Curated model; free until the key's rate limits (Cohere docs).
   const catalog = await fetchProviderModels(config.provider, signal);
   if (!catalog.models.some((entry) => entry.id === config.model)) {
     throw new AiRequestError("המודל אינו מופיע כעת בקטלוג החינם של הספק. לא נשלחו אליו כתוביות.", { kind: "model_gone" });
@@ -820,8 +840,11 @@ export async function checkFreeCloudConfig(config, signal) {
   if (config.provider === "openrouter") {
     const quota = await checkOpenRouterQuota(config.key, signal);
     if (quota?.remaining === 0) {
-      const err = new AiRequestError(`OpenRouter: המכסה החינמית היומית נגמרה. ${describeOpenRouterQuota(quota)} לא נשלח טקסט לתרגום.`, { kind: "account_quota" });
+      const resetAtMs = orNextUtcDay();
+      const err = new AiRequestError(`OpenRouter: המכסה החינמית היומית נגמרה (${quota.used}/${quota.limit} בקשות). איפוס ב-00:00 UTC (${orTime(resetAtMs)} לפי שעון המכשיר). לא נשלח טקסט לתרגום.`, { kind: "account_quota", retryAfterMs: Math.max(0, resetAtMs - Date.now()) });
       err.openRouterDiagnostic = true;
+      err.resetAtMs = resetAtMs;
+      err.retryAfterFromHeader = true;
       throw err;
     }
     return quota;
@@ -1506,9 +1529,55 @@ function extractJsonArray(rawText) {
   throw new Error("תגובת ה-AI לא הכילה מערך JSON תקין");
 }
 
+// Strong salvage for malformed/partial replies (Quest Mistral/MiniMax invalid
+// JSON, GLM-Flash/GPT-Luna 1-of-7 in the 1.8.48 run): pull any valid line out
+// of whatever the model sent - objects in any key order or field naming,
+// truncated objects, numbered lines, or plain Hebrew lines in order.
+export function salvageRows(rawText, subset) {
+  const clean = String(rawText || "").replace(/^<think>[\s\S]*?<\/think>\s*/i, "")
+    .replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/i, "").trim();
+  const expected = new Map(subset.map((item, pos) => [Number(item.i), pos]));
+  const rows = [], seen = new Set();
+  const add = (i, he) => {
+    const id = Number(i);
+    const text = String(he || "").replace(/[\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]/g, "").trim()
+      .replace(/\{\\[^}]*\}|<\/?(?:i|b|u|font|c)[^>]*>/gi, "").trim();
+    if (!expected.has(id) || seen.has(id) || !/[א-ת]/.test(text)) return;
+    seen.add(id); rows.push({ i: id, he: text });
+  };
+  const unesc = (v) => { try { return JSON.parse(`"${v}"`); } catch { return v.replace(/\\"/g, '"').replace(/\\n/g, "\n"); } };
+  // Objects: {"i":N,"he":"..."} or reversed, alt field names, string index.
+  for (const m of clean.matchAll(/[{,]\s*"?i"?\s*:\s*"?(\d+)"?\s*,\s*"?(?:he|hebrew|translation|text)"?\s*:\s*"((?:[^"\\]|\\.)*)"/g)) add(m[1], unesc(m[2]));
+  for (const m of clean.matchAll(/[{,]\s*"?(?:he|hebrew|translation|text)"?\s*:\s*"((?:[^"\\]|\\.)*)"\s*,\s*"?i"?\s*:\s*"?(\d+)"?/g)) add(m[2], unesc(m[1]));
+  // Single-quoted objects.
+  for (const m of clean.matchAll(/'i'\s*:\s*(\d+)\s*,\s*'he'\s*:\s*'([^']*)'/g)) add(m[1], m[2]);
+  if (rows.length) return rows;
+  // Numbered lines: "12. עברית" / "12: עברית" / "[12] עברית" / "12\tעברית".
+  // Numbers may be cue ids or 1-based positions in this subset.
+  const numbered = [];
+  for (const line of clean.split(/\r?\n/)) {
+    const m = line.trim().match(/^\[?(\d{1,5})\]?\s*[.):\t-]\s*(.+)$/);
+    if (m && /[א-ת]/.test(m[2])) numbered.push([Number(m[1]), m[2]]);
+  }
+  if (numbered.length) {
+    const byId = numbered.filter(([n]) => expected.has(n)).length;
+    const byPos = numbered.filter(([n]) => n >= 1 && n <= subset.length).length;
+    for (const [n, he] of numbered) {
+      if (byId >= byPos && expected.has(n)) add(n, he);
+      else if (n >= 1 && n <= subset.length) add(subset[n - 1].i, he);
+    }
+    if (rows.length) return rows;
+  }
+  // Plain Hebrew lines, exactly one per requested cue, in order.
+  const lines = clean.split(/\r?\n/).map((l) => l.trim()).filter((l) => /[א-ת]/.test(l) && !/^[\[\]{},]/.test(l));
+  if (lines.length === subset.length && subset.length > 1) lines.forEach((he, pos) => add(subset[pos].i, he));
+  else if (subset.length === 1 && lines.length === 1) add(subset[0].i, lines[0]);
+  return rows;
+}
+
 const CHAT_ENDPOINTS = Object.freeze({ modelscope: `${MODELSCOPE_BASE}/chat/completions`, ovh: `${OVH_BASE}/chat/completions`,
   classic: `${CLASSIC_BASE}/openai`, pollinations: `${POLL_BASE}/v1/chat/completions`, openrouter: `${OPENROUTER_BASE}/chat/completions`,
-  groq: `${GROQ_BASE}/chat/completions` });
+  groq: `${GROQ_BASE}/chat/completions`, cohere: `${COHERE_BASE}/chat` });
 const GEMINI_CUE_SCHEMA = {
   type: "ARRAY", items: { type: "OBJECT", properties: { i: { type: "INTEGER" }, he: { type: "STRING" } }, required: ["i", "he"] }
 };
@@ -1656,6 +1725,7 @@ async function callFreeChat(systemPrompt, userPrompt, config, signal, { beforeCl
         contents: [{ role: "user", parts: [{ text: userPrompt }] }],
         generationConfig: { responseMimeType: "application/json", responseSchema: GEMINI_CUE_SCHEMA, maxOutputTokens: 8192 }
       } : { model: modelId, stream: false, ...(provider === "classic" ? { max_tokens: 1500 } : {}),
+        ...(provider === "cohere" ? { max_tokens: 4096 } : {}),
         ...(provider === "groq" ? { max_completion_tokens: 4096, reasoning_effort: modelId.startsWith("openai/gpt-oss-") ? "low" : "none" } : {}),
         ...(provider === "openrouter" ? {
           provider: { allow_fallbacks: false, max_price: { prompt: 0, completion: 0, request: 0, image: 0 } },
@@ -1704,7 +1774,8 @@ async function callFreeChat(systemPrompt, userPrompt, config, signal, { beforeCl
   if (provider === "openrouter" && json?.usage?.cost !== undefined && json.usage.cost !== 0 && json.usage.cost !== "0") {
     throw new AiRequestError("OpenRouter החזיר נתון עלות שאינו אפס. התרגום נעצר ולא נשמר. בדוק את הפעילות בחשבונך.", { kind: "billing" });
   }
-  const finish = provider === "gemini" ? json?.candidates?.[0]?.finishReason : json?.choices?.[0]?.finish_reason;
+  const finish = provider === "gemini" ? json?.candidates?.[0]?.finishReason
+    : provider === "cohere" ? json?.finish_reason : json?.choices?.[0]?.finish_reason;
   if ((provider === "gemini" && json?.promptFeedback?.blockReason) || ["SAFETY", "BLOCKLIST", "PROHIBITED_CONTENT", "RECITATION", "content_filter"].includes(finish)) {
     throw new AiRequestError(`${aiModelLabel(config)}: הספק דיווח שסינון התוכן חסם את הבקשה. האצווה לא נשמרה.`, { kind: "content_blocked" });
   }
@@ -1712,7 +1783,9 @@ async function callFreeChat(systemPrompt, userPrompt, config, signal, { beforeCl
     throw new AiRequestError(`${aiModelLabel(config)}: התשובה נקטעה במגבלת האורך. האצווה לא נשמרה.`, { kind: "batch_size" });
   }
   const parts = json?.candidates?.[0]?.content?.parts;
+  const cohereParts = json?.message?.content;
   const text = provider === "gemini" ? (Array.isArray(parts) ? parts.filter(part => part?.thought !== true && typeof part?.text === "string").map(part => part.text).join("") : "")
+    : provider === "cohere" ? (Array.isArray(cohereParts) ? cohereParts.filter(part => typeof part?.text === "string").map(part => part.text).join("") : "")
     : json?.choices?.[0]?.message?.content;
   if (typeof text !== "string" || !text.trim()) throw new AiRequestError(`${aiModelLabel(config)}: התקבלה תגובה ללא תרגום.`, { kind: "bad_response", retryable: true });
   return text.trim();
@@ -1767,6 +1840,17 @@ export async function translateCueBatch({ items, context = [], continuity = [], 
       translate_these_lines: subset
     };
     let userPrompt = JSON.stringify(payload);
+    if (config.provider === "cohere") {
+      // Command A Translate input window is 8k tokens: trim context first,
+      // never the lines themselves or the translation bible.
+      while ((payload.continuity_examples?.length || payload.character_context?.length || payload.reference_dialogue?.length > 4)
+        && userPrompt.length > 12000) {
+        if (payload.continuity_examples?.length) { payload.continuity_examples.pop(); if (!payload.continuity_examples.length) delete payload.continuity_examples; }
+        else if (payload.character_context?.length) { payload.character_context.pop(); if (!payload.character_context.length) delete payload.character_context; }
+        else payload.reference_dialogue = payload.reference_dialogue.slice(-4);
+        userPrompt = JSON.stringify(payload);
+      }
+    }
     if (config.provider === "classic") {
       while ((payload.continuity_examples?.length || payload.character_context?.length) && sysPrompt.length + userPrompt.length > 15000) {
         const field = (payload.continuity_examples?.length || 0) >= (payload.character_context?.length || 0) ? "continuity_examples" : "character_context";
@@ -1782,14 +1866,26 @@ export async function translateCueBatch({ items, context = [], continuity = [], 
   const timeoutMs = Math.min(240000, 75000 + items.length * 2500);
   // Lenient parse: valid rows are kept, only missing/invalid ids are retried.
   // One bad line (no Hebrew, wrong index) never discards the whole batch.
-  const requestRows = async (subset, extraRule = "") => {
-    const single = subset.length === 1
+  const requestRows = async (subset, extraRule = "", plain = false) => {
+    const single = subset.length === 1 && !plain
       ? `\nFor this one cue, return a JSON array with one object, exactly [{"i":${Number(subset[0].i)},"he":"תרגום"}], with the translated caption replacing the sample Hebrew text. Never return a bare caption or a JSON string.` : "";
-    const raw = await callFreeChat(sysPrompt + single + (extraRule ? `\n${extraRule}` : ""),
+    const plainRule = plain
+      ? `\nFORMAT OVERRIDE: do NOT return JSON. Return exactly ${subset.length} lines, one per requested cue, in this exact form and nothing else:\n${subset.map((item) => `${Number(item.i)}. <Hebrew translation>`).join("\n")}` : "";
+    const raw = await callFreeChat(sysPrompt + single + plainRule + (extraRule ? `\n${extraRule}` : ""),
       payloadFor(subset), config, signal, { ...opts, timeoutMs });
-    let parsed;
-    try { parsed = extractJsonArray(raw); }
-    catch { throw new AiRequestError(`${label}: המודל לא החזיר JSON תקין. נסה אצווה קטנה יותר או מודל אחר.`, { kind: "bad_response", retryable: true }); }
+    let parsed = [];
+    try { parsed = extractJsonArray(raw); } catch { parsed = []; }
+    // Salvage any valid line from a malformed/partial reply before giving up.
+    const salvaged = salvageRows(raw, subset);
+    if (salvaged.length) {
+      const have = new Set(parsed.map((r) => Number(r?.i)));
+      parsed = [...parsed, ...salvaged.filter((r) => !have.has(r.i))];
+    }
+    if (!parsed.length && !plain && config.provider !== "classic") {
+      // Simpler numbered-lines format for models that fail JSON.
+      try { return await requestRows(subset, extraRule, true); } catch { /* fall through */ }
+    }
+    if (!parsed.length) throw new AiRequestError(`${label}: המודל לא החזיר JSON תקין. נסה אצווה קטנה יותר או מודל אחר.`, { kind: "bad_response", retryable: true });
     const expected = new Set(subset.map((item) => Number(item.i)));
     const rows = [], seen = new Set();
     for (const row of parsed) {
@@ -1805,15 +1901,21 @@ export async function translateCueBatch({ items, context = [], continuity = [], 
   };
 
   let { rows: output, missing } = await requestRows(items);
-  if (missing.length && output.length && config.provider !== "classic") {
-    // Retry only the missing/invalid ids, once, in a smaller request.
-    try {
-      const retry = await requestRows(missing,
-        "The previous reply missed or invalidated some lines. Translate ONLY the lines in translate_these_lines now, every one of them, with Hebrew text in each.");
-      const have = new Set(output.map((r) => r.i));
-      output = [...output, ...retry.rows.filter((r) => !have.has(r.i))];
-      missing = retry.missing;
-    } catch { /* keep the valid rows; caller requeues the missing ids */ }
+  if (items.length >= 4 && output.length / items.length <= 0.34) opts.onPoorYield?.(output.length, items.length);
+  if (missing.length && config.provider !== "classic") {
+    // Retry only the missing/invalid ids immediately, in tiny groups of 3,
+    // so a 1-of-7 reply does not burn the rest of the chain.
+    for (let at = 0; at < missing.length; at += 3) {
+      const chunk = missing.slice(at, at + 3);
+      try {
+        const retry = await requestRows(chunk,
+          "The previous reply missed or invalidated some lines. Translate ONLY the lines in translate_these_lines now, every one of them, with Hebrew text in each.");
+        const have = new Set(output.map((r) => r.i));
+        output = [...output, ...retry.rows.filter((r) => !have.has(r.i))];
+      } catch { /* keep the valid rows; caller requeues the missing ids */ }
+    }
+    const have = new Set(output.map((r) => r.i));
+    missing = items.filter((item) => !have.has(Number(item.i)));
   }
   if (missing.length) {
     const err = new AiRequestError(`${label}: המודל לא החזיר תרגום תקין ל-${missing.length} מתוך ${items.length} שורות. השורות התקינות נשמרו; החסרות ינוסו שוב בקבוצה קטנה או במודל אחר.`, { kind: "bad_response", retryable: true });
