@@ -14,7 +14,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Assistant:wght@400;600;700;800&family=Heebo:wght@400;600;700;800;900&family=Rubik:ital,wght@0,400;0,600;0,800;1,400;1,700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=1.8.49" />
+  <link rel="stylesheet" href="./styles.css?v=1.8.50" />
 </head>
 <body>
   <!-- פס טעינה עליון -->
@@ -571,7 +571,7 @@
     <div class="modal-box glass modal-lg ai-workspace">
       <div class="modal-header ai-workspace-head">
         <div><h3 id="aiModalTitle">תרגום AI לעברית</h3><p class="small-note muted">אשר ספקים להרצה הזו, ואז התחל או המשך מהשורות החסרות.</p></div>
-        <span class="ai-free-pill" role="note">חינם בלבד · 1.8.49</span>
+        <span class="ai-free-pill" role="note">חינם בלבד · 1.8.50</span>
         <button type="button" class="icon-btn" aria-label="סגור חלון תרגום AI" data-close-modal="aiTranslateModal">✕</button>
       </div>
       <div id="aiWorkspaceBody" class="modal-body ai-workspace-body">
@@ -608,6 +608,11 @@
           <p id="fbAiStatus" class="small-note muted" hidden></p>
           <details id="aiFallbackDetails" class="hidden"><summary class="small-note">מה נוסה ומה דולג</summary><ul id="aiFallbackList" class="fallback-list"></ul></details>
         </div>
+        <div class="btn-row ai-qa-row">
+          <button type="button" id="btnAiQaReview" class="btn btn-sm btn-primary">🔍 בקרת איכות AI · זכר/נקבה ופיסוק</button>
+          <span class="small-note muted">בודק מהר את כל השורות המתורגמות ומתקן אוטומטית. עובד גם באמצע פרויקט.</span>
+        </div>
+        <p id="aiQaReport" class="small-note ai-qa-report hidden" role="status"></p>
         <p id="aiBatchNotice" class="small-note" role="status"></p>
         <div id="aiStopActions" class="hidden" role="group" aria-label="פעולות אחרי עצירת תרגום"></div>
         <p id="aiPanelNotice" class="small-note" role="status"></p>
@@ -812,6 +817,10 @@
             <span>🧐 <strong>בדיקה באותה בקשה:</strong> בדוק שוב ניבים, מגדר, שמות ופיסוק לפני החזרת התרגום. אין קריאת תיקון נפרדת</span>
           </label>
           <label class="toggle-card">
+            <input type="checkbox" id="aiCheckQaReview" checked />
+            <span>🔍 <strong>בקרת איכות אוטומטית תמיד:</strong> אחרי כל תרגום ותרגום מחדש, בדיקת זכר/נקבה, פיסוק, שמות, מספרים ונאמנות + ביקורת של המודל המאושר החזק ביותר, עם תיקון אוטומטי ודוח. אם המכסה נגמרת, הבדיקה ממתינה ולא חוסמת את התרגום</span>
+          </label>
+          <label class="toggle-card">
             <input type="checkbox" id="aiCheckNikud" />
             <span>אֶ <strong>ניקוד חלקי חכם:</strong> מוסיף ניקוד רק במילים דו-משמעיות (כמו סֵפֶר/סַפָּר, אַתְּ/אֶת)</span>
           </label>
@@ -900,6 +909,13 @@
       <div class="modal-body">
         <p id="qaNotice" class="qa-notice" role="status" hidden></p>
         <div id="qaReport" class="qa-report">
+          <section class="qa-actions" aria-label="בקרת איכות AI לתרגום">
+            <div><strong>🔍 בקרת איכות AI · זכר/נקבה ופיסוק</strong>
+            <p class="small-note muted">סריקה מיידית + ביקורת AI מהירה על כל השורות המתורגמות: זכר/נקבה, פיסוק, שמות, מספרים, נאמנות ועברית טבעית. תיקונים מוחלים אוטומטית, המקור נשמר בהיסטוריית השורה, ואפשר לעצור ולהמשיך.</p></div>
+            <div class="btn-row"><button type="button" id="btnQaReviewProject" class="btn btn-sm btn-primary">🔍 בקרת איכות AI · זכר/נקבה ופיסוק</button></div>
+            <div class="progress-track" aria-hidden="true"><div id="qaReviewFill" class="progress-fill" style="width:0%"></div></div>
+            <p id="qaReviewStatus" class="small-note" role="status"></p>
+          </section>
           <p id="qaTarget" class="qa-intro"></p>
           <div id="qaStatsBar" class="qa-stats-grid"></div>
           <details class="qa-guide">
@@ -1198,6 +1214,6 @@
   <!-- התראות צפות -->
   <div id="toastContainer" class="toast-container"></div>
 
-  <script type="module" src="./app.js?v=1.8.49"></script>
+  <script type="module" src="./app.js?v=1.8.50"></script>
 </body>
 </html>

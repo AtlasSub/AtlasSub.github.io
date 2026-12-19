@@ -509,6 +509,10 @@ const cleanSettings = (raw, includeTabKeys = true) => {
   // Keys sync to the user's own private cloud backup by default (his
   // explicit request); the toggle in the AI window turns this off.
   syncKeysToCloud: raw.syncKeysToCloud !== false,
+  // Automatic QA review after every translation/re-translation (Meir,
+  // 2026-12-19): deterministic checks + strongest approved model review.
+  // Default ON; toggleable in advanced settings.
+  qaAutoReview: raw.qaAutoReview !== false,
   localLast: raw.localLast === true,
   orderVersion: Number.isInteger(raw.orderVersion) ? raw.orderVersion : 0
   };
@@ -549,7 +553,7 @@ export function saveAiSettings(patch = {}) {
   return loadAiSettings();
 }
 export function resetRecommendedAiSettings() {
-  return saveAiSettings({ provider: "gemini", geminiModel: "gemini-3.8-flash", ...Object.fromEntries(AI_CLOUD_PROVIDERS.filter((p) => p !== "gemini").map((p) => [`${p}Model`, AI_MODELS[p][0]])), autoFallback: true, rankedMode: true, modelOrder: DEFAULT_MODEL_ORDER, crossCloudV182: true, localLast: true, orderVersion: ORDER_VERSION });
+  return saveAiSettings({ provider: "gemini", geminiModel: "gemini-3.8-flash", ...Object.fromEntries(AI_CLOUD_PROVIDERS.filter((p) => p !== "gemini").map((p) => [`${p}Model`, AI_MODELS[p][0]])), autoFallback: true, rankedMode: true, modelOrder: DEFAULT_MODEL_ORDER, crossCloudV182: true, localLast: true, qaAutoReview: true, orderVersion: ORDER_VERSION });
 }
 export function resolveAiConfig(settings = loadAiSettings(), provider = settings.provider) {
   if (!PROVIDERS.has(provider)) throw new AiRequestError("מסלול זה אינו פעיל בגרסת חינם בלבד.", { kind: "config" });
@@ -1473,6 +1477,245 @@ export function validateTranslationQuality(items, rows, { bible = null } = {}) {
   return problems;
 }
 
+
+// =========================================================================
+// Automatic QA (1.8.50): deterministic checks on every translated line +
+// a model review pass. Meir: always check accuracy, masculine/feminine,
+// punctuation and everything needed, without him correcting anything.
+// =========================================================================
+export const QA_CATEGORIES = Object.freeze({
+  gender: "זכר/נקבה", punctuation: "פיסוק", name: "שמות", faithfulness: "נאמנות למקור",
+  naturalness: "עברית טבעית", readability: "קריאות", bidi: "כיווניות"
+});
+export function bibleVersion(bible) {
+  const text = cleanTranslationBible(bible).entries
+    .map((e) => `${e.source}=${e.hebrew}:${e.gender}:${e.kind}`).sort().join("|");
+  let hash = 5381;
+  for (let i = 0; i < text.length; i++) hash = ((hash << 5) + hash + text.charCodeAt(i)) >>> 0;
+  return `b${hash.toString(36)}`;
+}
+// Common gendered verb/adjective pairs for agreement hints. High-confidence
+// patterns only: pronoun + opposite-gender form, bible-gendered name +
+// opposite pronoun. Anything weaker is left to the model review pass.
+const GENDER_PAIRS = [
+  ["הולך", "הולכת"], ["יודע", "יודעת"], ["יכול", "יכולה"], ["צריך", "צריכה"],
+  ["אוהב", "אוהבת"], ["חושב", "חושבת"], ["אומר", "אומרת"], ["מבין", "מבינה"],
+  ["מוכן", "מוכנה"], ["בטוח", "בטוחה"], ["עייף", "עייפה"], ["רעב", "רעבה"],
+  ["שמח", "שמחה"], ["עצוב", "עצובה"], ["בא", "באה"], ["רוצה ללכת", "רוצה ללכת"],
+  ["מתכוון", "מתכוונת"], ["זוכר", "זוכרת"], ["שוכח", "שוכחת"], ["מאמין", "מאמינה"],
+  ["מרגיש", "מרגישה"], ["נראה", "נראית"], ["עומד", "עומדת"], ["יושב", "יושבת"],
+  ["חוזר", "חוזרת"], ["נשאר", "נשארת"], ["מתחיל", "מתחילה"], ["מסיים", "מסיימת"]
+];
+const MASC_FORMS = new Set(GENDER_PAIRS.map(([m]) => m));
+const FEM_FORMS = new Set(GENDER_PAIRS.map(([, f]) => f));
+const heWords = (he) => String(he || "").match(/[א-ת][א-ת׳'"]*/g) || [];
+const numbersOf = (text) => (String(text || "").match(/\d+(?:[.,:]\d+)*/g) || [])
+  .map((n) => n.replace(",", ".").replace(/\.0+$/, ""));
+export function qaCheckLine({ en = "", he = "", dur = 0, bible = null, speaker = "" } = {}) {
+  const issues = [];
+  const add = (category, severity, detail) => issues.push({ category, severity, detail });
+  const src = String(en || "").trim(), dst = String(he || "").trim();
+  if (!dst) { add("faithfulness", "error", "התרגום ריק"); return issues; }
+  if (!/[א-ת]/.test(dst)) add("naturalness", "error", "אין טקסט בעברית בתרגום");
+  // Gender: slash forms never allowed.
+  if (/(?:את\/ה|הוא\/היא|אתה\/את|שלו\/שלה|לו\/לה|צריך\/ה|יכול\/ה)(?![א-ת])/.test(dst))
+    add("gender", "error", "צורת מגדר עם לוכסן; צריך לבחור מגדר לפי ההקשר או לנסח בלי ציון מגדר");
+  const words = heWords(dst);
+  const hasMasc = words.some((w) => MASC_FORMS.has(w) && !FEM_FORMS.has(w));
+  const hasFem = words.some((w) => FEM_FORMS.has(w) && !MASC_FORMS.has(w));
+  // Pronoun + opposite-gender verb/adjective in the same line.
+  if (/(^|\s)אתה(\s|$)/.test(dst) && hasFem && !hasMasc)
+    add("gender", "error", "פנייה בזכר (אתה) עם פועל/תואר בנקבה");
+  if (/(^|\s)את(\s|$)/.test(dst) && !/(^|\s)אתה(\s|$)/.test(dst) && hasMasc && !hasFem
+      && !/את ה[א-ת]/.test(dst))
+    add("gender", "error", "פנייה בנקבה (את) עם פועל/תואר בזכר");
+  if (/(^|\s)הוא(\s|$)/.test(dst) && hasFem && !hasMasc)
+    add("gender", "error", "הוא עם פועל/תואר בנקבה");
+  if (/(^|\s)היא(\s|$)/.test(dst) && hasMasc && !hasFem)
+    add("gender", "error", "היא עם פועל/תואר בזכר");
+  if (/(^|\s)אתן(\s|$)/.test(dst) && /(^|\s)אתם(\s|$)/.test(dst))
+    add("gender", "error", "ערבוב אתם/אתן באותה שורה");
+  // Bible: name spelling + gendered pronoun for a known character.
+  const enLower = src.toLowerCase();
+  for (const entry of cleanTranslationBible(bible).entries) {
+    if (!sourceMentions(enLower, entry.source.toLowerCase())) continue;
+    if (!dst.includes(entry.hebrew))
+      add("name", "error", `השם "${entry.source}" חייב להיכתב "${entry.hebrew}"`);
+    if (entry.kind === "person" && entry.gender === "feminine"
+        && new RegExp(`(^|\\s)${entry.hebrew}\\s+(הוא|${[...MASC_FORMS].filter((w) => !FEM_FORMS.has(w)).join("|")})(?=[\\s.,!?…]|$)`).test(dst))
+      add("gender", "error", `${entry.hebrew} היא נקבה בתנ"ך התרגום, אבל ההסכמה בזכר`);
+    if (entry.kind === "person" && entry.gender === "masculine"
+        && new RegExp(`(^|\\s)${entry.hebrew}\\s+(היא|${[...FEM_FORMS].filter((w) => !MASC_FORMS.has(w)).join("|")})(?=[\\s.,!?…]|$)`).test(dst))
+      add("gender", "error", `${entry.hebrew} הוא זכר בתנ"ך התרגום, אבל ההסכמה בנקבה`);
+  }
+  // Source pronoun gender vs Hebrew pronoun, when the source is unambiguous.
+  const srcShe = /\b(she|her|hers)\b/i.test(src) && !/\b(he|him|his)\b/i.test(src);
+  const srcHe = /\b(he|him|his)\b/i.test(src) && !/\b(she|her|hers)\b/i.test(src);
+  if (srcShe && /(^|\s)הוא(\s|$)/.test(dst) && !/(^|\s)היא(\s|$)/.test(dst))
+    add("gender", "uncertain", "המקור מדבר על נקבה (she/her) אבל בתרגום מופיע הוא");
+  if (srcHe && /(^|\s)היא(\s|$)/.test(dst) && !/(^|\s)הוא(\s|$)/.test(dst))
+    add("gender", "uncertain", "המקור מדבר על זכר (he/him) אבל בתרגום מופיע היא");
+  // Punctuation.
+  if (/\?["'”’)\]]*$/.test(src) && !/\?/.test(dst))
+    add("punctuation", "error", "המקור הוא שאלה אבל בתרגום אין סימן שאלה");
+  else if (/!["'”’)\]]*$/.test(src) && !/[!?]/.test(dst))
+    add("punctuation", "error", "במקור יש סימן קריאה אבל בתרגום אין");
+  if (/[א-ת]\s+[,.;:!?]/.test(dst)) add("punctuation", "error", "רווח לפני סימן פיסוק");
+  if (/,,|;;|(?<!\.)\.\.(?!\.)|!!{2,}/.test(dst)) add("punctuation", "error", "סימן פיסוק כפול");
+  if (/\.\.\./.test(dst)) add("punctuation", "fixable", "שלוש נקודות במקום …");
+  if (/["“][א-ת]/.test(dst) && !/["”][\s.,!?…]*$/.test(dst) && (dst.match(/["“”]/g) || []).length % 2)
+    add("punctuation", "uncertain", "מרכאות לא מאוזנות");
+  if (/\.$/.test(src) && !/[.!?…]["'”’)\]]*$/.test(dst) && dst.length > 12)
+    add("punctuation", "uncertain", "במקור יש נקודה בסוף ובתרגום אין סימן סיום");
+  // Bidi: terminal punctuation stranded at the logical start, stray controls.
+  if (/^[.!?][א-ת]/.test(dst)) add("bidi", "error", "סימן סיום משפט בתחילת השורה");
+  if (/[\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]/.test(dst))
+    add("bidi", "fixable", "תו כיווניות מיותר בתוך הטקסט");
+  if (/^\([^)]*[א-ת][^)]*$/.test(dst) || /^[א-ת][^()]*\)$/.test(dst))
+    add("bidi", "uncertain", "סוגריים לא מאוזנים");
+  // Faithfulness signals: numbers preserved, length outliers.
+  const srcNums = numbersOf(src), dstNums = numbersOf(dst);
+  for (const n of srcNums) if (!dstNums.includes(n))
+    add("faithfulness", "error", `המספר ${n} מהמקור חסר או שונה בתרגום`);
+  const ratio = dst.replace(/\s/g, "").length / Math.max(1, src.replace(/\s/g, "").length);
+  if (src.length >= 25 && ratio < 0.32) add("faithfulness", "uncertain", "התרגום קצר בהרבה מהמקור; ייתכן שנשמט תוכן");
+  if (src.length >= 15 && ratio > 2.1) add("faithfulness", "uncertain", "התרגום ארוך בהרבה מהמקור; ייתכן שנוסף תוכן");
+  if (/\b(not|no|never|don't|doesn't|didn't|can't|cannot|won't|isn't|aren't)\b/i.test(src)
+      && !/(לא|אין|אף פעם|מעולם|בלי|אל )/.test(dst))
+    add("faithfulness", "uncertain", "במקור יש שלילה ובתרגום לא נמצאה שלילה");
+  // Naturalness: English leftovers, repeated word.
+  const latin = dst.match(/[A-Za-z]{3,}/g) || [];
+  // Proper nouns (capitalized mid-sentence) and acronyms may stay Latin;
+  // a capitalized sentence opener is an ordinary word, not a name.
+  const allowedLatin = new Set([...src.matchAll(/[A-Za-z]{3,}/g)]
+    .filter((m) => /^[A-Z0-9]+$/.test(m[0]) || (/^[A-Z]/.test(m[0]) && m.index > 0 && !/[.!?]\s*$/.test(src.slice(0, m.index))))
+    .map((m) => m[0].toLowerCase()));
+  const leftover = latin.filter((w) => !allowedLatin.has(w.toLowerCase())
+    && !/^(ok|tv|dvd|usb|id)$/i.test(w));
+  if (leftover.length) add("naturalness", "error", `נשארו מילים באנגלית: ${[...new Set(leftover)].slice(0, 3).join(", ")}`);
+  for (let i = 1; i < words.length; i++)
+    if (words[i] === words[i - 1] && words[i].length > 2 && !["לא", "כן"].includes(words[i])) {
+      add("naturalness", "fixable", `המילה "${words[i]}" חוזרת פעמיים ברצף`); break;
+    }
+  // Readability: line length / CPS (only when duration is known).
+  const lines = dst.split("\n");
+  if (lines.length > 2) add("readability", "uncertain", "יותר משתי שורות בכתובית");
+  if (lines.some((l) => l.length > 46)) add("readability", "uncertain", "שורה ארוכה מ-46 תווים");
+  if (dur > 0 && dst.replace(/\n/g, "").length / dur > 25)
+    add("readability", "uncertain", "קצב קריאה גבוה מ-25 תווים לשנייה");
+  return issues;
+}
+export function qaCheckLines(pairs, { bible = null } = {}) {
+  return pairs.map((pair) => ({ i: pair.i, issues: qaCheckLine({ ...pair, bible }) }));
+}
+// Deterministic repairs only: punctuation force/spacing/doubling, ellipsis,
+// bidi controls, repeated word, bible name variant. Never invents content.
+export function qaAutoFixLine({ en = "", he = "", bible = null } = {}) {
+  const before = String(he || "");
+  let dst = before.replace(/[\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]/g, "").trim();
+  dst = fixHebrewTypography(dst);
+  dst = dst.replace(/\s+([,.;:!?…])/g, "$1").replace(/,,+/g, ",").replace(/;;+/g, ";")
+    .replace(/(?<!\.)\.\.(?!\.)/g, ".").replace(/\.\.\./g, "…").replace(/!{3,}/g, "!");
+  dst = dst.replace(/([א-ת]{3,})\s+\1(?![א-ת])/g, (m, w) => ["לא", "כן"].includes(w) ? m : w);
+  const src = String(en || "").trim();
+  if (/\?["'”’)\]]*$/.test(src) && !/\?/.test(dst)) dst = dst.replace(/[.。…]*\s*$/, "?");
+  else if (/!["'”’)\]]*$/.test(src) && !/[!?]/.test(dst)) dst = dst.replace(/[.。…]*\s*$/, "!");
+  const enLower = src.toLowerCase();
+  for (const entry of cleanTranslationBible(bible).entries) {
+    if (!sourceMentions(enLower, entry.source.toLowerCase()) || dst.includes(entry.hebrew)) continue;
+    const variant = heWords(dst).find((t) => t.length >= 2
+      && skeletonSimilarity(hebrewTokenSkeleton(t), hebrewTokenSkeleton(entry.hebrew)) >= 0.6);
+    if (variant) dst = dst.replace(variant, entry.hebrew);
+  }
+  const fixes = [];
+  if (dst !== before) {
+    const beforeIssues = qaCheckLine({ en, he: before, bible });
+    const afterKinds = new Set(qaCheckLine({ en, he: dst, bible }).map((x) => x.category + x.detail));
+    for (const issue of beforeIssues)
+      if (!afterKinds.has(issue.category + issue.detail) && !fixes.includes(issue.category))
+        fixes.push(issue.category);
+    if (!fixes.length) fixes.push("punctuation");
+  }
+  return { he: dst, changed: dst !== before, fixes };
+}
+
+const QA_REVIEW_SCHEMA = {
+  type: "OBJECT",
+  properties: {
+    corrections: { type: "ARRAY", items: { type: "OBJECT",
+      properties: { i: { type: "INTEGER" }, he: { type: "STRING" },
+        reasons: { type: "ARRAY", items: { type: "STRING" } } },
+      required: ["i", "he"] } },
+    uncertain: { type: "ARRAY", items: { type: "OBJECT",
+      properties: { i: { type: "INTEGER" }, reason: { type: "STRING" } },
+      required: ["i", "reason"] } }
+  },
+  required: ["corrections"]
+};
+function parseQaReview(raw, pairs) {
+  const expected = new Set(pairs.map((p) => Number(p.i)));
+  const clean = String(raw || "").replace(/^<think>[\s\S]*?<\/think>\s*/i, "")
+    .replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/i, "").trim();
+  let parsed = null;
+  for (const text of [clean, clean.slice(clean.indexOf("{"), clean.lastIndexOf("}") + 1)]) {
+    try { parsed = JSON.parse(text); break; } catch {}
+  }
+  const corrections = [], uncertain = [], seen = new Set();
+  const pushCorrection = (row) => {
+    const i = Number(row?.i), he = typeof row?.he === "string" ? row.he.trim() : "";
+    if (!expected.has(i) || seen.has(i) || !/[א-ת]/.test(he)) return;
+    seen.add(i);
+    const reasons = (Array.isArray(row.reasons) ? row.reasons : [])
+      .map((r) => String(r).toLowerCase()).filter((r) => r in QA_CATEGORIES);
+    corrections.push({ i, he: fixHebrewTypography(he), reasons: reasons.length ? reasons : ["naturalness"] });
+  };
+  if (parsed && typeof parsed === "object") {
+    for (const row of Array.isArray(parsed.corrections) ? parsed.corrections : []) pushCorrection(row);
+    for (const row of Array.isArray(parsed.uncertain) ? parsed.uncertain : []) {
+      const i = Number(row?.i);
+      if (expected.has(i) && typeof row?.reason === "string" && row.reason.trim())
+        uncertain.push({ i, reason: row.reason.trim().slice(0, 200) });
+    }
+    return { corrections, uncertain };
+  }
+  // Salvage correction objects from a malformed reply.
+  for (const m of clean.matchAll(/"i"\s*:\s*(\d+)\s*,\s*"he"\s*:\s*"((?:[^"\\]|\\.)*)"/g)) {
+    try { pushCorrection({ i: m[1], he: JSON.parse(`"${m[2]}"`) }); } catch {}
+  }
+  if (!corrections.length && !/"corrections"\s*:\s*\[\s*\]/.test(clean))
+    throw new AiRequestError("מודל הביקורת לא החזיר תשובה תקינה.", { kind: "bad_response", retryable: true });
+  return { corrections, uncertain };
+}
+// Model review pass: strongest approved model re-reads EN+HE pairs with the
+// bible and returns ONLY corrections (with reason codes) + uncertain lines.
+// It never rewrites a correct line; the caller re-checks every correction
+// deterministically before applying it.
+export async function reviewTranslationBatch({ pairs, opts = {}, signal, config }) {
+  config = { provider: config?.provider, model: config?.model, key: config?.key };
+  validateAiConfig(config);
+  if (config.provider === "local" || config.provider === "classic")
+    throw new AiRequestError("ביקורת איכות דורשת מודל ענן מאושר.", { kind: "config" });
+  if (!pairs.length) return { corrections: [], uncertain: [] };
+  const bibleEntries = cleanTranslationBible(opts.translationBible).entries;
+  const system = [
+    "You are a strict Hebrew subtitle QA reviewer. You receive English source lines with their Hebrew translations, the project translation_bible (binding name spellings and character genders), and neighboring context.",
+    "Check EVERY line for: (1) gender - masculine/feminine agreement for speaker, addressee and each referenced character, independently; never slash forms; when gender is truly unknown the Hebrew must not assert it. (2) punctuation - correct Israeli Hebrew punctuation, question keeps ?, exclamation keeps its force, no space before punctuation, no doubled punctuation, … for trailing off. (3) name - translation_bible spelling exactly, one spelling all project. (4) faithfulness - nothing added, omitted, softened or changed; numbers, negations, names and who did what to whom exact. (5) naturalness - natural correct Israeli Hebrew, idioms localized, no English leftovers, no repeated words. (6) readability - at most 2 lines, readable length for the duration. (7) bidi - punctuation in logical order, balanced quotes and parentheses.",
+    "Return ONLY lines that are actually wrong, as corrections with the full corrected Hebrew line and reason codes from: gender, punctuation, name, faithfulness, naturalness, readability, bidi. Do NOT return correct lines. Do NOT rewrite a line just to prefer another style; only fix real errors. If a line's gender cannot be determined from source, bible or context and the Hebrew asserts one, either rephrase naturally without asserting gender (correction, reason gender) or list it under uncertain with a short Hebrew reason. Never invent facts not in the source.",
+    'Return only valid JSON: {"corrections":[{"i":0,"he":"התרגום המתוקן","reasons":["gender"]}],"uncertain":[{"i":1,"reason":"סיבה קצרה"}]}. No explanations or Markdown.'
+  ].join("\n");
+  const payload = {
+    ...(opts.title ? { title: String(opts.title).slice(0, 500) } : {}),
+    ...(bibleEntries.length ? { translation_bible: bibleEntries.map(({ source, hebrew, gender, kind }) => ({ source, hebrew, gender, kind })) } : {}),
+    ...(opts.glossary ? { glossary: String(opts.glossary).slice(0, 6000) } : {}),
+    review_these_lines: pairs.map((p) => ({ i: Number(p.i), en: p.en, he: p.he,
+      ...(p.dur ? { dur: p.dur } : {}), ...(p.speaker ? { speaker: p.speaker } : {}),
+      ...(p.context ? { context: p.context } : {}) }))
+  };
+  const raw = await callFreeChat(system, JSON.stringify(payload), config, signal,
+    { ...opts, responseSchema: QA_REVIEW_SCHEMA, timeoutMs: Math.min(240000, 75000 + pairs.length * 2500) });
+  return parseQaReview(raw, pairs);
+}
+
 function buildSystemPrompt(opts = {}) {
   const tone = GENRE_GUIDES[opts.genre] || GENRE_GUIDES.natural;
   const custom = customInstructions(opts.customInstructions);
@@ -1666,7 +1909,7 @@ function guardProviderCooldown(provider) {
 }
 const ovhLastSend = new Map();
 const ovhPacedModels = new Set(OVH_MODELS); // Conservative short pacing only; runtime limits can be far stricter.
-async function callFreeChat(systemPrompt, userPrompt, config, signal, { beforeCloudSend, onProviderPacing, pinnedModel, timeoutMs } = {}) {
+async function callFreeChat(systemPrompt, userPrompt, config, signal, { beforeCloudSend, onProviderPacing, pinnedModel, timeoutMs, responseSchema } = {}) {
   const { model, key, provider } = config;
   const id = `${provider}:${model}`;
   const guardOvhQuota = () => {
@@ -1723,7 +1966,7 @@ async function callFreeChat(systemPrompt, userPrompt, config, signal, { beforeCl
       body: JSON.stringify(gemini ? {
         systemInstruction: { parts: [{ text: systemPrompt }] },
         contents: [{ role: "user", parts: [{ text: userPrompt }] }],
-        generationConfig: { responseMimeType: "application/json", responseSchema: GEMINI_CUE_SCHEMA, maxOutputTokens: 8192 }
+        generationConfig: { responseMimeType: "application/json", responseSchema: responseSchema || GEMINI_CUE_SCHEMA, maxOutputTokens: 8192 }
       } : { model: modelId, stream: false, ...(provider === "classic" ? { max_tokens: 1500 } : {}),
         ...(provider === "cohere" ? { max_tokens: 4096 } : {}),
         ...(provider === "groq" ? { max_completion_tokens: 4096, reasoning_effort: modelId.startsWith("openai/gpt-oss-") ? "low" : "none" } : {}),

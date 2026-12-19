@@ -1033,3 +1033,7 @@ button.qa-stat:hover { background: rgba(99,102,241,.30); }
 .ai-stop-row-main { display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
 .ai-stop-row .btn { flex: 0 0 auto; }
 @media (max-width: 550px) { .ai-stop-row { flex-direction: column; } .ai-stop-row .btn { width: 100%; } }
+
+/* Automatic QA (1.8.50) */
+.ai-qa-row { align-items: center; gap: .6rem; margin: .5rem 0; }
+.ai-qa-report { white-space: pre-line; border: 1px solid var(--border, #444); border-radius: .6rem; padding: .6rem .8rem; }
