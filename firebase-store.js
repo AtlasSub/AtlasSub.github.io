@@ -31,7 +31,7 @@ export async function signInFirebase(config, email, password, signal, root = 'ht
 export async function refreshFirebase(config, account, signal, root = 'https://securetoken.googleapis.com') {
   const raw = await json(`${root}/v1/token?key=${encodeURIComponent(config.apiKey)}`,
     {body:{grant_type:'refresh_token',refresh_token:account.refresh}, form:true, method:'POST', signal});
-  const next = asAccount(raw, account.email);
+  const next = {...asAccount(raw, account.email), name:account.name || '', photo:account.photo || ''};
   if (!validAccount(next) || next.uid !== account.uid) throw new FirebaseError(401,'INVALID_ACCOUNT');
   return next;
 }

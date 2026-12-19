@@ -32,7 +32,7 @@ export function createFirebaseGoogleSignin(config) {
       if (signal.aborted) throw signal.reason;
       const token = await user.getIdTokenResult();
       if (signal.aborted) throw signal.reason;
-      const account = {uid:user.uid,email:user.email || '',token:token.token,refresh:user.refreshToken,expires:Date.parse(token.expirationTime)};
+      const account = {uid:user.uid,email:user.email || '',name:user.displayName || '',photo:user.photoURL || '',token:token.token,refresh:user.refreshToken,expires:Date.parse(token.expirationTime)};
       if (!validAccount(account) || token.signInProvider !== 'google.com' || token.claims.email_verified !== true) {
         throw new FirebaseError(400,'GOOGLE_ACCOUNT_UNVERIFIED');
       }

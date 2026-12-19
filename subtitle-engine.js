@@ -1016,6 +1016,9 @@ export function fixHebrewTypography(text = "") {
   return String(text || "").replace(/\r\n?/g, "\n").split("\n").map((line) => {
     if (!isHebrewDialogue(line) || /\{\\[^}]*\}|<\/?[a-z][^>]*>/i.test(line)) return line;
     let l = line.replace(RTL_FORMATTING, "").trim();
+    // Maqaf U+05BE and exotic punctuation render as tofu in subtitle fonts:
+    // normalize to safe equivalents (בעל־פה -> בעל-פה).
+    l = l.replace(/\u05BE/g, "-").replace(/\u05F3/g, "'").replace(/\u05F4/g, '"').replace(/[\u2010-\u2015]/g, "-");
     // Only fix an unambiguous leading sentence end placed before Hebrew text.
     // Leave leading ellipsis (interrupted speech), standalone symbols, and already punctuated lines alone.
     l = l.replace(/^(-\s+)?(\.(?!\.)|[!?]{1,3})[ \t]*([\u05D0-\u05EA][\s\S]*?)(["״'»”\])}]+)?$/u,

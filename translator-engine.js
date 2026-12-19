@@ -605,9 +605,9 @@ export const DEFAULT_MODEL_ORDER = Object.freeze([
   ["gemini", "gemini-3.1-flash-lite"],
   ["groq", "qwen/qwen3.8-27b"],
   ["openrouter", "google/gemma-4-26b-a4b-it:free"],
-  ["cohere", "command-a-translate-08-2025"],
   ["groq", "openai/gpt-oss-120b"],
   ["ovh", "Mistral-Small-3.2-24B-Instruct-2506"],
+  ["cohere", "command-a-translate-08-2025"],
   ["local", ""]
 ].map(([provider, model]) => Object.freeze({ provider, model })));
 // Dedicated QA reviewer order (1.8.53): strongest Hebrew reviewers first.
@@ -660,8 +660,11 @@ export function sanitizeModelOrder(value) {
   if (!Array.isArray(value)) return DEFAULT_MODEL_ORDER.map((row) => ({ ...row }));
   const seen = new Set();
   return value.slice(0, MAX_MODEL_ORDER).flatMap((row) => {
-    const provider = row?.provider;
-    const model = normalizeModel(row?.model);
+    // 1.8.54 migration: Classic openai-fast was provider-side broken;
+    // the same model lives on Quest as openai/gpt-6-luna.
+    const migrated = row?.provider === "classic" ? { provider: "pollinations", model: "openai/gpt-6-luna" } : row;
+    const provider = migrated?.provider;
+    const model = normalizeModel(migrated?.model);
     if (provider === "local" ? model !== "" : !legalModel(provider, model)) return [];
     const entry = { provider, model }, id = modelId(entry);
     if (seen.has(id)) return [];
@@ -732,7 +735,7 @@ const cleanSettings = (raw, includeTabKeys = true) => {
     return [p, list];
   }));
   return {
-  provider: PROVIDERS.has(raw.provider) ? raw.provider : "ovh",
+  provider: raw.provider === "classic" ? "pollinations" : PROVIDERS.has(raw.provider) ? raw.provider : "ovh",
   ...Object.fromEntries(keyProviders.map((p) => [`${p}Key`, credentials[p][0] || ""])),
   ...Object.fromEntries(keyProviders.map((p) => [`${p}Keys`, credentials[p]])),
   ...Object.fromEntries(AI_CLOUD_PROVIDERS.map((p) => [`${p}Model`, legalModel(p, normalizeModel(raw[`${p}Model`])) ? normalizeModel(raw[`${p}Model`]) : AI_MODELS[p][0]])),
@@ -1742,7 +1745,7 @@ function glossaryGender(text, name) {
   }
   return "unknown";
 }
-export function buildTranslationBible({ pairs = [], glossary = "", customInstructions = "", existing = null } = {}) {
+export function buildTranslationBible({ pairs = [], glossary = "", customInstructions = "", existing = null, title = "" } = {}) {
   const byKey = new Map();
   const put = (entry, overwrite) => {
     const key = entry.source.toLowerCase(), cur = byKey.get(key);
@@ -1760,6 +1763,12 @@ export function buildTranslationBible({ pairs = [], glossary = "", customInstruc
     put({ source: entry.display, hebrew: entry.spellings[0],
       gender: gender !== "unknown" ? gender : genderEvidence(pairs, entry.display),
       kind: "person", origin: "glossary" }, true);
+  }
+  // Series/title hyphenated names seed the bible (1.8.54): Maken-Ki is
+  // מאקן-קי, never מאקנים-קי (no Hebrew plural suffix on foreign names).
+  if (/\bMaken-Ki\b/i.test(title) || pairs.some(({en}) => /\bMaken-Ki\b/i.test(en || ""))) {
+    put({ source: "Maken-Ki", hebrew: "מאקן-קי", gender: "unknown", kind: "term", origin: "derived" }, true);
+    put({ source: "Maken", hebrew: "מאקן", gender: "unknown", kind: "term", origin: "derived" }, false);
   }
   for (const entry of byKey.values())
     if (entry.gender === "unknown") entry.gender = genderEvidence(pairs, entry.source);
@@ -1963,6 +1972,19 @@ export function qaCheckLine({ en = "", he = "", dur = 0, bible = null, speaker =
   const src = String(en || "").trim(), dst = String(he || "").trim();
   if (!dst) { add("faithfulness", "error", "התרגום ריק"); return issues; }
   if (!/[א-ת]/.test(dst)) add("naturalness", "error", "אין טקסט בעברית בתרגום");
+  // Semantic faithfulness heuristics (1.8.54): misalignment/hallucination
+  // must never pass silently. Length ratio + key content coverage.
+  const enWords = src.split(/\s+/).filter(Boolean).length, heWordsN = dst.split(/\s+/).filter(Boolean).length;
+  if (enWords >= 6 && heWordsN / enWords < 0.45)
+    add("faithfulness", "error", "התרגום קצר בהרבה מהמקור; חשד להשמטה או לתרגום של שורה אחרת");
+  if (/\byou boys\b/i.test(src) && !/(בנים|אתם)/.test(dst))
+    add("gender", "error", "המקור פונה ל\"you boys\"; צריך לשמר פנייה לבנים (אתם הבנים)");
+  if (/\byou girls\b/i.test(src) && !/(בנות|אתן)/.test(dst))
+    add("gender", "error", "המקור פונה ל\"you girls\"; צריך לשמר פנייה לבנות (אתן הבנות)");
+  if (/\b(focus|concentrate)\b/i.test(src) && !/(התרכז|תתרכז|התמקד|תתמקד|ריכוז|מיקוד)/.test(dst))
+    add("faithfulness", "error", "מילת מפתח מהמקור (focus) לא נשמרה בתרגום; חשד לאי־התאמת משמעות");
+  if (/\babandon\b/i.test(src) && !/(עזב|נטש|הנח|שחרר|ותר)/.test(dst))
+    add("faithfulness", "error", "מילת מפתח מהמקור (abandon) לא נשמרה בתרגום; חשד לאי־התאמת משמעות");
   // Gender: slash forms never allowed.
   if (/(?:את\/ה|הוא\/היא|אתה\/את|שלו\/שלה|לו\/לה|צריך\/ה|יכול\/ה)(?![א-ת])/.test(dst))
     add("gender", "error", "צורת מגדר עם לוכסן; צריך לבחור מגדר לפי ההקשר או לנסח בלי ציון מגדר");
@@ -1987,6 +2009,16 @@ export function qaCheckLine({ en = "", he = "", dur = 0, bible = null, speaker =
     add("gender", "error", "ערבוב אתם/אתן באותה שורה");
   // Bible: name spelling + gendered pronoun for a known character.
   const enLower = src.toLowerCase();
+  // Hyphenated foreign names: transliterate part by part, never add a
+  // Hebrew plural suffix. מאקנים-קי / ״מאקנים״-קי / מאקן קי -> מאקן-קי.
+  if (/\b[A-Z][a-z]+-[A-Z][a-z]+\b/.test(src)) {
+    if (/[א-ת]{2,}ים[״"']?-[א-ת]/.test(dst)) add("name", "error", "שם זר עם מקף לא מקבל סיומת רבים עברית (ים); תעתק חלק־חלק, למשל מאקן-קי ולא מאקנים-קי");
+  }
+  if (!/["“”«»]/.test(src) && /[״"“”«»]/.test(dst)) add("punctuation", "error", "נוספו מרכאות בתרגום שאינן במקור");
+  for (const m of src.matchAll(/\b[A-Z][a-z]+-(sama|san|chan|kun|senpai|sensei|dono|tan)\b/g)) {
+    const hon = {sama:"סאמה",san:"סאן",chan:"צ'אן",kun:"קון",senpai:"סנפאי",sensei:"סנסיי",dono:"דונו",tan:"טאן"}[m[1].toLowerCase()];
+    if (hon && !dst.includes("-" + hon)) add("name", "error", `כינוי הכבוד -${m[1]} מהמקור נשמט; חייב להופיע כ-${hon} צמוד לשם במקף`);
+  }
   for (const entry of cleanTranslationBible(bible).entries) {
     if (!sourceMentions(enLower, entry.source.toLowerCase())) continue;
     if (!dst.includes(entry.hebrew))
@@ -2088,6 +2120,30 @@ export function qaAutoFixLine({ en = "", he = "", bible = null, speaker = "", ad
   if (/\?["'”’)\]]*$/.test(src) && !/\?/.test(dst)) dst = dst.replace(/[.。…]*\s*$/, "?");
   else if (/!["'”’)\]]*$/.test(src) && !/[!?]/.test(dst)) dst = dst.replace(/[.。…]*\s*$/, "!");
   const enLower = src.toLowerCase();
+  // Punctuation fidelity (1.8.54): no added quotation marks vs source.
+  if (!/["“”«»]/.test(src)) dst = dst.replace(/[״"“”«»]/g, "");
+  // Honorific preservation (1.8.54): -sama/-san/-chan/-kun/-senpai/-sensei
+  // in source must appear attached with hyphen in Hebrew; auto-append.
+  const HON = {sama:"סאמה",san:"סאן",chan:"צ'אן",kun:"קון",senpai:"סנפאי",sensei:"סנסיי",dono:"דונו",tan:"טאן"};
+  for (const m of src.matchAll(/\b([A-Z][a-z]+)-(sama|san|chan|kun|senpai|sensei|dono|tan)\b/g)) {
+    const hon = HON[m[2].toLowerCase()];
+    if (hon && !dst.includes("-" + hon) && !dst.includes("־" + hon)) {
+      // Append to the transliterated name token if found, else last name-like token before punctuation.
+      const bibleName = cleanTranslationBible(bible).entries.find(e=>e.source.toLowerCase()===m[1].toLowerCase())?.hebrew;
+      if (bibleName && dst.includes(bibleName)) dst = dst.replace(bibleName, bibleName + "-" + hon);
+      else {
+        const cand = heWords(dst).map(t=>[t,skeletonSimilarity(hebrewTokenSkeleton(t), latinSkeleton(m[1]))]).sort((a,b)=>b[1]-a[1]).find(([,sc])=>sc>=0.5)?.[0];
+        if (cand) dst = dst.replace(cand, cand + "-" + hon);
+      }
+    }
+  }
+  // Hyphenated foreign names: transliterate part by part, never add a
+  // Hebrew plural suffix. מאקנים-קי / ״מאקנים״-קי / מאקן קי -> מאקן-קי.
+  if (/\b[A-Z][a-z]+-[A-Z][a-z]+\b/.test(src)) {
+    if (/\bMaken-Ki\b/i.test(src))
+      dst = dst.replace(/[״"']?מאק[נן](?:ים)?[״"']?(?:-|\s)?קי/g, "מאקן-קי").replace(/מאקנקי/g, "מאקן-קי");
+    dst = dst.replace(/([א-ת]{2,})ים(?=[״"']?-[א-ת])/g, "$1").replace(/נ(?=-[א-ת])/g, "ן");
+  }
   for (const entry of cleanTranslationBible(bible).entries) {
     if (!sourceMentions(enLower, entry.source.toLowerCase()) || dst.includes(entry.hebrew)) continue;
     const variant = heWords(dst).find((t) => t.length >= 2
@@ -2188,7 +2244,7 @@ export async function reviewTranslationBatch({ pairs, opts = {}, signal, config 
   const bibleEntries = cleanTranslationBible(opts.translationBible).entries;
   const system = [
     "You are a strict Hebrew subtitle QA reviewer. You receive English source lines with their Hebrew translations, the project translation_bible (binding name spellings and character genders), and neighboring context.",
-    "Check EVERY line for: (1) gender - explicitly verify EVERY second-person form (שתגיע/תגיע/תלך/תבוא, אתה/את, imperatives, adjectives) against the ADDRESSEE gender from bible, vocatives and dialogue flow; שתגיע to a woman is an error, correct is שתגיעי (or natural שתלכי); תלכי to a man is an error, correct is תלך. Also speaker and referenced-character gender - masculine/feminine agreement for speaker, addressee and each referenced character, independently; never slash forms; when gender is truly unknown the Hebrew must not assert it. (2) punctuation - correct Israeli Hebrew punctuation, question keeps ?, exclamation keeps its force, no space before punctuation, no doubled punctuation, … for trailing off. (3) name - translation_bible spelling exactly, one spelling all project. (4) faithfulness - nothing added, omitted, softened or changed; numbers, negations, names and who did what to whom exact. (5) naturalness/register - natural correct Israeli Hebrew with slang/register fitting the scene (youth/anime dialogue should sound like real spoken Israeli Hebrew, not literal translation); rephrase when a literal rendering sounds unnatural, e.g. prefer את לא צריכה ללכת עד כדי כך over a stiff literal form, while keeping meaning exact. No English leftovers, no repeated words. (6) readability - at most 2 lines, readable length for the duration. (7) bidi - punctuation in logical order, balanced quotes and parentheses.",
+    "Check EVERY line for: (1) gender - explicitly verify EVERY second-person form (שתגיע/תגיע/תלך/תבוא, אתה/את, imperatives, adjectives) against the ADDRESSEE gender from bible, vocatives and dialogue flow; שתגיע to a woman is an error, correct is שתגיעי (or natural שתלכי); תלכי to a man is an error, correct is תלך. Also speaker and referenced-character gender - masculine/feminine agreement for speaker, addressee and each referenced character, independently; never slash forms; when gender is truly unknown the Hebrew must not assert it. (2) punctuation - correct Israeli Hebrew punctuation, never add quotation marks/parentheses/punctuation not in source, question keeps ?, exclamation keeps its force, no space before punctuation, no doubled punctuation, … for trailing off. (3) name - translation_bible spelling exactly, honorifics (-sama/-san/-chan/-kun/-senpai/-sensei) NEVER dropped, attached with hyphen in Hebrew (טאקרו-סאמה), one spelling all project; hyphenated foreign names transliterated part by part with hyphen, never Hebrew plural suffixes (Maken-Ki = מאקן-קי, never מאקנים-קי). (4) faithfulness - verify MEANING ALIGNMENT line by line: the Hebrew must say the same thing as THIS English line, not a neighboring or invented sentence; a fluent Hebrew sentence with different meaning is a critical error requiring full retranslation. Nothing added, omitted, softened or changed; explicit group address (you boys/girls) preserved (אתם הבנים/אתן הבנות); numbers, negations, names and who did what to whom exact. (5) naturalness/register - natural correct Israeli Hebrew with slang/register fitting the scene (youth/anime dialogue should sound like real spoken Israeli Hebrew, not literal translation); rephrase when a literal rendering sounds unnatural, e.g. prefer את לא צריכה ללכת עד כדי כך over a stiff literal form, while keeping meaning exact. No English leftovers, no repeated words. (6) readability - at most 2 lines, readable length for the duration. (7) bidi - punctuation in logical order, balanced quotes and parentheses.",
     "Return ONLY lines that are actually wrong, as corrections with the full corrected Hebrew line and reason codes from: gender, punctuation, name, faithfulness, naturalness, readability, bidi. Do NOT return correct lines. Do NOT rewrite a line just to prefer another style; only fix real errors. If a line's gender cannot be determined from source, bible or context and the Hebrew asserts one, either rephrase naturally without asserting gender (correction, reason gender) or list it under uncertain with a short Hebrew reason. Never invent facts not in the source.",
     'Return only valid JSON: {"corrections":[{"i":0,"he":"התרגום המתוקן","reasons":["gender"]}],"uncertain":[{"i":1,"reason":"סיבה קצרה"}]}. No explanations or Markdown.',
     ...(opts.adjudicate ? [
@@ -2231,6 +2287,7 @@ function buildSystemPrompt(opts = {}) {
     "GENDER IS CRITICAL: Hebrew marks gender everywhere, so decide it deliberately for every verb, pronoun, adjective and possessive. Use translation_bible gender for known characters, reference_dialogue and character_context for who speaks to whom, and source pronouns/relationships as evidence. The speaker, the addressee and each referenced person have independent genders; never copy one role's gender onto another. When gender is truly unknown, phrase naturally so Hebrew does not assert it; NEVER use slash forms like את/ה or הוא/היא, and never guess from a name alone.",
     "PUNCTUATION IS CRITICAL: punctuate as correct, intelligent Israeli Hebrew, not as copied English. A source question ends with ? and a source exclamation keeps its force with ! (or ?! only when both are truly present). Use commas for Hebrew clause structure, a full stop only at a real sentence end, … for a trailing-off or interrupted line, and Hebrew quotation marks \u201c...\u201d or '...' consistently for quoted speech. No space before , . ; : ? !, no doubled punctuation, no English-style capitalization habits, and keep dashes only for a genuine interruption or speaker turn.",
     "FAITHFULNESS IS CRITICAL: translate everything the source says and nothing it does not. No additions, no omissions, no softening of profanity, threats, jokes or register, no explaining the plot, no changing numbers, names, negations or who did what to whom. Localize idioms and cultural references into natural Israeli Hebrew with the same meaning and force; keep units and quantities exact (convert only when the source itself is approximate and the Hebrew stays equally precise).",
+    "FOREIGN NAMES: transliterate hyphenated proper names part by part keeping the hyphen (Maken-Ki = מאקן-קי); NEVER add Hebrew plural suffixes (ים/ות) to a foreign name (never מאקנים-קי).",
     "NAMES ARE CRITICAL: translation_bible is binding for every batch and every model. Use its exact Hebrew spelling for each person, character, place and term, and its gender for agreement, even if your own transliteration would differ. A name keeps one spelling for the whole project; never alternate spellings between lines.",
     opts.nikud ? "Use partial Hebrew niqqud only to disambiguate a word; attach vowel marks to the relevant Hebrew letters." : "Prefer unvocalized Hebrew; do not add full niqqud.",
     opts.criticPass ? "Before returning in this same request, silently re-check every line: correct masculine/feminine agreement for speaker, addressee and referenced characters; translation_bible spellings used exactly; question/exclamation force and Hebrew punctuation correct; nothing added, omitted or softened; idioms natural in Israeli Hebrew; no slash gender forms; line length readable. Fix any line that fails before answering." : "",

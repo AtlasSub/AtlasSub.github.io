@@ -6,7 +6,8 @@ import {bindFirebaseAdminUi} from './firebase-admin-ui.js';
 
 const SESSION_KEY = 'meir-substudio-firebase-session-v1';
 const OWNER_KEY = 'meir-substudio-firebase-owner-v1';
-const NOW = 400, NORMAL = 12000;
+const NOW = 400, NORMAL = 2500; // 1.8.54 real-time: seconds, not manual
+const PENDING_KEY = 'meir-substudio-firebase-pending-v1';
 const localeTime = (iso) => new Date(iso).toLocaleString('he-IL', {dateStyle:'short',timeStyle:'medium'});
 const unavailable = {
   INVALID_BACKUP:'עותק הענן לא עבר בדיקת תקינות. דבר לא שוחזר.',
@@ -28,7 +29,7 @@ const unavailable = {
   INVALID_ARGUMENT:'Firebase דחה את הבקשה. בדוק את הגדרת האתר ואת גרסת החוקים.'
 };
 
-export function bindFirebaseUi({providers, capture, canConnect, canReplace, apply, downloadRecovery, applySharedDefaults}) {
+export function bindFirebaseUi({providers, capture, canConnect, canReplace, apply, downloadRecovery, applySharedDefaults, localInfo}) {
   const $ = id => document.getElementById(id);
   const config = FIREBASE_CONFIG;
   const configured = configuredFirebase(config);
@@ -53,11 +54,31 @@ export function bindFirebaseUi({providers, capture, canConnect, canReplace, appl
         continue:enabled, base:head?.digest || '', attempted, provider}));
     } catch { /* Backup works while the page is open even if session persistence is disabled. */ }
   }
+  const markPending = () => { try { localStorage.setItem(PENDING_KEY, JSON.stringify({ns:namespace(), at:Date.now()})); } catch {} };
+  const clearPending = () => { try { localStorage.removeItem(PENDING_KEY); } catch {} };
+  const hasPending = () => { try { return JSON.parse(localStorage.getItem(PENDING_KEY))?.ns === namespace(); } catch { return false; } };
   const dialog = $('accountDialog'), headerAccount = $('btnOpenAccount');
   function render() {
     headerAccount.dataset.connected = String(!!account);
     headerAccount.setAttribute('aria-label', account ? 'חשבון, מחובר' : 'חשבון');
     headerAccount.querySelector('.account-dot').hidden = !account;
+    const av = $('accountAvatar'), nm = $('accountName');
+    if (av && nm) {
+      const display = account ? (account.name || (account.email || '').split('@')[0]) : '';
+      nm.textContent = account ? display : 'חשבון';
+      av.hidden = !account;
+      if (account) {
+        const initials = display.trim().split(/\s+/).slice(0,2).map(w=>w[0]).join('').toUpperCase() || '?';
+        if (account.photo && /^https:\/\/[a-z0-9.-]+\.googleusercontent\.com\//.test(account.photo)) {
+          if (av.dataset.src !== account.photo) {
+            av.dataset.src = account.photo;
+            av.replaceChildren(Object.assign(document.createElement('img'), {src:account.photo, alt:'', referrerPolicy:'no-referrer',
+              onerror:()=>{ av.dataset.src=''; av.textContent = initials; }}));
+          }
+        } else { av.dataset.src=''; av.textContent = initials; }
+        headerAccount.title = `${account.email} · ${status}`;
+      }
+    }
     $('fbLoginChoices').hidden = !!account;
     $('fbPasswordOptions').hidden = !canUse();
     $('fbSignIn').hidden = !!account || !canUse();
@@ -83,6 +104,17 @@ export function bindFirebaseUi({providers, capture, canConnect, canReplace, appl
       $('fbConsoleLink').href = `https://console.firebase.google.com/project/${config.projectId}/authentication/settings`;
     }
     $('fbAiStatus').hidden = !configured;
+    const ind = $('syncIndicator');
+    if (ind) {
+      const show = !!account;
+      ind.hidden = !show;
+      if (show) {
+        const time = head?.savedAt ? new Date(head.savedAt).toLocaleTimeString('he-IL') : '';
+        ind.textContent = !online ? '☁️ ממתין לחיבור' : busy && enabled ? '☁️ מסנכרן…' : tone === 'error' ? '☁️ שגיאת סנכרון' : pending ? '☁️ ממתין לסנכרון' : enabled ? `☁️ סונכרן ${time}` : '☁️ מחובר';
+        ind.dataset.tone = tone;
+        ind.title = status;
+      }
+    }
   }
   function note(text, kind = 'info') { status = text; tone = kind; render(); }
   function failure(error) {
@@ -190,8 +222,34 @@ export function bindFirebaseUi({providers, capture, canConnect, canReplace, appl
       const remote = await (await store()).head();
       const digest = remote?.digest || '';
       head = remote; inspected = true;
-      enabled = owner === namespace() && resume?.continue === true && (digest === resume.base || (digest && digest === resume.attempted));
-      attempted = ''; saveSession(); inspectStatus();
+      const bound = owner === namespace();
+      const local = localInfo?.() || {cues:0};
+      const remoteChanged = bound && resume && digest && digest !== resume.base && digest !== resume.attempted;
+      attempted = '';
+      if (bound && remoteChanged && !hasPending()) {
+        // Another device saved newer work and this device has no unsynced
+        // edits: restore it automatically (local recovery copy is kept).
+        enabled = false; saveSession(); inspectStatus();
+        busy = false; render();
+        await restoreRemote(true);
+        return;
+      }
+      if (bound && remoteChanged && hasPending()) {
+        enabled = false; saveSession();
+        note('יש עותק חדש יותר בענן וגם שינויים שלא סונכרנו במכשיר. בחר בחשבון: שחזר מהענן או גבה את המכשיר. דבר לא נדרס.', 'error');
+        return;
+      }
+      // 1.8.54: automatic background backup. A bound device, a first
+      // sign-in with no cloud copy, or a fresh device with no local work
+      // needs no manual activation click.
+      if (bound || !head) { if (!bound) bindOwner(); enabled = true; }
+      else if (head && !local.cues) {
+        bindOwner(); enabled = false; saveSession(); inspectStatus();
+        busy = false; render();
+        await restoreRemote(true);
+        return;
+      } else enabled = false;
+      saveSession(); inspectStatus();
       if (enabled) schedule(NOW);
     } catch (error) {
       // Keep a legitimate account after a transient initial read failure so it can be retried without sign-in.
@@ -231,12 +289,12 @@ export function bindFirebaseUi({providers, capture, canConnect, canReplace, appl
       if (attempted && !await reconcile(service)) return;
       const packed = await packFirebase(await capture());
       if (sig.aborted) return;
-      if (head?.digest === packed.digest) { note('אין שינויים מאז הגיבוי האחרון ב-Firebase.', 'success'); return; }
+      if (head?.digest === packed.digest) { clearPending(); note('אין שינויים מאז הגיבוי האחרון ב-Firebase.', 'success'); return; }
       attempted = packed.digest; saveSession();
       head = await service.put(head, packed);
       if (sig.aborted) return;
-      attempted = ''; saveSession(); backoff = 0;
-      note('Firebase אישר את שמירת הגיבוי.', 'success');
+      attempted = ''; saveSession(); backoff = 0; clearPending();
+      note(`Firebase אישר את שמירת הגיבוי · ${new Date().toLocaleTimeString('he-IL')}`, 'success');
     } catch (error) {
       if (!sig.aborted) {
         if (attempted && [409,412].includes(error.status)) {
@@ -245,7 +303,7 @@ export function bindFirebaseUi({providers, capture, canConnect, canReplace, appl
             note('Firebase אישר את הגיבוי הקודם. בודק אם נשארו שינויים.', 'success');
             pending = true;
           } catch (e) { await explainFailure(e); pending = e.status !== 403; }
-        } else { await explainFailure(error); pending = error.status !== 403 && Boolean(attempted || error instanceof TypeError || error.name === 'TimeoutError'); }
+        } else { await explainFailure(error); pending = error.status !== 403; if (pending) markPending(); }
         backoff = Date.now() + (error.status === 429 ? 120000 : 45000);
       }
     } finally {
@@ -291,6 +349,7 @@ export function bindFirebaseUi({providers, capture, canConnect, canReplace, appl
     catch { note(`העתק ידנית את הדומיין: ${location.hostname}`); }
   };
   window.addEventListener('beforeunload', () => { if (enabled && account && pending) void flush(); });
+  document.addEventListener('visibilitychange', () => { if (document.hidden && enabled && account && pending) void flush(); });
   $('fbCopyUid').onclick = async () => {
     const uid = account?.uid;
     if (!uid) return;
@@ -326,7 +385,7 @@ export function bindFirebaseUi({providers, capture, canConnect, canReplace, appl
       backoff = 0; await flush();
     } catch (error) { failure(error); }
   };
-  $('fbRestore').onclick = async () => {
+  async function restoreRemote(auto = false) {
     if (!account || busy || !head) return;
     if (!canReplace()) return note('השהה את הסרטון וסיים פעולות וטיוטות פתוחות לפני שחזור.');
     const sig = controller.signal, startRev = rev;
@@ -340,16 +399,17 @@ export function bindFirebaseUi({providers, capture, canConnect, canReplace, appl
       if (checked?.updateTime !== selected.updateTime) { head = checked; enabled = false; saveSession(); return inspectStatus(); }
       if (!canReplace() || startRev !== rev) return note('העבודה השתנתה בזמן הבדיקה. דבר לא שוחזר; נסה שוב לאחר השהיה.');
       const {project} = data.active;
-      if (!confirm(`לשחזר את העותק מ-${localeTime(selected.savedAt)}? ${project.subFileName || 'פרויקט כתוביות'} · ${project.cues.length} כתוביות · ${data.archives.length} פריטי ארכיון. הפרויקט הפתוח וההגדרות יוחלפו, הארכיון ימוזג ויישמר עותק בטיחות מקומי של המצב הקודם. גיבוי אוטומטי יופעל מחדש ויכלול את הארכיון הממוזג.`)) return inspectStatus();
+      if (!auto && !confirm(`לשחזר את העותק מ-${localeTime(selected.savedAt)}? ${project.subFileName || 'פרויקט כתוביות'} · ${project.cues.length} כתוביות · ${data.archives.length} פריטי ארכיון. הפרויקט הפתוח וההגדרות יוחלפו, הארכיון ימוזג ויישמר עותק בטיחות מקומי של המצב הקודם. גיבוי אוטומטי יופעל מחדש ויכלול את הארכיון הממוזג.`)) return inspectStatus();
       bindOwner();
       await apply(data, () => !sig.aborted && startRev === rev);
       if (sig.aborted) return;
-      head = selected; enabled = true; attempted = ''; saveSession();
+      head = selected; enabled = true; attempted = ''; clearPending(); saveSession();
       $('fbRecovery').hidden = false;
       inspectStatus(); note('העותק שוחזר. גיבוי אוטומטי פעיל. אפשר להוריד את העותק המקומי מלפני השחזור.', 'success');
     } catch (error) { if (!sig.aborted) await explainFailure(error); }
     finally { busy = false; render(); if (pending) schedule(NORMAL); }
-  };
+  }
+  $('fbRestore').onclick = () => void restoreRemote(false);
   $('fbRecovery').onclick = async () => {
     try { const saved = await loadFirebaseRecovery(); if (saved) downloadRecovery(saved); }
     catch { note('לא ניתן לקרוא את עותק הבטיחות המקומי.', 'error'); }
@@ -362,7 +422,7 @@ export function bindFirebaseUi({providers, capture, canConnect, canReplace, appl
   const resume = canUse() && readSession();
   if (resume) void open(resume);
   return {
-    dirty(priority = false) { rev++; if (!enabled) return; schedule(priority ? NOW : NORMAL); },
+    dirty(priority = false) { rev++; markPending(); if (!enabled) return; schedule(priority ? NOW : NORMAL); },
     active: () => !!account || busy
   };
 }

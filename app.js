@@ -6,7 +6,7 @@ import {
   analyzeSubtitlesQa, isAssSource, parseAssDocument, exportAssDocument, isHebrewDialogue, cueDisplayDirection, cueReadingMetrics, subtitleReadingLimit, countSubtitleChars,
   looksUntranslatedEnglish, isPreservedRomaji, findPreservedRomaji, findMissingAssDialogue, QA_LINE_LIMIT, QA_MIN_DURATION, QA_MAX_DURATION, QA_MAX_AUTO_OVERLAP, qaLineWrap
 } from "./subtitle-engine.js";
-import { loadAiSettings, saveAiSettings, resetRecommendedAiSettings, translateProjectCues as translateCueBatch, prepareTranslationScene, testAiConnection, checkOpenRouterQuota, describeOpenRouterQuota, validateAiConfig, AI_MODELS, AI_KEY_LINKS, AI_LABELS, checkFreeCloudConfig, legacyAiSettingsPresent, MODEL_NOTES, aiModelLabel, aiSelectionNotice, resolveAiConfig, buildTranslationPlan, buildRankedTranslationPlan, nextPlanStepIndex, fallbackFailureKind, sanitizeModelOrder, DEFAULT_MODEL_ORDER, MAX_MODEL_ORDER, fetchProviderModels, listAiCredentials, maskAiCredential, credentialRotationAllowed, isTabKeyProvider, setTabAiCredential, GEMINI_LOCAL_KEY, AI_CLOUD_PROVIDERS, DEFAULT_AI_CUSTOM_INSTRUCTIONS, migrateAiInstructions, CLASSIC_PROJECT_PAUSED, planStepBlockKind, deriveEstablishedNames, buildTranslationBible, bibleEstablishedNames, cleanTranslationBible, GROQ_LOCAL_KEY, sameModelRoutes, PROVIDER_QUOTA_INFO, PROVIDER_QUOTA_FACTS, getProviderStatus, getModelStatus, effectiveStatus, describeRouteStatus, describeQuotaLine, formatCountdown, refreshProviderQuotas, recordRouteFailure, providerCooldownUntil, modelTemporarilyUnavailable, providerCoolingDown, aiRouteLimit, qaCheckLine, qaAutoFixLine, inferAddresseeGender, reviewTranslationBatch, bibleVersion, QA_CATEGORIES, QA_MODEL_ORDER, qaModelRank, qaModelTier, qaBatchTimeoutMs } from "./translator-engine.js?v=1.8.53";
+import { loadAiSettings, saveAiSettings, resetRecommendedAiSettings, translateProjectCues as translateCueBatch, prepareTranslationScene, testAiConnection, checkOpenRouterQuota, describeOpenRouterQuota, validateAiConfig, AI_MODELS, AI_KEY_LINKS, AI_LABELS, checkFreeCloudConfig, legacyAiSettingsPresent, MODEL_NOTES, aiModelLabel, aiSelectionNotice, resolveAiConfig, buildTranslationPlan, buildRankedTranslationPlan, nextPlanStepIndex, fallbackFailureKind, sanitizeModelOrder, DEFAULT_MODEL_ORDER, MAX_MODEL_ORDER, fetchProviderModels, listAiCredentials, maskAiCredential, credentialRotationAllowed, isTabKeyProvider, setTabAiCredential, GEMINI_LOCAL_KEY, AI_CLOUD_PROVIDERS, DEFAULT_AI_CUSTOM_INSTRUCTIONS, migrateAiInstructions, CLASSIC_PROJECT_PAUSED, planStepBlockKind, deriveEstablishedNames, buildTranslationBible, bibleEstablishedNames, cleanTranslationBible, GROQ_LOCAL_KEY, sameModelRoutes, PROVIDER_QUOTA_INFO, PROVIDER_QUOTA_FACTS, getProviderStatus, getModelStatus, effectiveStatus, describeRouteStatus, describeQuotaLine, formatCountdown, refreshProviderQuotas, recordRouteFailure, providerCooldownUntil, modelTemporarilyUnavailable, providerCoolingDown, aiRouteLimit, qaCheckLine, qaAutoFixLine, inferAddresseeGender, reviewTranslationBatch, bibleVersion, QA_CATEGORIES, QA_MODEL_ORDER, qaModelRank, qaModelTier, qaBatchTimeoutMs } from "./translator-engine.js?v=1.8.54";
 import {
   BROWSER_MUX_SAFE_LIMIT_BYTES, triggerBlobDownload,
   muxMkvInBrowser, exportUnlimitedMkvMuxBundle
@@ -1483,6 +1483,10 @@ try {
   const savedApprovals = JSON.parse(localStorage.getItem(APPROVALS_KEY) || "{}");
   for (const [provider, value] of Object.entries(savedApprovals || {}))
     if (typeof value === "boolean") { approvalTouched.add(provider); approvalChoices.set(provider, value); }
+  // 1.8.54: a saved Classic approval migrates to Quest (same model).
+  if (approvalChoices.get("classic") === true && !approvalTouched.has("pollinations")) {
+    approvalTouched.add("pollinations"); approvalChoices.set("pollinations", true);
+  }
 } catch {}
 function persistApprovals() {
   try { localStorage.setItem(APPROVALS_KEY, JSON.stringify(Object.fromEntries(approvalChoices))); } catch {}
@@ -1747,7 +1751,7 @@ function renderApprovalPanel(settings = loadAiSettings(), opts = getCurrentAiTra
     checkbox.setAttribute("aria-label", `אשר את ${AI_LABELS[candidate.provider]} להרצה הזו`);
     const text = document.createElement("span");
     const title = document.createElement("strong");
-    title.textContent = AI_LABELS[candidate.provider];
+    title.textContent = candidate.provider === "pollinations" ? "Pollinations חדש (Quest) · openai/gpt-6-luna — המחליף של openai-fast" : AI_LABELS[candidate.provider];
     const model = document.createElement("small");
     model.className = "ai-approval-model";
     model.dir = "ltr";
@@ -1772,7 +1776,7 @@ function renderApprovalPanel(settings = loadAiSettings(), opts = getCurrentAiTra
       reason.textContent = candidate.reason;
       row.append(reason);
     }
-    // Exact availability + quota status (1.8.53): why unavailable, exactly
+    // Exact availability + quota status (1.8.54): why unavailable, exactly
     // when it returns (provider-stated only), measured quota, renewal.
     const now = Date.now();
     const stored = effectiveStatus(getProviderStatus(candidate.provider), now);
@@ -1868,7 +1872,7 @@ function renderApprovalPanel(settings = loadAiSettings(), opts = getCurrentAiTra
   };
   list.replaceChildren(...main.map(rowFor));
   if (disabledRoutes.length) {
-    // Provider-side dead legacy route (1.8.53): collapsed, not a broken
+    // Provider-side dead legacy route (1.8.54): collapsed, not a broken
     // promise in the main list. Not quota, no renewal, key won't fix it.
     const details = document.createElement("details");
     details.className = "ai-approval-disabled";
@@ -2277,7 +2281,7 @@ function refreshTranslationBible(opts) {
     .map((c) => ({ en: c.original, he: c.text }));
   state.translationBible = buildTranslationBible({ pairs,
     glossary: $("aiGlossaryInput")?.value || "", customInstructions: $("aiCustomInstructions")?.value || "",
-    existing: state.translationBible });
+    existing: state.translationBible, title: $("aiContextTitle")?.value || state.subFileName || "" });
   opts.translationBible = state.translationBible;
   const merged = new Map(opts.establishedNames || []);
   for (const [k, v] of bibleEstablishedNames(state.translationBible)) merged.set(k, v);
@@ -2385,13 +2389,13 @@ function qaPendingCues() {
     && (!((cue.qaReview?.status === "checked" || cue.qaReview?.status === "fixed")
       && cue.qaReview.bibleVersion === version) || qaNeedsRecheck(cue, idx)));
 }
-// ---- QA live status (1.8.53): never sit silent. Current provider/model,
+// ---- QA live status (1.8.54): never sit silent. Current provider/model,
 // batch line range, batch size, elapsed on the current request, last
 // successful batch, state, ETA from measured throughput, remaining.
 const qaLive = { active: false, startedAt: 0, total: 0, checkedAtStart: 0,
   lastProgressAt: 0, lastBatchAt: 0, current: new Map(), events: [], timer: null,
   report: null, queueLeft: () => 0,
-  // Single source of truth (1.8.53): modal, bottom widget and pill all
+  // Single source of truth (1.8.54): modal, bottom widget and pill all
   // render this one state. Phases are distinct and overall % never goes
   // backwards within a run.
   phase: "idle", totalAll: 0, excluded: 0, codeTotal: 0, codeDone: 0,
@@ -2556,7 +2560,7 @@ function qaReviewRoutes(approvedProviders, translatorConfig = null) {
   const settings = loadAiSettings(), opts = getCurrentAiTranslateOpts();
   const steps = aiPlan(settings, { ...opts, autoFallback: true }, approvedProviders)
     .filter((step) => !step.skipped && step.provider !== "local" && step.provider !== "classic");
-  // Dedicated QA order (1.8.53): strongest Hebrew reviewers first.
+  // Dedicated QA order (1.8.54): strongest Hebrew reviewers first.
   const rank = (step) => qaModelRank(step.provider, step.model);
   // OVH anonymous pacing (31s between sends) can stall QA; it stays high
   // in quality order but runs only alongside a faster route, never alone
@@ -2565,7 +2569,7 @@ function qaReviewRoutes(approvedProviders, translatorConfig = null) {
     && !resolveAiConfig({ ...settings, ovhModel: step.model }, "ovh").key;
   const sorted = [...steps].sort((a, b) => (rank(a) - rank(b)) || (ovhAnon(a) - ovhAnon(b)));
   if (!translatorConfig) return sorted;
-  // Strongest QA model first (1.8.53): prefer a different reviewer only
+  // Strongest QA model first (1.8.54): prefer a different reviewer only
   // when it is not weaker than the translator's tier; never drop from a
   // tier-1 translator to a weak reviewer just to be different.
   const translatorTier = qaModelTier(translatorConfig.provider, translatorConfig.model);
@@ -2577,7 +2581,7 @@ function qaReviewRoutes(approvedProviders, translatorConfig = null) {
 }
 function qaSkippedStrongRoutes(approvedProviders, routes) {
   // Why is a tier-1 QA model not being used? Exact reason per model
-  // (1.8.53), never a silent drop to Flash-Lite.
+  // (1.8.54), never a silent drop to Flash-Lite.
   const settings = loadAiSettings(), opts = getCurrentAiTranslateOpts();
   const plan = aiPlan(settings, { ...opts, autoFallback: true }, approvedProviders);
   const alive = new Set(routes.map((r) => `${r.provider}:${r.model}`));
@@ -2620,7 +2624,7 @@ async function runQaReview(entries, { approvedProviders, translatorConfig = null
     }
   }
   // Upfront deterministic pass over EVERY translated line in the project
-  // (1.8.53), not only the AI queue: a code-fixable gender/punctuation
+  // (1.8.54), not only the AI queue: a code-fixable gender/punctuation
   // error (e.g. שתגיע to a female addressee) is fixed immediately at QA
   // start, even if the AI reviewer has not reached that line or misses it.
   const allTranslated = state.cues.map((cue, idx) => ({ cue, idx })).filter(({ cue }) =>
@@ -2779,7 +2783,7 @@ async function runQaReview(entries, { approvedProviders, translatorConfig = null
     }
     return names;
   }
-  // Batch ladder per QA route (1.8.53): shrink on watchdog timeout.
+  // Batch ladder per QA route (1.8.54): shrink on watchdog timeout.
   const qaBatchLadder = [20, 10, 5, 3, 1];
   const routeBatchSize = new Map();
   const routeFailures = [];
@@ -2894,7 +2898,7 @@ async function runQaReview(entries, { approvedProviders, translatorConfig = null
     qaLive.phase = "adjudicate";
     if (round === 1) { qaLive.adjTotal = problems.size; qaLive.adjDone = 0; }
     const alive = routes.filter((r) => !deadRoutes.has(`${r.provider}:${r.model}`));
-    // Strongest adjudicator first (1.8.53): a different provider only
+    // Strongest adjudicator first (1.8.54): a different provider only
     // breaks ties within the same tier; Flash-Lite never beats a strong
     // route just for being a different provider.
     let ordered = [...alive].sort((a, b) =>
@@ -3650,7 +3654,7 @@ function renderStopActions() {
     const main = document.createElement("div");
     main.className = "ai-stop-row-main";
     const title = document.createElement("strong");
-    title.textContent = AI_LABELS[candidate.provider];
+    title.textContent = candidate.provider === "pollinations" ? "Pollinations חדש (Quest) · openai/gpt-6-luna — המחליף של openai-fast" : AI_LABELS[candidate.provider];
     const status = document.createElement("span");
     status.className = "small-note ai-stop-row-status";
     status.textContent = statusText;
@@ -6308,7 +6312,7 @@ function bindEvents() {
     renderChainPreview();
   };
   $("btnAiQualityOrder").onclick = () => $("btnAiOrderReset").click();
-  // Refresh measured quotas without consuming translation quota (1.8.53).
+  // Refresh measured quotas without consuming translation quota (1.8.54).
   let quotaRefreshBusy = false;
   const refreshQuotasUi = async (automatic = false) => {
     if (quotaRefreshBusy) return;
@@ -7319,7 +7323,7 @@ function bindEvents() {
       }
     };
     // Keep the two backups as independent destinations. Explicitly stop one before connecting the other.
-    firebaseSync = bindFirebaseUi({providers:AI_CLOUD_PROVIDERS, canConnect:() => !cloudSync?.active(), canReplace,
+    firebaseSync = bindFirebaseUi({providers:AI_CLOUD_PROVIDERS, canConnect:() => !cloudSync?.active(), canReplace, localInfo:() => ({cues: state.cues.length}),
       applySharedDefaults(preset) {
         if (!canReplace()) return false;
         profile.value = preset.assPreset;
@@ -7340,7 +7344,7 @@ function bindEvents() {
         const {ai,ass} = prefs;
         const safeAi = Object.fromEntries(['provider','autoFallback','rankedMode','modelOrder','localLast',...AI_CLOUD_PROVIDERS.map(p => `${p}Model`)].map(k => [k,ai[k]]));
         const recovery = JSON.stringify(buildFullBackup({project:projectBackupObject(buildSessionSnapshot()),
-          archives, settings:{ai:safeAi,ass,player:mediaControls.soundPreferences(),export:exportOptions(),playbackRate:prefs.playbackRate}, previewFontsBase64:encodeBackupFonts(localAssFonts).data, sealedKeys:null, appVersion:"1.8.53"}));
+          archives, settings:{ai:safeAi,ass,player:mediaControls.soundPreferences(),export:exportOptions(),playbackRate:prefs.playbackRate}, previewFontsBase64:encodeBackupFonts(localAssFonts).data, sealedKeys:null, appVersion:"1.8.54"}));
         assertNoPlainSecrets(recovery, knownSecrets());
         if (archives.length > 60 || new Blob([recovery]).size > SITE_BACKUP_LIMIT) throw new Error('עותק הבטיחות המקומי גדול מדי. לא בוצע שחזור.');
         clearTimeout(saveTimer);
@@ -7398,7 +7402,7 @@ function bindEvents() {
         .map((row) => ({ id: row.id, kind: row.kind, name: row.name || "", cueCount: row.cueCount || 0, updatedAt: row.updatedAt || "", snapshot: projectBackupObject(row.snapshot) }));
       if (archives.length > 60) throw new BackupError("יש יותר מ-60 פריטים בארכיון ובגרסאות בשם. אפשר לייצא את הפרויקט הפתוח בנפרד; דבר לא נמחק.");
       const backup = buildFullBackup({ project: projectBackupObject(buildSessionSnapshot()), settings: { ai, ass: { typography, legacyRtl }, player, export:exportOptions(), playbackRate:Number($("playbackRateSel").value) || 1 },
-        archives, previewFontsBase64: encodeBackupFonts(localAssFonts).data, sealedKeys, appVersion: "1.8.53" });
+        archives, previewFontsBase64: encodeBackupFonts(localAssFonts).data, sealedKeys, appVersion: "1.8.54" });
       const textOut = JSON.stringify(backup);
       assertNoPlainSecrets(textOut, allSecrets);
       if (textOut.length > SITE_BACKUP_LIMIT) throw new BackupError("הגיבוי גדול מהמגבלה (192 MB). ייצא את הפרויקט והארכיון בנפרד.");
