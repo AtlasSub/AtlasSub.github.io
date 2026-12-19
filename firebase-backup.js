@@ -36,7 +36,10 @@ export function captureFirebase(snap, settings, providers, archives, previewFont
   });
   const output = JSON.stringify({format:FORMAT, active:clean, drawerOpen:snap.ui?.drawerOpen === true,
     archives:saved, previewFonts:fonts(previewFonts), export:exportOptions(settings.export)});
-  assertNoPlainSecrets(output, knownSecrets);
+  // Keys live only in active.keys of the user's own Firebase payload when
+  // his toggle is on; everywhere else a plain secret is still a hard stop.
+  const {keys: _keys, ...activeWithoutKeys} = clean;
+  assertNoPlainSecrets(JSON.stringify({...JSON.parse(output), active:activeWithoutKeys}), knownSecrets);
   if (new Blob([output]).size > RAW_LIMIT) throw limit();
   return output;
 }

@@ -103,6 +103,22 @@ function qaRestoreMarks(raw) {
   return Object.keys(marks).length ? marks : null;
 }
 
+// Translation bible (names/spellings/genders) rides inside aiContext so it
+// persists locally, in project backups and in cloud sync with the project.
+function cleanBible(raw) {
+  const entries = [], seen = new Set();
+  for (const row of Array.isArray(raw?.entries) ? raw.entries.slice(0, 120) : []) {
+    if (!isRecord(row)) continue;
+    const source = text(row.source, 80, "שם בתנ\"ך התרגום"), hebrew = text(row.hebrew, 80, "כתיב בתנ\"ך התרגום");
+    if (!source || !/[א-ת]/.test(hebrew) || seen.has(source.toLowerCase())) continue;
+    seen.add(source.toLowerCase());
+    entries.push({ source, hebrew,
+      gender: ["masculine", "feminine"].includes(row.gender) ? row.gender : "unknown",
+      kind: ["place", "term"].includes(row.kind) ? row.kind : "person",
+      origin: ["glossary", "derived"].includes(row.origin) ? row.origin : "saved" });
+  }
+  return { entries };
+}
 export function readProjectBackup(p) {
   // גרסה 2 היא פורמט הגיבוי של האפליקציה המקורית: אותם שדות מאומתים, ללא assDoc וללא גופנים.
   // האימות לא הולך ונחלש: כל שדה עובר את אותן בדיקות בדיוק, ורק השדות שלא היו קיימים אז מקבלים ברירת מחדל.
@@ -164,7 +180,7 @@ export function readProjectBackup(p) {
     cues, assDoc, assFonts: p.version === 4 ? decodeFonts(p.assFontsBase64) : [], extraSubTracks,
     subFileName: text(p.subFileName, 512, "שם כתוביות"), expBaseName: text(p.expBaseName, 255, "שם ייצוא", "subtitles_he"),
     globalStyle,
-    aiContext: { title: text(ai.title, 2000, "שם סרט"), glossary: text(ai.glossary, 100000, "מילון תרגום"), customInstructions: text(ai.customInstructions, 20000, "הוראות תרגום"), customInstructionsPresent: typeof ai.customInstructions === "string", genre: GENRES.has(ai.genre) ? ai.genre : "natural",
+    aiContext: { bible: cleanBible(ai.bible), title: text(ai.title, 2000, "שם סרט"), glossary: text(ai.glossary, 100000, "מילון תרגום"), customInstructions: text(ai.customInstructions, 20000, "הוראות תרגום"), customInstructionsPresent: typeof ai.customInstructions === "string", genre: GENRES.has(ai.genre) ? ai.genre : "natural",
       criticPass: bool(ai.criticPass, true), nikud: bool(ai.nikud), onlyUntranslated: bool(ai.onlyUntranslated, true), autoRtl: bool(ai.autoRtl, true),
       romajiSkip: ["top", "all", "off"].includes(ai.romajiSkip) ? ai.romajiSkip : "top",
       batchSize: ["20", "35", "50"].includes(String(ai.batchSize)) ? String(ai.batchSize) : "35" }

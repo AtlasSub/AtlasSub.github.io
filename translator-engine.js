@@ -46,8 +46,37 @@ const GROQ_MODELS = Object.freeze(["openai/gpt-oss-120b", "qwen/qwen3.8-27b", "o
 const OPENROUTER_FREE_ID = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,95}\/[A-Za-z0-9][A-Za-z0-9_.-]{0,95}:free$/;
 const OPENROUTER_KEY = /^sk-or-v1-[A-Za-z0-9_-]{1,480}$/;
 export const AI_MODELS = Object.freeze({ modelscope: MS_MODELS, pollinations: P_MODELS, ovh: OVH_MODELS, classic: CLASSIC_MODELS, openrouter: OR_MODELS, gemini: GEMINI_MODELS, groq: GROQ_MODELS, local: Object.freeze([]) });
-export const AI_KEY_LINKS = Object.freeze({ modelscope: "https://modelscope.cn/my/myaccesstoken", pollinations: "https://enter.pollinations.ai/keys", openrouter: "https://openrouter.ai/keys", gemini: "https://aistudio.google.com/apikey", groq: "https://console.groq.com/keys" });
+export const AI_KEY_LINKS = Object.freeze({ modelscope: "https://modelscope.cn/my/myaccesstoken", pollinations: "https://enter.pollinations.ai/keys", openrouter: "https://openrouter.ai/keys", gemini: "https://aistudio.google.com/apikey", groq: "https://console.groq.com/keys", ovh: "https://www.ovhcloud.com/en/public-cloud/ai-endpoints/" });
 export const AI_LABELS = Object.freeze({ modelscope: "ModelScope", pollinations: "Pollinations Quest", ovh: "OVHcloud", classic: "Pollinations Classic", openrouter: "OpenRouter", gemini: "Google Gemini", groq: "GroqCloud", local: "תרגום מקומי בדפדפן" });
+// Same model (or closest equivalent) on several providers. Failover tries
+// these next, before dropping to a different model, so names/gender/style
+// stay consistent and a quota on one provider does not lose the model.
+export const MODEL_EQUIVALENTS = Object.freeze([
+  [["ovh","DeepSeek-V4.1-Flash-1017"],["modelscope","deepseek-ai/DeepSeek-V4.1-Flash-1017"],["pollinations","deepseek/deepseek-v4.1-flash-1017"]],
+  [["openrouter","z-ai/glm-5.3:free"],["pollinations","z-ai/glm-5.3-flash"],["modelscope","ZhipuAI/GLM-5.2"]],
+  [["ovh","gemma-4-26b-a4b"],["openrouter","google/gemma-4-26b-a4b-it:free"]],
+  [["modelscope","Qwen/Qwen3.8-27B"],["ovh","Qwen3.8-27B"],["groq","qwen/qwen3.8-27b"]],
+  [["ovh","gpt-oss-120b"],["groq","openai/gpt-oss-120b"]],
+  [["modelscope","moonshotai/Kimi-K3.1-Pro"],["pollinations","moonshotai/kimi-k3.1-pro"]],
+  [["modelscope","MiniMax/MiniMax-M3"],["pollinations","minimax/minimax-m3"]],
+  [["pollinations","nvidia/nemotron-3.5-lightning"],["openrouter","nvidia/nemotron-3.5-lightning:free"]],
+].map((group) => Object.freeze(group.map(([provider, model]) => Object.freeze({ provider, model })))));
+export function sameModelRoutes(provider, model) {
+  const group = MODEL_EQUIVALENTS.find((g) => g.some((r) => r.provider === provider && r.model === model));
+  return group ? group.filter((r) => !(r.provider === provider && r.model === model)) : [];
+}
+// Published quota/renewal facts, checked 2026-12-18. Where a provider does
+// not publish an exact free quota we say so instead of inventing numbers.
+export const PROVIDER_QUOTA_INFO = Object.freeze({
+  gemini: "מכסה חינמית לפי פרויקט Google AI Studio (בקשות לדקה וליום); Google לא מפרסמת מספר אחיד לכל חשבון. מתחדשת יומית/לדקה לפי הפרויקט.",
+  ovh: "אנונימי: 2 בקשות לדקה לכל מודל מכל כתובת, ובנוסף מכסה אנונימית ארוכה לכל מודל שהספק מדווח עליה בכותרות (במקרה שלך עד 1.1.2027). עם מפתח OVHcloud אישי: עד 400 בקשות לדקה למודל, בתשלום לפי טוקנים או קרדיט ניסיון.",
+  openrouter: "מודלים חינמיים עם מכסת בקשות יומית לחשבון ומגבלת קצב לדקה; המספר המדויק תלוי בחשבון ומוצג בבדיקת המכסה. מתחדשת יומית.",
+  pollinations: "Quest עובד על נקודות Pollen חינמיות מהמשימות; אין מכסה מספרית קבועה מפורסמת. כשנגמרות הנקודות צריך לחכות לחידוש או להשלים משימות.",
+  modelscope: "טוקן אישי עם מכסות לפי מודל וחשבון Alibaba מקושר; הספק לא מפרסם מכסה אחידה. שגיאת 403 היא בעיית גישה/קישור חשבון, לא מכסה.",
+  groq: "מסלול Free עם מגבלות לדקה וליום לכל מודל (בקשות וטוקנים); המספרים שונים בין מודלים ומוצגים בקונסולת Groq.",
+  classic: "מסלול ישן שהספק דוחה כרגע (HTTP 400); לא זמין לתרגום כתוביות.",
+  local: "תרגום מקומי בדפדפן, בלי מכסה ובלי שליחה החוצה.",
+});
 const CATALOG_ID = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,95}(?:\/[A-Za-z0-9][A-Za-z0-9_.-]{0,95})?$/;
 const legalModel = (p, model) => p === "modelscope" ? isCommunityModel(model) : p === "classic" ? CLASSIC_MODELS.includes(model)
   : p === "pollinations" ? typeof model === "string" && CATALOG_ID.test(model) && model.includes("/") && !/^(?:community|agent)\//i.test(model) && !NON_CHAT.test(model)
@@ -287,7 +316,7 @@ function orError(stage, status, payload, headers, retryAfterMs) {
   return err;
 }
 
-async function requestJson(url, init, label, onHeaders) {
+async function requestJson(url, init, label, onHeaders, timeoutMs = 60000) {
   const orStage = url === `${OPENROUTER_BASE}/key` ? "key" : url === `${OPENROUTER_BASE}/models` ? "catalog"
     : url === `${OPENROUTER_BASE}/chat/completions` ? "chat" : "";
   const controller = new AbortController();
@@ -296,7 +325,7 @@ async function requestJson(url, init, label, onHeaders) {
   else init.signal?.addEventListener("abort", relay, { once: true });
   // Abort timer must fire on time even from a hidden tab, so a stalled request
   // cannot hang the whole run until the browser wakes the page's throttled timers.
-  const cancelAbortTimer = bgSetTimeout(() => controller.abort(), 60000);
+  const cancelAbortTimer = bgSetTimeout(() => controller.abort(), timeoutMs);
   try {
     const res = await fetch(url, { ...init, signal: controller.signal, redirect: "error", credentials: "omit", referrerPolicy: "no-referrer" });
     onHeaders?.(res.headers, res.status);
@@ -387,18 +416,22 @@ export function sanitizeModelOrder(value) {
 }
 
 let memorySettings;
-// One explicitly confirmed key for each direct provider. Gemini is saved on
-// this browser origin only; the separate record never passes through shared
-// settings, backup/export or credential rotation. Groq remains tab-only.
-// A static site cannot attest provider billing plans.
+// One explicitly confirmed key for each direct provider (Gemini, GroqCloud).
+// Both persist on this browser origin across reloads in separate records,
+// and sync to the user's own private cloud backup unless he turns that off
+// (syncKeysToCloud). A static site cannot attest provider billing plans.
 export const GEMINI_LOCAL_KEY = "meir_substudio_gemini_key_local_v1";
-const tabKeys = new Map();
+export const GROQ_LOCAL_KEY = "meir_substudio_groq_key_local_v1";
+const DIRECT_LOCAL_KEYS = { gemini: GEMINI_LOCAL_KEY, groq: GROQ_LOCAL_KEY };
 const GEMINI_KEY_FORMAT = /^[A-Za-z0-9_.-]{20,512}$/;
+const GROQ_KEY_FORMAT = /^gsk_[A-Za-z0-9_-]{1,500}$/;
 function activeDirectKey(provider) {
-  if (provider !== "gemini") return tabKeys.get(provider) || "";
+  const storeKey = DIRECT_LOCAL_KEYS[provider];
+  if (!storeKey) return "";
   try {
-    const data = JSON.parse(localStorage.getItem(GEMINI_LOCAL_KEY) || "null");
-    return data?.confirmedFree === true && typeof data.key === "string" && GEMINI_KEY_FORMAT.test(data.key) ? data.key : "";
+    const data = JSON.parse(localStorage.getItem(storeKey) || "null");
+    const format = provider === "groq" ? GROQ_KEY_FORMAT : GEMINI_KEY_FORMAT;
+    return data?.confirmedFree === true && typeof data.key === "string" && format.test(data.key) ? data.key : "";
   } catch { return ""; }
 }
 export function setTabAiCredential(provider, value, { confirmFree = false } = {}) {
@@ -408,15 +441,12 @@ export function setTabAiCredential(provider, value, { confirmFree = false } = {}
     validateAiConfig({ provider, model: AI_MODELS[provider][0], key });
     if (!confirmFree) throw new AiRequestError("יש לאשר שהמפתח שייך למסלול החינמי של הספק.", { kind: "free_key" });
   }
-  if (provider === "gemini") {
-    try {
-      if (key) localStorage.setItem(GEMINI_LOCAL_KEY, JSON.stringify({ key, confirmedFree: true }));
-      else localStorage.removeItem(GEMINI_LOCAL_KEY);
-    } catch {
-      throw new AiRequestError(key ? "הדפדפן לא אפשר לשמור את מפתח Gemini באתר הזה. בדוק הרשאת אחסון מקומי ונסה שוב." : "הדפדפן לא אפשר להסיר את מפתח Gemini. בדוק הרשאת אחסון מקומי ונסה שוב.", { kind: "config" });
-    }
-  } else if (key) tabKeys.set(provider, key);
-  else tabKeys.delete(provider);
+  try {
+    if (key) localStorage.setItem(DIRECT_LOCAL_KEYS[provider], JSON.stringify({ key, confirmedFree: true }));
+    else localStorage.removeItem(DIRECT_LOCAL_KEYS[provider]);
+  } catch {
+    throw new AiRequestError(key ? `הדפדפן לא אפשר לשמור את מפתח ${AI_LABELS[provider]} באתר הזה. בדוק הרשאת אחסון מקומי ונסה שוב.` : `הדפדפן לא אפשר להסיר את מפתח ${AI_LABELS[provider]}. בדוק הרשאת אחסון מקומי ונסה שוב.`, { kind: "config" });
+  }
   globalThis.dispatchEvent?.(new Event("substudio:ai-prefs"));
   return loadAiSettings();
 }
@@ -456,6 +486,9 @@ const cleanSettings = (raw, includeTabKeys = true) => {
   modelOrder: sanitizeModelOrder(raw.modelOrder),
   // New setting; no older version or preexisting consent is imported.
   crossCloudV182: raw.crossCloudV182 === true,
+  // Keys sync to the user's own private cloud backup by default (his
+  // explicit request); the toggle in the AI window turns this off.
+  syncKeysToCloud: raw.syncKeysToCloud !== false,
   localLast: raw.localLast === true,
   orderVersion: Number.isInteger(raw.orderVersion) ? raw.orderVersion : 0
   };
@@ -515,8 +548,11 @@ export function validateAiConfig(config) {
     if (config.key || (provider === "local" && config.model)) throw new AiRequestError("אסור לצרף מפתח למסלול זה.", { kind: "config" });
     return;
   }
+  if (provider === "ovh" && !config.key) return; // anonymous free route
+  if (provider === "ovh" && (typeof config.key !== "string" || !/^[!-~]{8,512}$/.test(config.key)))
+    throw new AiRequestError("מפתח OVHcloud לא תקין. הדבק את המפתח המלא מפרויקט ה-Public Cloud שלך.", { kind: "config" });
   if (!config.key) throw new AiRequestError(`חסר מפתח ${AI_LABELS[provider]}. ${isTabKeyProvider(provider)
-    ? provider === "gemini" ? "שמור מפתח Google AI Studio בדפדפן הזה ואשר שהפרויקט במסלול החינמי." : "מפתח GroqCloud נשמר רק עד רענון או סגירה. הזן ואשר אותו בכרטיסייה הנוכחית."
+    ? provider === "gemini" ? "שמור מפתח Google AI Studio בדפדפן הזה ואשר שהפרויקט במסלול החינמי." : "שמור מפתח GroqCloud בדפדפן הזה ואשר שהארגון במסלול החינמי."
     : "הוסף אותו בהגדרות."}`, { kind: "config" });
   if (isTabKeyProvider(provider) && (typeof config.key !== "string" || !(provider === "groq" ? /^gsk_[A-Za-z0-9_-]{1,500}$/ : GEMINI_KEY_FORMAT).test(config.key))) {
     throw new AiRequestError(provider === "groq" ? "הדבק מפתח של GroqCloud שמתחיל ב-gsk_. זה לא Grok." : "המפתח לא נשמר: פורמט לא מתאים למפתח Google AI Studio. נקודות מותרות במפתחות החדשים. העתק את המפתח המלא ללא רווחים; לא נשלחה בדיקה ל-Google.", { kind: "config" });
@@ -1311,6 +1347,109 @@ export function validateNameFidelity(items, rows, { glossary = "", customInstruc
   return problems;
 }
 
+// =========================================================================
+// 📖 תנ"ך תרגום לפרויקט: שמות, כתיב ומגדר קבועים לכל מודל
+// =========================================================================
+// One persistent per-project bible: every name/place/term with its chosen
+// Hebrew spelling and, for characters, evidenced gender. It is seeded from
+// the user glossary (wins), the already-translated lines, and the previously
+// saved bible, then sent identically with every batch to every model, so
+// switching models mid-run cannot change a name's spelling or gender.
+const BIBLE_GENDERS = new Set(["masculine", "feminine", "unknown"]);
+const BIBLE_KINDS = new Set(["person", "place", "term"]);
+export function cleanTranslationBible(raw) {
+  const entries = [], seen = new Set();
+  for (const row of Array.isArray(raw?.entries) ? raw.entries : Array.isArray(raw) ? raw : []) {
+    const source = String(row?.source || "").trim().slice(0, 80);
+    const hebrew = String(row?.hebrew || "").trim().slice(0, 80);
+    if (!source || !/[א-ת]/.test(hebrew) || seen.has(source.toLowerCase())) continue;
+    seen.add(source.toLowerCase());
+    entries.push({ source, hebrew,
+      gender: BIBLE_GENDERS.has(row?.gender) ? row.gender : "unknown",
+      kind: BIBLE_KINDS.has(row?.kind) ? row.kind : "person",
+      origin: ["glossary", "derived", "saved"].includes(row?.origin) ? row.origin : "saved" });
+    if (entries.length >= 120) break;
+  }
+  return { entries };
+}
+const MASC_EVIDENCE = /\b(he|him|his|himself|mr|father|dad|brother|son|king|prince|husband|boyfriend|grandpa|uncle|actor|waiter|hero)\b/i;
+const FEM_EVIDENCE = /\b(she|her|hers|herself|ms|mrs|miss|mother|mom|mum|sister|daughter|queen|princess|wife|girlfriend|grandma|aunt|actress|waitress|heroine)\b/i;
+function genderEvidence(pairs, name) {
+  let masc = 0, fem = 0;
+  for (const { en } of pairs || []) {
+    if (!sourceMentions(String(en || "").toLowerCase(), name.toLowerCase())) continue;
+    if (MASC_EVIDENCE.test(en)) masc++;
+    if (FEM_EVIDENCE.test(en)) fem++;
+  }
+  return masc && !fem ? "masculine" : fem && !masc ? "feminine" : "unknown";
+}
+function glossaryGender(text, name) {
+  for (const line of String(text || "").split("\n")) {
+    if (!sourceMentions(line.toLowerCase(), name.toLowerCase())) continue;
+    if (/נקבה|female|feminine|\(f\)/i.test(line)) return "feminine";
+    if (/זכר|male|masculine|\(m\)/i.test(line)) return "masculine";
+  }
+  return "unknown";
+}
+export function buildTranslationBible({ pairs = [], glossary = "", customInstructions = "", existing = null } = {}) {
+  const byKey = new Map();
+  const put = (entry, overwrite) => {
+    const key = entry.source.toLowerCase(), cur = byKey.get(key);
+    if (!cur) { byKey.set(key, entry); return; }
+    if (overwrite) byKey.set(key, { ...entry, gender: entry.gender !== "unknown" ? entry.gender : cur.gender });
+    else if (cur.gender === "unknown" && entry.gender !== "unknown") cur.gender = entry.gender;
+  };
+  for (const entry of cleanTranslationBible(existing).entries) put({ ...entry, origin: "saved" }, false);
+  const derived = deriveEstablishedNames(pairs, glossary, customInstructions).established;
+  for (const entry of derived.values())
+    put({ source: entry.display, hebrew: entry.spellings[0], gender: genderEvidence(pairs, entry.display), kind: "person", origin: "derived" }, false);
+  // The user's explicit glossary always wins on spelling and gender.
+  for (const entry of glossaryNameMap(glossary, customInstructions).values()) {
+    const gender = glossaryGender(glossary, entry.display);
+    put({ source: entry.display, hebrew: entry.spellings[0],
+      gender: gender !== "unknown" ? gender : genderEvidence(pairs, entry.display),
+      kind: "person", origin: "glossary" }, true);
+  }
+  for (const entry of byKey.values())
+    if (entry.gender === "unknown") entry.gender = genderEvidence(pairs, entry.source);
+  return cleanTranslationBible({ entries: [...byKey.values()] });
+}
+export function bibleEstablishedNames(bible) {
+  return new Map(cleanTranslationBible(bible).entries.map((e) =>
+    [e.source.toLowerCase(), { display: e.source, spellings: [e.hebrew] }]));
+}
+// Deterministic quality checks on a parsed batch. High-confidence only:
+// bible name spelling, terminal punctuation matching the source's force
+// (question/exclamation), slash gender forms, doubled punctuation and a
+// space before punctuation. Gender agreement itself cannot be proven in
+// code; the bible + reference dialogue carry it into every request.
+export function validateTranslationQuality(items, rows, { bible = null } = {}) {
+  const entries = cleanTranslationBible(bible).entries;
+  const byIndex = new Map(items.map((item) => [Number(item.i), item]));
+  const problems = [];
+  for (const row of rows) {
+    const item = byIndex.get(Number(row?.i));
+    if (!item || typeof row?.he !== "string") continue;
+    const en = String(item.en || ""), he = String(row.he);
+    const enLower = en.toLowerCase();
+    for (const entry of entries) {
+      if (sourceMentions(enLower, entry.source.toLowerCase()) && !he.includes(entry.hebrew))
+        problems.push({ i: Number(row.i), kind: "bible_name", source: entry.source, expected: [entry.hebrew],
+          detail: `השם "${entry.source}" חייב להיכתב "${entry.hebrew}" לפי תנ"ך התרגום של הפרויקט` });
+    }
+    const enTrim = en.trim(), heTrim = he.trim();
+    if (/\?["'”’)\]]*$/.test(enTrim) && !/\?/.test(heTrim))
+      problems.push({ i: Number(row.i), kind: "punctuation", detail: "שורת המקור היא שאלה, אבל בתרגום אין סימן שאלה" });
+    else if (/!["'”’)\]]*$/.test(enTrim) && !/[!?]/.test(heTrim))
+      problems.push({ i: Number(row.i), kind: "punctuation", detail: "בשורת המקור יש סימן קריאה, אבל בתרגום אין סימן קריאה" });
+    if (/(?:את\/ה|הוא\/היא|אתה\/את|שלו\/שלה|לו\/לה)(?![א-ת])/.test(he))
+      problems.push({ i: Number(row.i), kind: "gender_slash", detail: "אסור צורת מגדר עם לוכסן; בחר מגדר לפי ההקשר או ניסוח טבעי בלי ציון מגדר" });
+    if (/[א-ת]\s+[,.;:!?]/.test(he) || /,,|;;|(?<!\.)\.\.(?!\.)/.test(he))
+      problems.push({ i: Number(row.i), kind: "punctuation", detail: "פיסוק עברי שגוי: רווח לפני סימן פיסוק או סימן כפול" });
+  }
+  return problems;
+}
+
 function buildSystemPrompt(opts = {}) {
   const tone = GENRE_GUIDES[opts.genre] || GENRE_GUIDES.natural;
   const custom = customInstructions(opts.customInstructions);
@@ -1327,25 +1466,44 @@ function buildSystemPrompt(opts = {}) {
     "If evidence is weak, contradictory or missing, prefer natural Hebrew that does not assert an unknown gender or number whenever the Hebrew stays natural, rather than guessing (for example, 'יש לך זמן?' for an ambiguous 'Do you have time?' or 'אין לי כוח' for 'I have no energy'). Do not add speaker labels, invent relationships, change meaning, or explain your inference in the output.",
     "Use the provided aim_chars as a soft visible-character budget from the cue duration. Prefer up to 2 lines and 42 characters per line. Condense redundant fillers before sacrificing meaning. Keep speaker turns distinct. Do not delete negations, numbers, names, or plot facts just to fit. Keep numeric identifiers, gate numbers, timestamps and exact quantities unchanged in value; use digits for explicit numeric identifiers.",
     "Store text in logical reading order: sentence-ending punctuation follows the sentence in the string. Use natural Hebrew punctuation rather than copying English placement. Keep decimal points, time notation, intentional ellipses and Latin acronyms intact. Never visually reverse text or emit directional controls, HTML or ASS syntax.",
+    "GENDER IS CRITICAL: Hebrew marks gender everywhere, so decide it deliberately for every verb, pronoun, adjective and possessive. Use translation_bible gender for known characters, reference_dialogue and character_context for who speaks to whom, and source pronouns/relationships as evidence. The speaker, the addressee and each referenced person have independent genders; never copy one role's gender onto another. When gender is truly unknown, phrase naturally so Hebrew does not assert it; NEVER use slash forms like את/ה or הוא/היא, and never guess from a name alone.",
+    "PUNCTUATION IS CRITICAL: punctuate as correct, intelligent Israeli Hebrew, not as copied English. A source question ends with ? and a source exclamation keeps its force with ! (or ?! only when both are truly present). Use commas for Hebrew clause structure, a full stop only at a real sentence end, … for a trailing-off or interrupted line, and Hebrew quotation marks \u201c...\u201d or '...' consistently for quoted speech. No space before , . ; : ? !, no doubled punctuation, no English-style capitalization habits, and keep dashes only for a genuine interruption or speaker turn.",
+    "FAITHFULNESS IS CRITICAL: translate everything the source says and nothing it does not. No additions, no omissions, no softening of profanity, threats, jokes or register, no explaining the plot, no changing numbers, names, negations or who did what to whom. Localize idioms and cultural references into natural Israeli Hebrew with the same meaning and force; keep units and quantities exact (convert only when the source itself is approximate and the Hebrew stays equally precise).",
+    "NAMES ARE CRITICAL: translation_bible is binding for every batch and every model. Use its exact Hebrew spelling for each person, character, place and term, and its gender for agreement, even if your own transliteration would differ. A name keeps one spelling for the whole project; never alternate spellings between lines.",
     opts.nikud ? "Use partial Hebrew niqqud only to disambiguate a word; attach vowel marks to the relevant Hebrew letters." : "Prefer unvocalized Hebrew; do not add full niqqud.",
-    opts.criticPass ? "Before returning in this same request, check for mistranslated idioms, gender carried across the wrong role, unsupported gender or number, inconsistent names, split-sentence repetition, leftover Latin-script fragments, and misplaced punctuation." : "",
+    opts.criticPass ? "Before returning in this same request, silently re-check every line: correct masculine/feminine agreement for speaker, addressee and referenced characters; translation_bible spellings used exactly; question/exclamation force and Hebrew punctuation correct; nothing added, omitted or softened; idioms natural in Israeli Hebrew; no slash gender forms; line length readable. Fix any line that fails before answering." : "",
     custom ? `The user added custom translation instructions for this project. Follow them where they fit this request, and use your own judgment where they are unclear or conflict with the rules above. The JSON output contract, the cue indices and the no-extra-content rules always win over custom instructions:\n${custom}` : "",
     opts.establishedNames?.size && opts.shareTranslated !== false ? "established_names maps source names to the Hebrew spellings already used in this project's existing translation. Use exactly these spellings for those names; they override your own transliteration." : "",
+    "translation_bible, when present, lists this project's binding name/place/term spellings and character genders. It is identical for every model in this run; follow it exactly so the translation stays consistent when models switch.",
     'Return only valid JSON, exactly one object per requested i: [{"i":0,"he":"תרגום"}]. No explanations or Markdown.'
   ].filter(Boolean).join("\n");
 }
 
 function extractJsonArray(rawText) {
-  const clean = String(rawText || "").trim().replace(/^<think>[\s\S]*?<\/think>\s*/i, "").replace(/^```(?:json)?\s*([\s\S]*?)\s*```$/i, "$1").trim();
-  try {
-    const direct = JSON.parse(clean);
-    if (Array.isArray(direct)) return direct;
-    if (Array.isArray(direct?.translations)) return direct.translations;
-  } catch {}
-  const s = clean.indexOf("[");
-  const e = clean.lastIndexOf("]");
-  if (s === -1 || e === -1 || e <= s) throw new Error("תגובת ה-AI לא הכילה מערך JSON תקין");
-  return JSON.parse(clean.slice(s, e + 1));
+  const clean = String(rawText || "").trim()
+    .replace(/^<think>[\s\S]*?<\/think>\s*/i, "")
+    .replace(/^```(?:json)?\s*([\s\S]*?)\s*```$/i, "$1").trim();
+  const tryParse = (text) => { try { const v = JSON.parse(text); return Array.isArray(v) ? v : Array.isArray(v?.translations) ? v.translations : null; } catch { return null; } };
+  let parsed = tryParse(clean);
+  if (parsed) return parsed;
+  const s = clean.indexOf("["), e = clean.lastIndexOf("]");
+  const slice = s !== -1 && e > s ? clean.slice(s, e + 1) : clean;
+  parsed = tryParse(slice) || tryParse(slice.replace(/,\s*([}\]])/g, "$1"));
+  if (parsed) return parsed;
+  // Repair: truncated array, smart quotes, unquoted keys, trailing commas.
+  let repaired = slice.replace(/[“”]/g, '"').replace(/[‘’]/g, "'")
+    .replace(/([{,]\s*)([A-Za-z_][A-Za-z0-9_]*)\s*:/g, '$1"$2":')
+    .replace(/,\s*([}\]])/g, "$1");
+  if (!repaired.trimEnd().endsWith("]")) repaired = repaired.replace(/,\s*$/, "") + "]";
+  parsed = tryParse(repaired);
+  if (parsed) return parsed;
+  // Last resort: pull every {"i":N,"he":"..."} object out of the text.
+  const rows = [];
+  for (const m of clean.matchAll(/"i"\s*:\s*(\d+)\s*,\s*"he"\s*:\s*"((?:[^"\\]|\\.)*)"/g)) {
+    try { rows.push({ i: Number(m[1]), he: JSON.parse(`"${m[2]}"`) }); } catch {}
+  }
+  if (rows.length) return rows;
+  throw new Error("תגובת ה-AI לא הכילה מערך JSON תקין");
 }
 
 const CHAT_ENDPOINTS = Object.freeze({ modelscope: `${MODELSCOPE_BASE}/chat/completions`, ovh: `${OVH_BASE}/chat/completions`,
@@ -1390,6 +1548,23 @@ const modelBackoffUntil = new Map();
 export const modelTemporarilyUnavailable = (p, m) => (modelBackoffUntil.get(`${p}:${m}`) || 0) > Date.now();
 const providerRetryUntil = new Map();
 const ovhModelQuota = new Map();
+// Cooldown/quota state persists across reload so an exhausted route is not
+// hammered again after refresh; it clears itself when the reset passes.
+const COOLDOWN_KEY = "meir_substudio_cooldowns_v1";
+function persistCooldowns() {
+  try {
+    localStorage.setItem(COOLDOWN_KEY, JSON.stringify({
+      providers: [...providerRetryUntil].filter(([, until]) => until > Date.now()),
+      ovh: [...ovhModelQuota].filter(([, q]) => q.until > Date.now()),
+    }));
+  } catch {}
+}
+try {
+  const saved = JSON.parse(localStorage.getItem(COOLDOWN_KEY) || "null");
+  for (const [provider, until] of saved?.providers || []) if (until > Date.now()) providerRetryUntil.set(provider, until);
+  for (const [model, q] of saved?.ovh || []) if (q?.until > Date.now()) ovhModelQuota.set(model, q);
+} catch {}
+export const providerCooldownUntil = (provider) => providerRetryUntil.get(provider) || 0;
 const printRetryAt = (ms) => new Date(ms).toLocaleString("he-IL", { dateStyle: "medium", timeStyle: "short" });
 function recordOvhQuota(model, headers, status) {
   if (status !== 200 && status !== 429) return;
@@ -1400,6 +1575,7 @@ function recordOvhQuota(model, headers, status) {
   const seconds = Number(headers.get("retry-after") ?? headers.get("ratelimit-reset"));
   if (zero && limit === "1" && Number.isSafeInteger(seconds) && seconds > 86400 && seconds <= 370 * 86400) {
     ovhModelQuota.set(model, { until: Date.now() + seconds * 1000, status: status === 429 ? status : 0 });
+    persistCooldowns();
   }
 }
 function ovhQuotaError(model) {
@@ -1412,7 +1588,7 @@ function ovhQuotaError(model) {
     { retryAfterFromHeader: quota.status === 429, retryAtMs: quota.until });
 }
 export function aiRouteLimit(config) {
-  return config.provider === "ovh" ? ovhQuotaError(config.model)?.message || "" : "";
+  return config.provider === "ovh" && !config.key ? ovhQuotaError(config.model)?.message || "" : "";
 }
 export const providerCoolingDown = (provider) => (providerRetryUntil.get(provider) || 0) > Date.now();
 function guardProviderCooldown(provider) {
@@ -1421,11 +1597,11 @@ function guardProviderCooldown(provider) {
 }
 const ovhLastSend = new Map();
 const ovhPacedModels = new Set(OVH_MODELS); // Conservative short pacing only; runtime limits can be far stricter.
-async function callFreeChat(systemPrompt, userPrompt, config, signal, { beforeCloudSend, onProviderPacing, pinnedModel } = {}) {
+async function callFreeChat(systemPrompt, userPrompt, config, signal, { beforeCloudSend, onProviderPacing, pinnedModel, timeoutMs } = {}) {
   const { model, key, provider } = config;
   const id = `${provider}:${model}`;
   const guardOvhQuota = () => {
-    const error = provider === "ovh" && ovhQuotaError(model);
+    const error = provider === "ovh" && !key && ovhQuotaError(model);
     if (error) { error.stage = "preflight"; throw error; }
   };
   guardOvhQuota();
@@ -1452,10 +1628,10 @@ async function callFreeChat(systemPrompt, userPrompt, config, signal, { beforeCl
   // No Authorization, cookies, payment negotiation, tool, redirect, user-defined
   // URL, provider override or billed fallback on the anonymous routes.
   if (provider === "gemini") headers["x-goog-api-key"] = key;
-  else if (Object.hasOwn(AI_KEY_LINKS, provider)) headers.Authorization = `Bearer ${key}`;
+  else if (key && Object.hasOwn(AI_KEY_LINKS, provider)) headers.Authorization = `Bearer ${key}`;
   const postChat = async (modelId) => {
     guardOvhQuota();
-    if (provider === "ovh" && ovhPacedModels.has(model)) {
+    if (provider === "ovh" && !key && ovhPacedModels.has(model)) {
       // Recheck after waiting so two sends in one tab cannot claim the same slot.
       for (let previous; (previous = ovhLastSend.get(model)) !== undefined;) {
         const waitMs = previous + 31000 - performance.now();
@@ -1470,7 +1646,7 @@ async function callFreeChat(systemPrompt, userPrompt, config, signal, { beforeCl
     guardProviderCooldown(provider);
     requireFreeTabKey(config); // Check again at the send, including corrective retries.
     beforeCloudSend?.(provider);
-    if (provider === "ovh" && ovhPacedModels.has(model)) ovhLastSend.set(model, performance.now());
+    if (provider === "ovh" && !key && ovhPacedModels.has(model)) ovhLastSend.set(model, performance.now());
     const gemini = provider === "gemini";
     const url = gemini ? `${GEMINI_BASE}/models/${modelId}:generateContent` : CHAT_ENDPOINTS[provider];
     return requestJson(url, {
@@ -1487,12 +1663,13 @@ async function callFreeChat(systemPrompt, userPrompt, config, signal, { beforeCl
         } : {}), messages: [
         { role: "system", content: systemPrompt }, { role: "user", content: userPrompt }
       ] })
-    }, aiModelLabel(config), provider === "ovh" ? (responseHeaders, status) => recordOvhQuota(model, responseHeaders, status) : undefined).catch((err) => {
+    }, aiModelLabel(config), provider === "ovh" ? (responseHeaders, status) => recordOvhQuota(model, responseHeaders, status) : undefined, timeoutMs).catch((err) => {
       const modelQuota = provider === "ovh" && err?.status === 429 && ovhQuotaError(model);
       if (modelQuota) throw modelQuota;
       if (err?.status === 429 && isTabKeyProvider(provider)) err.directQuota = true;
       if (err?.status === 429 && err.retryAfterFromHeader && err.retryAfterMs > 0) {
         providerRetryUntil.set(provider, Math.max(providerRetryUntil.get(provider) || 0, Date.now() + err.retryAfterMs));
+        persistCooldowns();
       }
       throw err;
     });
@@ -1575,81 +1752,152 @@ export async function translateCueBatch({ items, context = [], continuity = [], 
     return out;
   }
 
-  const sysPrompt = buildSystemPrompt(opts) + (items.length === 1
-    ? `\nFor this one cue, return a JSON array with one object, exactly [{"i":${Number(items[0].i)},"he":"תרגום"}], with the translated caption replacing the sample Hebrew text. Never return a bare caption or a JSON string.` : "");
-  const payload = {
-    ...(opts.title ? { title: String(opts.title).slice(0, 500) } : {}),
-    ...(opts.glossary ? { glossary: String(opts.glossary).slice(0, 12000) } : {}),
-    ...(opts.establishedNames?.size && opts.shareTranslated !== false ? { established_names: Object.fromEntries([...opts.establishedNames.values()].slice(0, 80).map((e) => [e.display, e.spellings])) } : {}),
-    reference_dialogue: context,
-    ...(continuity.length ? { continuity_examples: continuity.slice(0, 6) } : {}),
-    ...(characters.length ? { character_context: characters.slice(0, 4) } : {}),
-    translate_these_lines: items
-  };
-  let userPrompt = JSON.stringify(payload);
-  if (config.provider === "classic") {
-    // Preserve all requested lines, the explicit glossary and the nearby scene before using extra space for older examples.
-    while ((payload.continuity_examples?.length || payload.character_context?.length) && sysPrompt.length + userPrompt.length > 15000) {
-      const field = (payload.continuity_examples?.length || 0) >= (payload.character_context?.length || 0) ? "continuity_examples" : "character_context";
-      payload[field].pop();
-      if (!payload[field].length) delete payload[field];
-      userPrompt = JSON.stringify(payload);
+  const sysPrompt = buildSystemPrompt(opts);
+  const bibleEntries = cleanTranslationBible(opts.translationBible).entries
+    .filter((e) => opts.shareTranslated !== false || e.origin === "glossary");
+  const payloadFor = (subset) => {
+    const payload = {
+      ...(opts.title ? { title: String(opts.title).slice(0, 500) } : {}),
+      ...(opts.glossary ? { glossary: String(opts.glossary).slice(0, 12000) } : {}),
+      ...(opts.establishedNames?.size && opts.shareTranslated !== false ? { established_names: Object.fromEntries([...opts.establishedNames.values()].slice(0, 80).map((e) => [e.display, e.spellings])) } : {}),
+      ...(bibleEntries.length ? { translation_bible: bibleEntries.map(({ source, hebrew, gender, kind }) => ({ source, hebrew, gender, kind })) } : {}),
+      reference_dialogue: context,
+      ...(continuity.length ? { continuity_examples: continuity.slice(0, 6) } : {}),
+      ...(characters.length ? { character_context: characters.slice(0, 4) } : {}),
+      translate_these_lines: subset
+    };
+    let userPrompt = JSON.stringify(payload);
+    if (config.provider === "classic") {
+      while ((payload.continuity_examples?.length || payload.character_context?.length) && sysPrompt.length + userPrompt.length > 15000) {
+        const field = (payload.continuity_examples?.length || 0) >= (payload.character_context?.length || 0) ? "continuity_examples" : "character_context";
+        payload[field].pop();
+        if (!payload[field].length) delete payload[field];
+        userPrompt = JSON.stringify(payload);
+      }
     }
-  }
-
-  const requestAndParse = async (extraRule = "") => {
-    const raw = await callFreeChat(extraRule ? `${sysPrompt}\n${extraRule}` : sysPrompt, userPrompt, config, signal, opts);
+    return userPrompt;
+  };
+  // Free models are slow: the wait scales with batch size instead of a flat
+  // 60s that burned whole chains of approved models on 35-line batches.
+  const timeoutMs = Math.min(240000, 75000 + items.length * 2500);
+  // Lenient parse: valid rows are kept, only missing/invalid ids are retried.
+  // One bad line (no Hebrew, wrong index) never discards the whole batch.
+  const requestRows = async (subset, extraRule = "") => {
+    const single = subset.length === 1
+      ? `\nFor this one cue, return a JSON array with one object, exactly [{"i":${Number(subset[0].i)},"he":"תרגום"}], with the translated caption replacing the sample Hebrew text. Never return a bare caption or a JSON string.` : "";
+    const raw = await callFreeChat(sysPrompt + single + (extraRule ? `\n${extraRule}` : ""),
+      payloadFor(subset), config, signal, { ...opts, timeoutMs });
     let parsed;
     try { parsed = extractJsonArray(raw); }
-    catch { throw new AiRequestError(`${label}: המודל לא החזיר JSON תקין. האצווה לא נשמרה. נסה אצווה קטנה יותר או מודל אחר.`, { kind: "bad_response", retryable: true }); }
-    const expected = new Set(items.map((item) => Number(item.i)));
-    const seen = new Set();
-    const rows = parsed.map((row) => {
+    catch { throw new AiRequestError(`${label}: המודל לא החזיר JSON תקין. נסה אצווה קטנה יותר או מודל אחר.`, { kind: "bad_response", retryable: true }); }
+    const expected = new Set(subset.map((item) => Number(item.i)));
+    const rows = [], seen = new Set();
+    for (const row of parsed) {
       const i = (typeof row?.i === "number" || /^\d+$/.test(String(row?.i))) ? Number(row.i) : NaN;
+      if (!expected.has(i) || seen.has(i)) continue;
       const he = typeof row?.he === "string" ? row.he.replace(/[\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]/g, "").trim() : "";
-      if (!expected.has(i) || seen.has(i) || !he) throw new AiRequestError(`${label}: המודל החזיר שורה חסרה או אינדקס שגוי. האצווה לא נשמרה. נסה אצווה קטנה יותר או מודל אחר.`, { kind: "bad_response" });
-      seen.add(i);
-      // Models sometimes echo style markup. Store its visible text, not instructions for a subtitle renderer.
       const visible = he.replace(/\{\\[^}]*\}|<\/?(?:i|b|u|font|c)[^>]*>/gi, "").trim();
-      if (!visible || !/[\u05D0-\u05EA]/.test(visible)) throw new AiRequestError(`${label}: התקבלה כתובית ללא טקסט בעברית. האצווה לא נשמרה.`, { kind: "bad_response" });
-      return { i, he: opts.autoRtl !== false ? fixHebrewTypography(visible) : visible };
-    });
-    if (seen.size !== expected.size) throw new AiRequestError(`${label}: המודל לא החזיר תרגום לכל השורות. האצווה לא נשמרה. נסה אצווה קטנה יותר או מודל אחר.`, { kind: "bad_response" });
-    return rows;
+      if (!visible || !/[א-ת]/.test(visible)) continue;
+      seen.add(i);
+      rows.push({ i, he: opts.autoRtl !== false ? fixHebrewTypography(visible) : visible });
+    }
+    return { rows, missing: subset.filter((item) => !seen.has(Number(item.i))) };
   };
 
-  const output = await requestAndParse();
+  let { rows: output, missing } = await requestRows(items);
+  if (missing.length && output.length && config.provider !== "classic") {
+    // Retry only the missing/invalid ids, once, in a smaller request.
+    try {
+      const retry = await requestRows(missing,
+        "The previous reply missed or invalidated some lines. Translate ONLY the lines in translate_these_lines now, every one of them, with Hebrew text in each.");
+      const have = new Set(output.map((r) => r.i));
+      output = [...output, ...retry.rows.filter((r) => !have.has(r.i))];
+      missing = retry.missing;
+    } catch { /* keep the valid rows; caller requeues the missing ids */ }
+  }
+  if (missing.length) {
+    const err = new AiRequestError(`${label}: המודל לא החזיר תרגום תקין ל-${missing.length} מתוך ${items.length} שורות. השורות התקינות נשמרו; החסרות ינוסו שוב בקבוצה קטנה או במודל אחר.`, { kind: "bad_response", retryable: true });
+    err.partialRows = output;
+    err.missingIds = missing.map((item) => Number(item.i));
+    throw err;
+  }
+
   if (opts.validateSource !== false) {
-    const problems = validateNameFidelity(items, output, opts);
+    const problemsOf = (rows) => {
+      const nameProblems = validateNameFidelity(items, rows, opts);
+      const qualityProblems = validateTranslationQuality(items, rows, { bible: opts.translationBible })
+        .filter((q) => q.kind !== "bible_name" || !nameProblems.some((n) => n.i === q.i));
+      return { nameProblems, problems: [...nameProblems, ...qualityProblems] };
+    };
+    // Deterministic repair: a close variant of a bible/glossary spelling, or
+    // a foreign name where the correct spelling is known, is replaced in
+    // place instead of discarding the line.
+    const repair = (rows, problems) => rows.map((row) => {
+      let he = row.he;
+      // Terminal punctuation force is deterministic: restore ? / ! from the
+      // source instead of spending another (possibly paced) request on it.
+      const src = String(items.find((item) => Number(item.i) === row.i)?.en || "").trim();
+      if (/\?["'”’)]*$/.test(src) && !/\?/.test(he)) he = he.replace(/[.。…]*\s*$/, "?");
+      else if (/!["'”’)]*$/.test(src) && !/[!?]/.test(he)) he = he.replace(/[.。…]*\s*$/, "!");
+      he = he.replace(/\s+([,.;:!?])/g, "$1").replace(/,,+/g, ",");
+      for (const prob of problems.filter((x) => x.i === row.i && x.expected?.length)) {
+        const target = prob.expected[0];
+        if (he.includes(target)) continue;
+        if (prob.found && he.includes(prob.found)) { he = he.replace(prob.found, target); continue; }
+        const tokens = he.match(/[א-ת][א-ת׳'"]*/g) || [];
+        const variant = tokens.find((t) => t.length >= 2 && skeletonSimilarity(hebrewTokenSkeleton(t), hebrewTokenSkeleton(target)) >= 0.6);
+        if (variant) he = he.replace(variant, target);
+      }
+      return { ...row, he };
+    });
+    let { nameProblems, problems } = problemsOf(output);
     if (problems.length) {
-      const fidelityError = (list) => Object.assign(new AiRequestError(`${label}: ${list[0].detail}. האצווה לא נשמרה. נסה אצווה קטנה יותר, מודל אחר, או עדכן את המילון.`, { kind: "bad_response" }), { fidelity: true });
-      // One corrective retry on the same model and credential, with the exact
-      // violations spelled out, before the caller's split/retry/fallback path.
-      // Classic's anonymous window allows one request per slot, so without a
-      // paced callback the violation is reported instead of retrying at once.
-      if (config.provider === "classic" && !opts.beforeCorrectiveRetry) throw fidelityError(problems);
+      output = repair(output, problems);
+      ({ nameProblems, problems } = problemsOf(output));
+    }
+    if (problems.length && (config.provider !== "classic" || opts.beforeCorrectiveRetry)) {
+      // One corrective retry of ONLY the offending lines on the same model.
+      const badIds = new Set(problems.map((prob) => prob.i));
+      const subset = items.filter((item) => badIds.has(Number(item.i)));
       await opts.beforeCorrectiveRetry?.(problems);
       signal?.throwIfAborted();
-      const spell = (p) => p.expected && (p.fromGlossary || opts.shareTranslated !== false) ? ` Required spelling: ${p.expected.join(" or ")}.` : "";
-      const note = "The previous attempt broke source-name fidelity: " + problems.slice(0, 4).map((p) => p.kind === "foreign_name"
-        ? `"${p.found}" (${p.source}) does not appear in the source line`
-        : p.kind === "dropped_honorific"
-        ? `the honorific "-${p.honorific}" of "${p.source}" from the source line was dropped`
-        : p.kind === "dropped_term"
-        ? `the glossary term "${p.source}" was not written as the glossary requires.${spell(p)}`
-        : `"${p.source}" from the source line was dropped or replaced.${spell(p)}`).join("; ")
-        + ". Translate the same lines again: every name in the source line must appear in the Hebrew with one consistent spelling, no name from the instructions, glossary or context may be used in a line whose source does not contain it, and the JSON contract stays exactly the same.";
-      let fixed;
-      try { fixed = await requestAndParse(note); }
-      catch (err) {
-        // A provider error on the corrective retry must not hide why the
-        // first (rejected) answer was never written to the subtitles.
-        if (err instanceof AiRequestError) err.correctingFidelity = true;
+      const spell = (prob) => prob.expected && (prob.fromGlossary || opts.shareTranslated !== false) ? ` Required spelling: ${prob.expected.join(" or ")}.` : "";
+      const note = "The previous attempt broke translation quality rules: " + problems.slice(0, 4).map((prob) => prob.kind === "foreign_name"
+        ? `"${prob.found}" (${prob.source}) does not appear in the source line`
+        : prob.kind === "dropped_honorific"
+        ? `the honorific "-${prob.honorific}" of "${prob.source}" from the source line was dropped`
+        : prob.kind === "dropped_term"
+        ? `the glossary term "${prob.source}" was not written as the glossary requires.${spell(prob)}`
+        : prob.kind === "bible_name"
+        ? `the name "${prob.source}" must be spelled exactly "${prob.expected[0]}" per translation_bible`
+        : prob.kind === "punctuation" || prob.kind === "gender_slash"
+        ? `line ${prob.i}: ${prob.detail}`
+        : `"${prob.source}" from the source line was dropped or replaced.${spell(prob)}`).join("; ")
+        + ". Translate ONLY the lines in translate_these_lines again: every name in the source line must appear in the Hebrew with one consistent spelling (translation_bible spelling exactly), correct masculine/feminine agreement, correct Hebrew punctuation with the source question/exclamation force, no slash gender forms, no name from the instructions, glossary or context in a line whose source does not contain it, and the JSON contract stays exactly the same.";
+      try {
+        const retry = await requestRows(subset, note);
+        const fixedById = new Map(repair(retry.rows, problems).map((r) => [r.i, r]));
+        output = output.map((row) => fixedById.get(row.i) || row);
+      } catch { /* keep first answer; partial progress is never lost */ }
+      ({ nameProblems, problems } = problemsOf(output));
+    }
+    if (problems.length) {
+      // A foreign name that survived repair+retry is the one case where the
+      // line itself is wrong-character contamination: drop only that line
+      // and let the caller requeue it to another model. Everything else is
+      // accepted best-effort with a visible warning instead of discarding
+      // the whole batch (the 1.8.47 "Nya" failure).
+      const foreignIds = new Set(problems.filter((prob) => prob.kind === "foreign_name"
+        || (opts.strictNameFidelity && prob.kind === "dropped_name")).map((prob) => prob.i));
+      const rest = problems.filter((prob) => prob.kind !== "foreign_name");
+      if (rest.length) opts.onQualityWarning?.(rest);
+      if (foreignIds.size) {
+        const err = new AiRequestError(`${label}: ${problems.find((prob) => foreignIds.has(prob.i)).detail}. רק השורה הזו לא נשמרה ותנוסה במודל אחר; שאר האצווה נשמרה.`, { kind: "bad_response", retryable: true });
+        err.fidelity = true;
+        err.partialRows = output.filter((row) => !foreignIds.has(row.i));
+        err.missingIds = [...foreignIds];
         throw err;
       }
-      const remaining = validateNameFidelity(items, fixed, opts);
-      if (remaining.length) throw fidelityError(remaining);
-      return fixed;
     }
   }
   return output;
@@ -1658,7 +1906,7 @@ export async function translateCueBatch({ items, context = [], continuity = [], 
 export async function testAiConnection(config, signal, onLocalProgress) {
   const res = await translateCueBatch({
     items: [{ i: 0, en: "Piece of cake, let's roll!", dur: 2.1 }],
-    config, signal, opts: { genre: "natural", criticPass: false, allowLocalDownload: true, onLocalProgress }
+    config, signal, opts: { genre: "natural", criticPass: false, validateSource: false, allowLocalDownload: true, onLocalProgress }
   });
   const sample = res?.[0]?.he;
   if (!sample || !/[\u05D0-\u05EA]/.test(sample)) throw new AiRequestError("הספק ענה, אבל לא החזיר דוגמת תרגום תקינה לעברית.");

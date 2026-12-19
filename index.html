@@ -14,7 +14,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Assistant:wght@400;600;700;800&family=Heebo:wght@400;600;700;800;900&family=Rubik:ital,wght@0,400;0,600;0,800;1,400;1,700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=1.8.46" />
+  <link rel="stylesheet" href="./styles.css?v=1.8.48" />
 </head>
 <body>
   <!-- פס טעינה עליון -->
@@ -571,7 +571,7 @@
     <div class="modal-box glass modal-lg ai-workspace">
       <div class="modal-header ai-workspace-head">
         <div><h3 id="aiModalTitle">תרגום AI לעברית</h3><p class="small-note muted">אשר ספקים להרצה הזו, ואז התחל או המשך מהשורות החסרות.</p></div>
-        <span class="ai-free-pill" role="note">חינם בלבד · 1.8.46</span>
+        <span class="ai-free-pill" role="note">חינם בלבד · 1.8.48</span>
         <button type="button" class="icon-btn" aria-label="סגור חלון תרגום AI" data-close-modal="aiTranslateModal">✕</button>
       </div>
       <div id="aiWorkspaceBody" class="modal-body ai-workspace-body">
@@ -681,12 +681,19 @@
                 <a class="api-key-link" href="https://console.groq.com/keys" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">צור מפתח ב-GroqCloud ↗</a></div>
               <input type="password" id="setGroqKey" autocomplete="off" data-1p-ignore data-lpignore="true" data-bwignore="true" spellcheck="false" maxlength="512" class="input-glass" dir="ltr" />
             </div>
+            <div id="setOvhKeyGroup" class="form-group" hidden>
+              <div class="api-key-header"><label for="setOvhKey">OVHcloud API Key (אופציונלי)</label>
+                <a class="api-key-link" href="https://www.ovhcloud.com/en/public-cloud/ai-endpoints/" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">מפתח OVHcloud ↗</a></div>
+              <input type="password" id="setOvhKey" autocomplete="off" data-1p-ignore data-lpignore="true" data-bwignore="true" spellcheck="false" autocapitalize="none" maxlength="512" class="input-glass" dir="ltr" placeholder="הדבק מפתח OVHcloud (בתשלום לפי טוקנים)" />
+              <p class="small-note muted">בלי מפתח האתר משתמש במסלול האנונימי החינמי והמוגבל. מפתח אישי עוקף את המכסה האנונימית אבל מחויב לפי טוקנים או קרדיט ניסיון.</p>
+            </div>
             <div id="aiDirectFreeGroup" class="form-group" hidden>
               <label class="ai-direct-confirm small-note"><input type="checkbox" id="aiDirectFreeConfirm" /><span>בדקתי שהמפתח שייך למסלול חינמי ללא חיוב פעיל.</span></label>
             </div>
             <div id="aiSaveCredentialActions" class="btn-row" hidden>
               <button type="button" id="btnSaveSettings" class="btn btn-sm btn-primary">הוסף מפתח</button>
             </div>
+            <label class="ai-direct-confirm small-note"><input type="checkbox" id="aiCheckSyncKeys" checked /><span>סנכרן את מפתחות ה-API לגיבוי הענן הפרטי שלי (Firebase/Drive), כדי שיישמרו גם בענן וישוחזרו במכשיר אחר. כבה אם אינך רוצה מפתחות בענן.</span></label>
             <p id="aiCredentialPrivacy" class="small-note muted" hidden>מפתחות נשמרים בדפדפן הזה בלבד ונשלחים רק לספק שלהם, ומוצגים כאן מכוסים בלבד. אל תשתף אותם בצ׳אט, בקוד או ב-GitHub.</p>
             <p id="aiCredentialStatus" class="small-note" role="status"></p>
             <div id="aiAccessTestSlot">
@@ -1118,7 +1125,7 @@
           <section id="fullBackupBox" class="full-backup-box" aria-labelledby="fullBackupTitle">
             <h4 id="fullBackupTitle">🗄️ גיבוי מלא של האתר</h4>
             <p class="muted small-note">כולל: הפרויקט הפתוח עם כל העריכות, הארכיון המקומי, ההגדרות (ספק, מודלים, סדר גיבוי, אישורי שיתוף, עיצוב ASS, עוצמת קול ועיצוב כתוביות) וגופנים שנטענו לתצוגה. לא כולל: קובץ הווידאו, שנטען מחדש ידנית, ומפתחות API, אלא אם תבחר אותם בנפרד למטה. הכול נעשה במכשיר, בלי שליחה לשום מקום.</p>
-            <label class="small-note"><input type="checkbox" id="fullBackupKeys"> כלול מפתחות API נתמכים, מוצפנים בסיסמה (ללא Gemini ו-GroqCloud)</label>
+            <label class="small-note"><input type="checkbox" id="fullBackupKeys"> כלול את כל מפתחות ה-API (כולל Gemini ו-GroqCloud), מוצפנים בסיסמה</label>
             <div id="fullBackupPassBox" hidden>
               <label class="small-note">סיסמה לגיבוי (8 תווים לפחות) <input type="password" id="fullBackupPass" class="input-glass" autocomplete="new-password" dir="ltr"></label>
               <label class="small-note">הקלד שוב <input type="password" id="fullBackupPass2" class="input-glass" autocomplete="new-password" dir="ltr"></label>
@@ -1184,6 +1191,6 @@
   <!-- התראות צפות -->
   <div id="toastContainer" class="toast-container"></div>
 
-  <script type="module" src="./app.js?v=1.8.46"></script>
+  <script type="module" src="./app.js?v=1.8.48"></script>
 </body>
 </html>

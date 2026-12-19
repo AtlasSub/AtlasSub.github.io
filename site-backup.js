@@ -64,7 +64,7 @@ export function cleanBackupSettings(raw, providers) {
   const out = { ai: {}, ass: {}, player: {} };
   if (str(ai.provider, 20)) out.ai.provider = ai.provider;
   for (const p of providers) if (str(ai[`${p}Model`], 200) !== undefined) out.ai[`${p}Model`] = ai[`${p}Model`];
-  for (const flag of ["autoFallback", "rankedMode", "crossCloudV182", "localLast"]) if (typeof ai[flag] === "boolean") out.ai[flag] = ai[flag];
+  for (const flag of ["autoFallback", "rankedMode", "crossCloudV182", "localLast", "syncKeysToCloud"]) if (typeof ai[flag] === "boolean") out.ai[flag] = ai[flag];
   if (Array.isArray(ai.modelOrder)) out.ai.modelOrder = ai.modelOrder.slice(0, 40).flatMap((r) => isRecord(r) && str(r.provider, 20) !== undefined && str(r.model, 200) !== undefined ? [{ provider: r.provider, model: r.model }] : []);
   const a = isRecord(s.ass) ? s.ass : {};
   if (ASS_TYPOGRAPHY.has(a.typography)) out.ass.typography = a.typography;

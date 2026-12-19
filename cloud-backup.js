@@ -19,6 +19,17 @@ function allowPrefs(settings, providers) {
   delete prefs.ai.crossCloudV182;
   return {...prefs, playbackRate:rateChoices.has(settings?.playbackRate) ? settings.playbackRate : 1};
 }
+const KEY_PROVIDERS = ["modelscope", "pollinations", "openrouter", "gemini", "groq", "ovh"];
+export function cleanCloudKeys(raw) {
+  const out = {};
+  if (!record(raw)) return out;
+  for (const provider of KEY_PROVIDERS) {
+    const list = (Array.isArray(raw[provider]) ? raw[provider] : [])
+      .filter((k) => typeof k === "string" && /^[!-~]{1,512}$/.test(k)).slice(0, 50);
+    if (list.length) out[provider] = [...new Set(list)];
+  }
+  return out;
+}
 export function serializeCloud(snap, settings, providers, knownSecrets = []) {
   const assDoc = snap.assDoc ? {header:snap.assDoc.header,eventCols:snap.assDoc.eventCols,playResY:snap.assDoc.playResY} : null;
   const fonts = encodeBackupFonts(snap.assFonts || []);
@@ -37,8 +48,17 @@ export function serializeCloud(snap, settings, providers, knownSecrets = []) {
   const payload = {format:'meir-substudio-drive-v1', project, settings:allowPrefs(settings, providers), media:mediaMeta(snap.videoMeta),
     ui:{autoFollow:snap.ui?.autoFollow !== false,subVisible:snap.ui?.subVisible !== false}};
   if (!validated.projectId) err();
+  // API keys sync only into the user's own private cloud account payload,
+  // and only while his syncKeysToCloud toggle is on (default on, his
+  // explicit request). With the toggle off, no key may appear anywhere.
+  const includeKeys = settings?.ai?.syncKeysToCloud !== false;
+  if (includeKeys) {
+    const keys = cleanCloudKeys(Object.fromEntries(KEY_PROVIDERS.map((p) => [p, settings?.ai?.[`${p}Keys`]])));
+    if (Object.keys(keys).length) payload.keys = keys;
+  }
   const output = JSON.stringify(payload);
-  assertNoPlainSecrets(output, knownSecrets);
+  const { keys: _keys, ...withoutKeys } = payload;
+  assertNoPlainSecrets(JSON.stringify(withoutKeys), knownSecrets);
   if (new Blob([output]).size > MAX_PROJECT_SIZE) throw new Error('גיבוי הענן גדול מ-64 MB. הפרויקט נשאר שמור מקומית.');
   return output;
 }
@@ -46,5 +66,5 @@ export function parseCloud(raw, providers) {
   if (raw?.format !== 'meir-substudio-drive-v1' || !record(raw.project) || !record(raw.settings) || !record(raw.ui) || (raw.media != null && !record(raw.media))) err();
   const project = readProjectBackup(raw.project);
   if (!project.projectId) err();
-  return {project, settings:allowPrefs(raw.settings,providers), media:mediaMeta(raw.media), ui:{autoFollow:raw.ui.autoFollow !== false,subVisible:raw.ui.subVisible !== false}};
+  return {project, settings:allowPrefs(raw.settings,providers), media:mediaMeta(raw.media), keys:cleanCloudKeys(raw.keys), ui:{autoFollow:raw.ui.autoFollow !== false,subVisible:raw.ui.subVisible !== false}};
 }
