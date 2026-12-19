@@ -40,7 +40,7 @@ assert.deepEqual(validateTranslationQuality([{ i: 0, en: 'Are you coming?' }], [
 
 // --- Every routed model receives rules + bible + reference context ---
 saveAiSettings({ modelscopeKey: 'fixture-modelscope-key', pollinationsKey: 'sk_fixture_quest_key',
-  openrouterKey: 'sk-or-v1-fixture-not-a-real-key', modelOrder: DEFAULT_MODEL_ORDER, crossCloudV182: true });
+  openrouterKey: 'sk-or-v1-fixture-not-a-real-key', cohereKey: 'fixture-cohere-key', modelOrder: DEFAULT_MODEL_ORDER, crossCloudV182: true });
 setTabAiCredential('gemini', 'AQ.synthetic_not_a_key.a947', { confirmFree: true });
 setTabAiCredential('groq', 'gsk_synthetic_no_real_key_b684', { confirmFree: true });
 const allIds = Object.values(AI_MODELS).flat();
@@ -71,7 +71,9 @@ globalThis.fetch = async (url, init = {}) => {
   const body = JSON.stringify(rows);
   return json(gemini
     ? { candidates: [{ content: { parts: [{ text: body }] }, finishReason: 'STOP' }] }
-    : { choices: [{ finish_reason: 'stop', message: { content: body } }] });
+    : target.hostname === 'api.cohere.com'
+      ? { message: { role: 'assistant', content: [{ type: 'text', text: body }] }, finish_reason: 'COMPLETE' }
+      : { choices: [{ finish_reason: 'stop', message: { content: body } }] });
 };
 const items = [
   { i: 0, en: 'Takeru, did you really wait for me at the Dawn Gate?', dur: 2 },
@@ -101,7 +103,7 @@ for (const provider of Object.keys(AI_MODELS).filter((p) => p !== 'classic' && p
     checked++;
   }
 }
-assert.equal(checked, 35, 'all 35 routed models checked with bible+rules');
+assert.equal(checked, 36, 'all 36 routed models checked with bible+rules');
 
 // --- His exact failure sequence, then Groq healthy: run reaches 100% ---
 const sequence = [

@@ -12,7 +12,7 @@ globalThis.localStorage = { getItem: (k) => mem.get(k), setItem: (k, v) => mem.s
 const oldKey = 'meir_substudio_settings_v1';
 const newKey = 'meir_substudio_settings_free_v1';
 const primary = AI_MODELS.modelscope[0], second = AI_MODELS.modelscope[1], third = AI_MODELS.modelscope[2];
-const defaults = { provider: 'ovh', modelscopeKey: '', modelscopeKeys: [], pollinationsKey: '', pollinationsKeys: [], openrouterKey: '', openrouterKeys: [], geminiKey: '', geminiKeys: [], groqKey: '', groqKeys: [], ovhKey: '', ovhKeys: [], ...Object.fromEntries(Object.entries(AI_MODELS).filter(([p])=>p!=='local').map(([p, list])=>[`${p}Model`,list[0]])), autoFallback: true, rankedMode: true, modelOrder: DEFAULT_MODEL_ORDER, crossCloudV182: false, syncKeysToCloud: true, localLast: false, orderVersion: 3 };
+const defaults = { provider: 'ovh', modelscopeKey: '', modelscopeKeys: [], pollinationsKey: '', pollinationsKeys: [], openrouterKey: '', openrouterKeys: [], geminiKey: '', geminiKeys: [], groqKey: '', groqKeys: [], ovhKey: '', ovhKeys: [], cohereKey: '', cohereKeys: [], ...Object.fromEntries(Object.entries(AI_MODELS).filter(([p])=>p!=='local').map(([p, list])=>[`${p}Model`,list[0]])), autoFallback: true, rankedMode: true, modelOrder: DEFAULT_MODEL_ORDER, crossCloudV182: false, syncKeysToCloud: true, localLast: false, orderVersion: 4 };
 const savedLegacy = JSON.stringify({ provider: 'gemini', autoFallback: true, crossProvider: true, freeLast: true,
   fallbackApprovedV2: true, geminiKey: 'legacy-gemini', groqKey: 'legacy-groq', openRouterKey: 'legacy-or' });
 mem.set(oldKey, savedLegacy);
@@ -68,7 +68,7 @@ assert.equal(resolveAiConfig(loadAiSettings(), 'openrouter').key, '');
 assert.equal(buildTranslationPlan(saved,{crossCloud:true}).every(s=>s.provider==='modelscope'),true);
 const multi = saveAiSettings({provider:'modelscope',crossCloudV182:true,pollinationsKey:'sk_synthetic',modelscopeKey:'test-only'});
 assert.equal(buildTranslationPlan(multi).every(s=>s.provider==='modelscope'),true);
-assert.deepEqual(buildTranslationPlan(multi,{crossCloud:true}).slice(3).map(s=>s.provider),['pollinations','ovh','classic']);
+assert.deepEqual(buildTranslationPlan(multi,{crossCloud:true}).slice(3).map(s=>s.provider),['pollinations','ovh','classic','cohere']);
 assert.equal(resetRecommendedAiSettings().crossCloudV182,true);
 assert.equal(loadAiSettings().pollinationsKey,'sk_synthetic');
 
@@ -176,7 +176,7 @@ postReply = () => respond(success);
 assert.match(await testAiConnection(config),/שורה/);
 assert.match(JSON.parse(calls.at(-1).init.body).messages[0].content,/Never return a bare caption/);
 postReply = () => respond({choices:[{message:{content:'שורה קצרה.'}}]});
-await assert.rejects(testAiConnection(config),{kind:'bad_response'});
+assert.match(await testAiConnection(config),/שורה קצרה/,'plain Hebrew single line is salvaged (1.8.49)');
 postReply = () => respond(success);
 const withoutCustom = calls.length;
 await translateCueBatch({items,config,opts:{customInstructions:'CUSTOM_MARKER_ALWAYS_CHECK_GENDER'}});

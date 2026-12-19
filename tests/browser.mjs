@@ -928,8 +928,8 @@ async function automaticModelFallback() {
     setTranslation(()=>503);
     const before=calls.length;
     await click(p,'btnAiResumeRun');
-    await waits(()=>document.querySelector('#aiProgressLabel').textContent==='התרגום נעצר');
-    assert.deepEqual(calls.slice(before).map(x=>x.body.model),[orModel,orAltModel,orModel,orAltModel],'one bounded second pass in smaller groups, then stop');
+    await p.waitForFunction(()=>document.querySelector('#aiProgressLabel').textContent==='התרגום נעצר',undefined,{timeout:90000});
+    assert.deepEqual(calls.slice(before).map(x=>x.body.model),[orModel,orModel,orModel,orAltModel,orAltModel,orAltModel,orModel,orAltModel],'bounded transient retries x2 per route plus one smaller-group second pass, then stop');
     assert.match(await p.locator('#aiProgressLog').textContent(),/לא נשאר מסלול מאושר.*נותרו 23/);
     assert(calls.every(call=>call.host===orHost));
     assert.match(await details.innerText(),/לא נוסה.*OVHcloud/);
@@ -1252,7 +1252,7 @@ async function extras() {
     );
     assert(
       (await pp.evaluate(() => caches.keys())).some((k) =>
-        k.endsWith(':v1.8.48'),
+        k.endsWith(':v1.8.49'),
       ),
     );
     await cc.unrouteAll();
@@ -4556,7 +4556,7 @@ async function directProviders() {
     await shots(p,'SubStudio-1.8.38-GroqCloud-single-key-simulated');
     const beforeRun = calls.length;
     assert.equal(await p.evaluate(()=>/"(?:gemini|groq)Keys?"/.test(localStorage.getItem('meir_substudio_settings_free_v1'))),false);
-    await p.evaluate(async()=>{const m=await import('/translator-engine.js?v=1.8.48');
+    await p.evaluate(async()=>{const m=await import('/translator-engine.js?v=1.8.49');
       m.saveAiSettings({provider:'gemini',rankedMode:true,autoFallback:true,crossCloudV182:false,modelOrder:[
         {provider:'gemini',model:m.AI_MODELS.gemini[0]},{provider:'gemini',model:m.AI_MODELS.gemini[1]},{provider:'groq',model:m.AI_MODELS.groq[0]}]});
       document.querySelector('#aiGlossaryInput').value='Maya = מאיה\nNoam = נועם\nBlue Gate = השער הכחול\nGate = שער';
@@ -4763,7 +4763,7 @@ async function modelDiagnosis() {
       return route.fulfill({json: groq ? {choices:[{finish_reason:'stop',message:{content}}]} : {candidates:[{finishReason:'STOP',content:{parts:[{text:content}]}}]}});
     });
     await p.evaluate(async ({gemKey, groqKey}) => {
-      const m = await import('/translator-engine.js?v=1.8.48');
+      const m = await import('/translator-engine.js?v=1.8.49');
       m.saveAiSettings({provider:'gemini', rankedMode:true, autoFallback:true, crossCloudV182:true,
         modelOrder:[{provider:'gemini',model:'gemini-3.5-flash-lite'},{provider:'gemini',model:'gemini-3.8-flash'},
           {provider:'classic',model:'openai-fast'},{provider:'groq',model:'openai/gpt-oss-120b'}]});
@@ -4781,13 +4781,13 @@ async function modelDiagnosis() {
     failKind = 'length';
     await click(p, 'btnAiResumeRun');
     const log = p.locator('#aiProgressLog'), details = p.locator('#aiFallbackDetails');
-    await p.waitForFunction(n=>document.querySelector('#aiProgressLog').textContent.includes(`תורגמו ${n} שורות`) && !document.querySelector('#btnAiResumeRun').disabled,expected.newCount);
+    await p.waitForFunction(n=>document.querySelector('#aiProgressLog').textContent.includes(`תורגמו ${n} שורות`) && !document.querySelector('#btnAiResumeRun').disabled,expected.newCount,{timeout:90000});
     // Two Gemini 503s, then automatic switch to the approved GroqCloud in
     // the same run; its truncated reply splits into smaller groups.
-    assert.deepEqual(calls.slice(0,3).map(({model}) => model), ['gemini-3.5-flash-lite', 'gemini-3.8-flash', 'openai/gpt-oss-120b']);
+    assert.deepEqual(calls.slice(0,7).map(({model}) => model), ['gemini-3.5-flash-lite','gemini-3.5-flash-lite','gemini-3.5-flash-lite','gemini-3.8-flash','gemini-3.8-flash','gemini-3.8-flash','openai/gpt-oss-120b'],'503 transient retries bounded x2 per route, then switch');
     assert.deepEqual(calls[0].items.map(({en})=>en), expected.sources);
-    assert.ok(calls.slice(2).length > 1 && calls.slice(2).every(call => call.groq));
-    assert.deepEqual(calls[2].items.map(({en})=>en), expected.sources);
+    assert.ok(calls.slice(6).length > 1 && calls.slice(6).every(call => call.groq));
+    assert.deepEqual(calls[6].items.map(({en})=>en), expected.sources);
     assert.equal(questions.length,0);
     const routeLog = await details.textContent();
     for (const model of ['gemini-3.5-flash-lite','gemini-3.8-flash']) assert.match(routeLog, new RegExp(`${model}[^\\n]+HTTP 503`));
@@ -4795,11 +4795,11 @@ async function modelDiagnosis() {
     assert.match(routeLog, /מעבר מ-Google Gemini[\s\S]*GroqCloud/);
     assert.doesNotMatch(routeLog, /fixture_gemini|echoed private/);
     await p.locator('#aiProgressBox').evaluate(el => el.scrollIntoView({block:'start',behavior:'instant'}));
-    await shots(p,'SubStudio-1.8.48-diagnosis-simulated');
+    await shots(p,'SubStudio-1.8.49-diagnosis-simulated');
     const savedBefore = await p.evaluate(async () => (await (await import('/storage-db.js')).loadActiveSession()).cues);
     assert.equal(savedBefore.filter(c => c.text.startsWith('נבדקה דרך חדשה')).length, expected.newCount);
 
-    await p.evaluate(async()=> { const m = await import('/translator-engine.js?v=1.8.48');
+    await p.evaluate(async()=> { const m = await import('/translator-engine.js?v=1.8.49');
       m.setTabAiCredential('gemini',''); m.setTabAiCredential('groq',''); });
     // A fresh untranslated project after reload has no direct keys. Verify
     // planning describes zero API attempts and keeps both unapproved clouds out.

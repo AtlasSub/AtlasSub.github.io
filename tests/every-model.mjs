@@ -37,12 +37,14 @@ globalThis.fetch = async (url, init = {}) => {
   const body = JSON.stringify(rows);
   return json(gemini
     ? { candidates: [{ content: { parts: [{ text: body }] }, finishReason: 'STOP' }] }
-    : { choices: [{ finish_reason: 'stop', message: { content: body } }] });
+    : target.hostname === 'api.cohere.com'
+      ? { message: { role: 'assistant', content: [{ type: 'text', text: body }] }, finish_reason: 'COMPLETE' }
+      : { choices: [{ finish_reason: 'stop', message: { content: body } }] });
 };
 
 saveAiSettings({
   modelscopeKey: 'fixture-modelscope-key', pollinationsKey: 'sk_fixture_quest_key',
-  openrouterKey: 'sk-or-v1-fixture', modelOrder: DEFAULT_MODEL_ORDER, crossCloudV182: true,
+  openrouterKey: 'sk-or-v1-fixture', cohereKey: 'fixture-cohere-key', modelOrder: DEFAULT_MODEL_ORDER, crossCloudV182: true,
 });
 setTabAiCredential('gemini', 'AQ.synthetic_not_a_key.a947', { confirmFree: true });
 setTabAiCredential('groq', 'gsk_synthetic_no_real_key_b684', { confirmFree: true });

@@ -25,10 +25,10 @@ try {
   await p.goto(origin);
   await p.waitForFunction(() => !!navigator.serviceWorker.controller);
   const ready = await p.evaluate(async () => {
-    const key = (await caches.keys()).find(k => k.endsWith(':v1.8.48'));
+    const key = (await caches.keys()).find(k => k.endsWith(':v1.8.49'));
     if (!key) return false;
     const bucket = await caches.open(key);
-    const routes = ['./index.html','./app.js?v=1.8.48','./styles.css?v=1.8.48','./translator-engine.js?v=1.8.48'];
+    const routes = ['./index.html','./app.js?v=1.8.49','./styles.css?v=1.8.49','./translator-engine.js?v=1.8.49'];
     return (await Promise.all(routes.map(url => bucket.match(new URL(url, location.href))))).every(Boolean) && (await fetch('/index.html')).ok;
   });
   assert.equal(ready,true);
@@ -42,5 +42,5 @@ try {
   const lastKey = await rows.last().getAttribute('data-order-key');
   await rows.last().locator('[data-order-action="top"]').click();
   assert.equal(await rows.first().getAttribute('data-order-key'),lastKey);
-  console.log('PASS cached 1.8.48 navigation and promotion while local origin is unavailable');
+  console.log('PASS cached 1.8.49 navigation and promotion while local origin is unavailable');
 } finally { await browser.close(); server.close(); }
