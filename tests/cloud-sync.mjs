@@ -11,9 +11,16 @@ first.unknownCredential = 'should-never-serialize';
 const project = {projectId:'project_testing_a', subFileName:'episode-1.ass',expBaseName:'ep1',globalStyle:{fontSize:37,previewFontFamily:'Narkisim',align:2,outline:4,bold:true},cues:doc.cues,assDoc:doc,assFonts:[],extraSubTracks:[],aiContext:{glossary:'one=אחת'},videoMeta:{name:'ep1.mkv',size:123,lastModified:123456,currentTime:7.75,playbackRate:1.25,preferences:{audio:{number:1,lang:'jpn'},subtitle:{number:2,lang:'eng'}}, file:new Blob(['VIDEOFILE'])},ui:{autoFollow:false,subVisible:true},videoFile:new Blob(['VIDEOFILE'])};
 const settings = {ai:{provider:'modelscope',modelOrder:[{provider:'ovh',model:'M'}],crossCloudV182:true,modelscopeKeys:['not-a-real-key'],modelscopeModel:'some-model'},ass:{typography:'custom',legacyRtl:true},player:{volume:.4,restoreVolume:.5,muted:false},playbackRate:1.25};
 const original = serializeCloud(project,settings,providers,['not-a-real-key']);
-assert(!/not-a-real-key|should-never-serialize|VIDEOFILE|crossCloudV182|videoFile/.test(original));
+// Keys sync to the user's own private cloud payload by default (his request),
+// but only inside the dedicated keys field, never elsewhere in the payload.
+assert.deepEqual(JSON.parse(original).keys, {modelscope:['not-a-real-key']});
+assert(!/should-never-serialize|VIDEOFILE|crossCloudV182|videoFile/.test(original));
+assert(!original.replace(JSON.stringify(JSON.parse(original).keys),'').includes('not-a-real-key'));
+const noKeys = serializeCloud(project,{...settings,ai:{...settings.ai,syncKeysToCloud:false}},providers,['not-a-real-key']);
+assert(!/not-a-real-key/.test(noKeys) && !('keys' in JSON.parse(noKeys)), 'toggle off excludes keys from cloud');
 const p = parseCloud(JSON.parse(original),providers);
 assert.equal(p.media.currentTime,7.75);assert.equal(p.project.projectId,project.projectId);assert.equal(p.settings.player.volume,.4);
+assert.deepEqual(p.keys,{modelscope:['not-a-real-key']},'keys round-trip through cloud payload');
 assert.equal(p.settings.ai.modelscopeModel,'some-model'); assert.equal(p.settings.ass.legacyRtl,true);
 assert.equal(p.project.cues[0].text,'בדיקה'); assert.deepEqual(p.project.cues[0].aiPrevious,['גרסה קודמת']);
 assert.equal(exportAssDocument(p.project.assDoc,p.project.cues).split('\n').find(line => line.includes('Karaoke')),exportAssDocument(doc,doc.cues).split('\n').find(line => line.includes('Karaoke')));

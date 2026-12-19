@@ -12,7 +12,7 @@ globalThis.localStorage = { getItem: (k) => mem.get(k), setItem: (k, v) => mem.s
 const oldKey = 'meir_substudio_settings_v1';
 const newKey = 'meir_substudio_settings_free_v1';
 const primary = AI_MODELS.modelscope[0], second = AI_MODELS.modelscope[1], third = AI_MODELS.modelscope[2];
-const defaults = { provider: 'ovh', modelscopeKey: '', modelscopeKeys: [], pollinationsKey: '', pollinationsKeys: [], openrouterKey: '', openrouterKeys: [], geminiKey: '', geminiKeys: [], groqKey: '', groqKeys: [], ...Object.fromEntries(Object.entries(AI_MODELS).filter(([p])=>p!=='local').map(([p, list])=>[`${p}Model`,list[0]])), autoFallback: true, rankedMode: true, modelOrder: DEFAULT_MODEL_ORDER, crossCloudV182: false, localLast: false, orderVersion: 3 };
+const defaults = { provider: 'ovh', modelscopeKey: '', modelscopeKeys: [], pollinationsKey: '', pollinationsKeys: [], openrouterKey: '', openrouterKeys: [], geminiKey: '', geminiKeys: [], groqKey: '', groqKeys: [], ovhKey: '', ovhKeys: [], ...Object.fromEntries(Object.entries(AI_MODELS).filter(([p])=>p!=='local').map(([p, list])=>[`${p}Model`,list[0]])), autoFallback: true, rankedMode: true, modelOrder: DEFAULT_MODEL_ORDER, crossCloudV182: false, syncKeysToCloud: true, localLast: false, orderVersion: 3 };
 const savedLegacy = JSON.stringify({ provider: 'gemini', autoFallback: true, crossProvider: true, freeLast: true,
   fallbackApprovedV2: true, geminiKey: 'legacy-gemini', groqKey: 'legacy-groq', openRouterKey: 'legacy-or' });
 mem.set(oldKey, savedLegacy);
@@ -194,7 +194,7 @@ assert.match(promptNow, /never mix scripts within a word/i);
 assert.match(promptNow, /URLs, codes, identifiers/);
 assert(!promptNow.includes('leftover Latin-script fragments'));
 await translateCueBatch({items,config,opts:{criticPass:true}});
-assert.match(JSON.parse(calls.at(-1).init.body).messages[0].content, /leftover Latin-script fragments/);
+assert.match(JSON.parse(calls.at(-1).init.body).messages[0].content, /silently re-check every line/);
 postReply = () => respond({choices:[{message:{content:'[{"i":0,"he":"הקוד נשאר ABC-123 ותחנת TV5."}]'}}]});
 const literal = await translateCueBatch({items,config});
 assert.equal(literal[0].he, 'הקוד נשאר ABC-123 ותחנת TV5.');
@@ -265,7 +265,7 @@ await assert.rejects(translateCueBatch({items,config:pconfig}),{kind:'free_key'}
 for (const [p,model] of [['pollinations','paid/Flash'],['pollinations','unknown/MissingFlag'],['pollinations','someone/community'],['ovh','PaidOnly']]) {
   await assert.rejects(translateCueBatch({items,config:{...cfg(p,p==='pollinations'?'sk_synthetic':''),model}}),{kind:'model_gone'});
 }
-for (const p of ['classic','ovh']) await assert.rejects(translateCueBatch({items,config:cfg(p,'must-not-send')}),{kind:'config'});
+await assert.rejects(translateCueBatch({items,config:cfg('classic','must-not-send')}),{kind:'config'});
 // The engine paces this route; make its perf clock advance between calls in this offline test.
 const now = performance.now.bind(performance);
 let jump = 0;

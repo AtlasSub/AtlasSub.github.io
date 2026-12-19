@@ -71,7 +71,7 @@ try{const tested=[
  },true),
  ()=>scenario('denied',{provider:'classic',crossCloudV182:true, modelOrder:order(C,M)},()=>({status:400,json:bad}),async({p,calls,log})=>{
   assert.deepEqual(calls,[]); assert.match(await p.locator('#aiBatchNotice').innerText(),/HTTP 400.*לא אישרת.*לא נשלחו כתוביות/);
-  const resume=p.locator('[data-stop-action=resume]'); assert.match(await resume.innerText(),/המשך 5 שורות חסרות/);
+  const resume=p.locator('[data-stop-action=resume]'); assert.match(await resume.innerText(),/אין מסלול מוכן להמשך/);
   assert.equal(await resume.isDisabled(),true);
   assert.match(await p.locator('#aiApprovalList').innerText(),/OVHcloud[\s\S]*נדרש אישור/);
   assert.match(await p.locator('#aiFallbackDetails').innerText(),/לא נוסה.*Pollinations Classic/);
@@ -96,12 +96,13 @@ try{const tested=[
   assert.deepEqual(calls.map(x=>x.model),[M]);assert.match(await log(),/HTTP 429/);assert.match(await p.locator('#aiQuotaInfo').innerText(),/Retry-After/);
  },true),
  ()=>scenario('annual-quota',{provider:'ovh', modelOrder:order(M,D)},()=>({status:429,json:{error:{message:'rate limit'}},headers:{'Retry-After':'1235755','RateLimit-Limit':'1','RateLimit-Remaining':'0','RateLimit-Reset':'1235755'}}),async({p,calls,log})=>{
-  // Per-model quota: the run tries the other approved OVH models, including
-  // same-provider backup models, then stops instead of blindly retrying.
-  assert.deepEqual(calls.map(x=>x.model),[M,D,Q,'gemma-4-26b-a4b']);
+  // Per-model quota: one other approved OVH model is tried; after two OVH
+  // models report the annual anonymous quota the OVH route is marked
+  // exhausted for the run instead of cycling every OVH model.
+  assert.deepEqual(calls.map(x=>x.model),[M,D]);
   assert.match(await log(),/מכסת המודל האנונימית נוצלה.*HTTP 429.*לכל המוקדם.*לא תחכה ברקע/);
   assert.equal(await p.locator('[data-stop-action=resume]').isDisabled(),true);
-  assert.match(await p.locator('#aiStopActions').innerText(),/כל הספקים שאישרת נכשלו/);
+  assert.match(await p.locator('#aiStopActions').innerText(),/אין כרגע מסלול מאושר מוכן/);
   assert.equal(await p.locator('[data-stop-add-key="gemini"]').count(),1);
  },true),
  ()=>scenario('pinned',{provider:'classic',modelOrder:order(C,D,Q)},({provider,model})=>provider===klass?{status:400,json:bad}:model===D?{status:404,json:{error:{message:'model not found'}}}:null,async({p,calls,wait,log,dialogs})=>{

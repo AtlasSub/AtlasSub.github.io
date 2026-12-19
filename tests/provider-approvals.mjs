@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { AI_MODELS, buildRankedTranslationPlan, buildTranslationPlan, planStepBlockKind } from '../translator-engine.js';
 
-// 1.8.46: one explicit per-run approval list. A paused Classic first row
+// 1.8.47: one explicit per-run approval list. A paused Classic first row
 // must not block the run, approval and missing-key blocks stay distinct,
 // and approved providers form one automatic failover chain.
 const settings = {

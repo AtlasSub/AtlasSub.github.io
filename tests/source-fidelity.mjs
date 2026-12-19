@@ -95,20 +95,27 @@ posts.length = 0;
 const fixed = await translateCueBatch({ items: shotItems, config: msConfig });
 assert.equal(fixed[0].he, goodRow.he);
 assert.equal(posts.length, 2, 'one corrective retry on the same model');
-assert.match(posts[1].body.messages[0].content, /broke source-name fidelity/);
+assert.match(posts[1].body.messages[0].content, /broke translation quality rules/);
 assert.match(posts[1].body.messages[0].content, /Takeru/);
 
-// Persistent contamination: nothing is returned to save, as a bad response.
+// Persistent name problem: after one bounded corrective retry of only that
+// line, the batch is accepted best-effort with a warning instead of being
+// wholly discarded (the 1.8.47 "Nya" failure discarded 35 lines for one name).
 round = 0;
 chatReply = () => ({ choices: [{ message: { content: JSON.stringify([badRow]) } }] });
 posts.length = 0;
-await assert.rejects(translateCueBatch({ items: shotItems, config: msConfig }), { kind: 'bad_response' });
+const nameWarnings = [];
+const bestEffort = await translateCueBatch({ items: shotItems, config: msConfig,
+  opts: { onQualityWarning: (problems) => nameWarnings.push(...problems) } });
+assert.equal(bestEffort.length, 1);
+assert(nameWarnings.some((prob) => prob.kind === 'dropped_name'), 'problem reported, not hidden');
 assert.equal(posts.length, 2, 'initial attempt plus one bounded corrective retry');
 
 // Classic without a paced retry callback reports the violation without a second send.
 const classicConfig = { provider: 'classic', model: 'openai-fast', key: '' };
 posts.length = 0;
-await assert.rejects(translateCueBatch({ items: shotItems, config: classicConfig }), { kind: 'bad_response' });
+const classicBest = await translateCueBatch({ items: shotItems, config: classicConfig });
+assert.equal(classicBest.length, 1, 'Classic accepts best-effort instead of discarding');
 assert.equal(posts.length, 1, 'the anonymous Classic window is never doubled');
 // With the paced callback the corrective retry runs after it.
 let paced = 0;

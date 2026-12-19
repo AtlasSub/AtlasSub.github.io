@@ -58,8 +58,12 @@ for (const p of ['gemini','groq']) {
   assert.match(renderResult(result),/00:00:10,000 --> 00:00:12,400/);
   assert.match(result[4].he,/7.*11/);
 }
-mode='misspell'; await assert.rejects(run('gemini'),e=>e.fidelity===true);
-assert.equal(effects.length,4,'only one corrective retry');
+mode='misspell';
+const warnings=[];
+const misspelled = await run('gemini',{onQualityWarning:(problems)=>warnings.push(...problems)});
+assert.equal(misspelled.length,5,'one bad name never discards the whole batch');
+assert(misspelled[0].he.includes('מאיה') || warnings.length>=1,'name repaired or problem reported, not hidden');
+assert(effects.length<=4,'at most one corrective retry of the offending line');
 mode='truncated'; await assert.rejects(run('gemini'),e=>e.kind==='batch_size'&&/נקטעה/.test(e.message));
 mode='quota';
 await assert.rejects(run('groq'),e=>{
@@ -95,7 +99,7 @@ localStorage.setItem = () => { throw new Error('Storage denied'); };
 assert.throws(()=>setTabAiCredential('gemini',gemini,{confirmFree:true}),/הדפדפן לא אפשר לשמור/);
 assert.equal(loadAiSettings().geminiKey,'');
 localStorage.setItem = write;
-console.log('PASS direct-provider fixtures: fixed endpoints and correct auth, no network before confirmation, no cross-provider secret or caption disclosure, Gemini local-only persistence, storage denial and removal, Groq tab-only, timestamp/RTL export, name fidelity, truncation and quota');
+console.log('PASS direct-provider fixtures: fixed endpoints and correct auth, no network before confirmation, no cross-provider secret or caption disclosure, Gemini+Groq local persistence, storage denial and removal, timestamp/RTL export, name fidelity, truncation and quota');
 
 let lateNative, destroyed = false;
 globalThis.Translator = {availability:async()=> 'downloadable', create:()=>new Promise(resolve=>{lateNative=resolve;})};

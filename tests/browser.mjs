@@ -621,7 +621,7 @@ async function credentials() {
     await p.locator('#aiProviderQuick').selectOption('ovh');
     assert.equal(await b.isDisabled(), false);
     assert.equal(
-      await p.locator('#aiNoKeyTestSlot #btnQuickAiTest').isVisible(),
+      await p.locator('#aiAccessTestSlot #btnQuickAiTest').isVisible(),
       true,
     );
     assert.equal(await b.innerText(), 'בדוק מודל יחיד');
@@ -813,7 +813,7 @@ async function rankedStartFlow() {
         console.log('PASS reproduced original 1.8.40: OpenRouter sample succeeded; Start consulted ranked Classic; with prompt dismissed, no project request and notice offscreen');
         continue;
       }
-      // 1.8.46: no route-choice dead end. Classic is shown unavailable,
+      // 1.8.47: no route-choice dead end. Classic is shown unavailable,
       // ready providers wait for one explicit approval, and Start with no
       // approval sends nothing and points at the approval list.
       assert.equal(await p.locator('#aiApprovalSection').isVisible(),true);
@@ -929,11 +929,11 @@ async function automaticModelFallback() {
     const before=calls.length;
     await click(p,'btnAiResumeRun');
     await waits(()=>document.querySelector('#aiProgressLabel').textContent==='התרגום נעצר');
-    assert.deepEqual(calls.slice(before).map(x=>x.body.model),[orModel,orAltModel]);
+    assert.deepEqual(calls.slice(before).map(x=>x.body.model),[orModel,orAltModel,orModel,orAltModel],'one bounded second pass in smaller groups, then stop');
     assert.match(await p.locator('#aiProgressLog').textContent(),/לא נשאר מסלול מאושר.*נותרו 23/);
     assert(calls.every(call=>call.host===orHost));
     assert.match(await details.innerText(),/לא נוסה.*OVHcloud/);
-    console.log('PASS automatic model failover: model-specific 404 -> same provider/free model; first 20 rows unchanged, 3 remaining targets on replacement; bounded exhaustion after two simulated 503s; no unauthorized OVH call');
+    console.log('PASS automatic model failover: model-specific 404 -> same provider/free model; first 20 rows unchanged, 3 remaining targets on replacement; bounded exhaustion after 503s plus one smaller-group second pass; no unauthorized OVH call');
   } finally { await c.close(); }
 }
 async function openRouterRetry() {
@@ -995,6 +995,7 @@ async function openRouterRetry() {
     await check(p, () => document.querySelector('#aiProgressLabel').textContent === 'התרגום לא התחיל');
     assert.equal(calls.length - before2, 0, 'failed provider is not blindly retried');
     assert.match(await p.locator('#aiStopActions').innerText(), /OpenRouter/);
+    await p.locator('#aiStopActions details.ai-stop-failures > summary').click();
     assert.match(await p.locator('#aiStopActions').innerText(), /הפתרון:/);
     assert.equal(await p.locator('#aiProgressPct').textContent(), '0%');
     console.log('PASS OpenRouter: short retry honors Retry-After, daily cap and ambiguous 429 visibly stop');
@@ -1251,7 +1252,7 @@ async function extras() {
     );
     assert(
       (await pp.evaluate(() => caches.keys())).some((k) =>
-        k.endsWith(':v1.8.46'),
+        k.endsWith(':v1.8.48'),
       ),
     );
     await cc.unrouteAll();
@@ -1263,7 +1264,7 @@ async function extras() {
         typeof document.querySelector('#btnOpenAiModal').onclick === 'function',
     );
     await click(pp, 'btnOpenAiModal');
-    assert.match(await pp.locator('.ai-free-pill').innerText(), /1\.8\.46/);
+    assert.match(await pp.locator('.ai-free-pill').innerText(), /1\.8\.48/);
     console.log(
       'PASS ordinary transparent padding miss, Escape close, installed service worker and offline reload',
     );
@@ -1489,7 +1490,7 @@ async function multkeys() {
     w.setTranslation(() => 'badjson');
     await click(p4, 'btnAiStartRun');
     await check(p4, () => !document.querySelector('#btnAiStartRun').disabled);
-    assert.equal(calls4.length, 2, JSON.stringify(calls4.map((q) => [q.host, q.key])));
+    assert.equal(calls4.length, 3, JSON.stringify(calls4.map((q) => [q.host, q.key]))); // initial + lone retry + one smaller-group second pass
     assert(calls4.every((q) => q.key === `Bearer ${keys[0]}`));
     const log = await p4.locator('#aiProgressLog').innerText();
     assert.match(log, /לא נשמרו שורות חדשות/);
@@ -1499,7 +1500,7 @@ async function multkeys() {
     w.setTranslation(() => 200);
     await click(p4, 'btnAiResumeRun');
     await p4.waitForFunction(() => document.querySelector('#aiProgressLog').textContent.includes('תורגמו 1 שורות'), undefined, { timeout: 30000 });
-    assert.equal(calls4.length, 3);
+    assert.equal(calls4.length, 4);
     assert.match(await p4.locator('#aiProgressLog').innerText(), /תורגמו 1 שורות/);
     await shots(p4, 'multi-key-resume-after-exhaustion');
     console.log('PASS exhaustion stops with diagnosis and no false 100%, resume completes the remaining cue');
@@ -2804,13 +2805,13 @@ async function fullBackup() {
     for (const name of ['with-keys.json', 'no-keys.json']) {
       const text = await fs.readFile(files[name], 'utf8');
       for (const k of allKeys) assert(!text.includes(k), `${name} has no plaintext key`);
-      assert(!/hunter2|fixture_backup_exclusion|gemini_key_local/.test(text), 'password and local Gemini key are not stored');
+      assert(!/hunter2|fixture_backup_exclusion|gemini_key_local/.test(text), 'password and local key record names are not stored in plaintext');
       assert(!/"(?:modelscope|pollinations|openrouter)Keys?"/.test(text), 'no key fields at all');
     }
     const enc = JSON.parse(await fs.readFile(files['with-keys.json'], 'utf8'));
     assert.equal(enc.keys.kdf, 'PBKDF2-SHA256'); assert.equal(enc.keys.cipher, 'AES-256-GCM');
     const encryptedProviders = await pa.evaluate(async (keys)=>Object.keys(await (await import('/site-backup.js')).openKeys(keys,'hunter2-correct')).sort(),enc.keys);
-    assert.deepEqual(encryptedProviders, ['modelscope','openrouter','pollinations']);
+    assert.deepEqual(encryptedProviders, ['gemini','modelscope','openrouter','pollinations'],'full backup seals every provider key incl. Gemini/Groq');
     assert.equal(JSON.parse(await fs.readFile(files['no-keys.json'], 'utf8')).keys, null);
   } finally { await a.close(); }
 
@@ -4555,7 +4556,7 @@ async function directProviders() {
     await shots(p,'SubStudio-1.8.38-GroqCloud-single-key-simulated');
     const beforeRun = calls.length;
     assert.equal(await p.evaluate(()=>/"(?:gemini|groq)Keys?"/.test(localStorage.getItem('meir_substudio_settings_free_v1'))),false);
-    await p.evaluate(async()=>{const m=await import('/translator-engine.js?v=1.8.46');
+    await p.evaluate(async()=>{const m=await import('/translator-engine.js?v=1.8.48');
       m.saveAiSettings({provider:'gemini',rankedMode:true,autoFallback:true,crossCloudV182:false,modelOrder:[
         {provider:'gemini',model:m.AI_MODELS.gemini[0]},{provider:'gemini',model:m.AI_MODELS.gemini[1]},{provider:'groq',model:m.AI_MODELS.groq[0]}]});
       document.querySelector('#aiGlossaryInput').value='Maya = מאיה\nNoam = נועם\nBlue Gate = השער הכחול\nGate = שער';
@@ -4594,15 +4595,15 @@ async function directProviders() {
     assert.doesNotMatch(diagnosis, /Never echo|fixture_only_not_real/);
     assert.equal(await p.locator('.ai-credential-mask').count(),1);
     await p.locator('#aiProviderQuick').selectOption('groq');
-    assert.equal(await p.locator('#btnQuickAiTest').isDisabled(),true);
-    assert.equal(await p.locator('.ai-credential-mask').count(),0);
+    assert.equal(await p.locator('#btnQuickAiTest').isDisabled(),false,'groq key persists locally across reload');
+    assert.equal(await p.locator('.ai-credential-mask').count(),1);
     await p.locator('#aiProviderQuick').selectOption('gemini');
     await p.locator('[data-cred-action=remove]').click();
     assert.equal(await p.locator('#btnQuickAiTest').isDisabled(),true);
     await p.reload(); await click(p,'btnOpenAiModal');
     assert.equal(await p.locator('.ai-credential-mask').count(),0);
     assert.equal(await p.locator('#btnQuickAiTest').isDisabled(),true);
-    console.log('PASS browser Direct Gemini/GroqCloud: dotted Gemini key locally retained/reused/revoked, Groq tab only, local versus Google errors distinguished, no fallback after denial, no same-provider model rotation on quota, per-run approval, complete mock translation, reload checkpoint');
+    console.log('PASS browser Direct Gemini/GroqCloud: dotted Gemini key locally retained/reused/revoked, Groq locally retained, local versus Google errors distinguished, no fallback after denial, no same-provider model rotation on quota, per-run approval, complete mock translation, reload checkpoint');
   } finally {await c.close();}
 }
 async function modelPromotion() {
@@ -4627,7 +4628,7 @@ async function modelPromotion() {
       const chainFirst = p.locator('#aiChainPreview .chain-name').first();
       const rowName = (i) => rows.nth(i).locator('bdi').textContent();
       await openOrder();
-      assert.match(await p.locator('.ai-free-pill').textContent(), /1\.8\.46/);
+      assert.match(await p.locator('.ai-free-pill').textContent(), /1\.8\.48/);
       const initial = await keys();
       const originalSettings = await settings();
       assert.ok(initial.length >= 10);
@@ -4762,7 +4763,7 @@ async function modelDiagnosis() {
       return route.fulfill({json: groq ? {choices:[{finish_reason:'stop',message:{content}}]} : {candidates:[{finishReason:'STOP',content:{parts:[{text:content}]}}]}});
     });
     await p.evaluate(async ({gemKey, groqKey}) => {
-      const m = await import('/translator-engine.js?v=1.8.46');
+      const m = await import('/translator-engine.js?v=1.8.48');
       m.saveAiSettings({provider:'gemini', rankedMode:true, autoFallback:true, crossCloudV182:true,
         modelOrder:[{provider:'gemini',model:'gemini-3.5-flash-lite'},{provider:'gemini',model:'gemini-3.8-flash'},
           {provider:'classic',model:'openai-fast'},{provider:'groq',model:'openai/gpt-oss-120b'}]});
@@ -4783,22 +4784,23 @@ async function modelDiagnosis() {
     await p.waitForFunction(n=>document.querySelector('#aiProgressLog').textContent.includes(`תורגמו ${n} שורות`) && !document.querySelector('#btnAiResumeRun').disabled,expected.newCount);
     // Two Gemini 503s, then automatic switch to the approved GroqCloud in
     // the same run; its truncated reply splits into smaller groups.
-    assert.deepEqual(calls.slice(0,3).map(({model}) => model), ['gemini-3.5-flash-lite', 'gemini-3.8-flash', 'gemini-3.1-flash-lite']);
+    assert.deepEqual(calls.slice(0,3).map(({model}) => model), ['gemini-3.5-flash-lite', 'gemini-3.8-flash', 'openai/gpt-oss-120b']);
     assert.deepEqual(calls[0].items.map(({en})=>en), expected.sources);
-    assert.ok(calls.slice(3).length > 1 && calls.slice(3).every(call => call.groq));
-    assert.deepEqual(calls[3].items.map(({en})=>en), expected.sources);
+    assert.ok(calls.slice(2).length > 1 && calls.slice(2).every(call => call.groq));
+    assert.deepEqual(calls[2].items.map(({en})=>en), expected.sources);
     assert.equal(questions.length,0);
     const routeLog = await details.textContent();
-    for (const model of ['gemini-3.5-flash-lite','gemini-3.8-flash','gemini-3.1-flash-lite']) assert.match(routeLog, new RegExp(`${model}[^\\n]+HTTP 503`));
+    for (const model of ['gemini-3.5-flash-lite','gemini-3.8-flash']) assert.match(routeLog, new RegExp(`${model}[^\\n]+HTTP 503`));
     assert.match(routeLog, /לא נוסה · Pollinations Classic/);
     assert.match(routeLog, /מעבר מ-Google Gemini[\s\S]*GroqCloud/);
     assert.doesNotMatch(routeLog, /fixture_gemini|echoed private/);
     await p.locator('#aiProgressBox').evaluate(el => el.scrollIntoView({block:'start',behavior:'instant'}));
-    await shots(p,'SubStudio-1.8.46-diagnosis-simulated');
+    await shots(p,'SubStudio-1.8.48-diagnosis-simulated');
     const savedBefore = await p.evaluate(async () => (await (await import('/storage-db.js')).loadActiveSession()).cues);
-    assert.equal(savedBefore.filter(c => c.text === 'נבדקה דרך חדשה.').length, expected.newCount);
+    assert.equal(savedBefore.filter(c => c.text.startsWith('נבדקה דרך חדשה')).length, expected.newCount);
 
-    await p.evaluate(async()=> (await import('/translator-engine.js?v=1.8.46')).setTabAiCredential('gemini',''));
+    await p.evaluate(async()=> { const m = await import('/translator-engine.js?v=1.8.48');
+      m.setTabAiCredential('gemini',''); m.setTabAiCredential('groq',''); });
     // A fresh untranslated project after reload has no direct keys. Verify
     // planning describes zero API attempts and keeps both unapproved clouds out.
     await p.reload();
