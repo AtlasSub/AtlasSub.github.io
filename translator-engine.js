@@ -609,6 +609,43 @@ export const DEFAULT_MODEL_ORDER = Object.freeze([
   ["ovh", "Mistral-Small-3.2-24B-Instruct-2506"],
   ["local", ""]
 ].map(([provider, model]) => Object.freeze({ provider, model })));
+// Dedicated QA reviewer order (1.8.52): strongest Hebrew reviewers first.
+// Same evidence base as DEFAULT_MODEL_ORDER (Intento 2026 Hebrew + Hebrew
+// leaderboard); Cohere is a translation model, weaker as a reviewer, so it
+// sits low despite reliability. Weak/fast models are last resort only and
+// lines they check are marked for recheck by a stronger model.
+export const QA_MODEL_ORDER = Object.freeze([
+  ["gemini", "gemini-3.8-flash"],
+  ["ovh", "Qwen3.5-397B-A17B"],
+  ["openrouter", "z-ai/glm-5.3:free"],
+  ["pollinations", "openai/gpt-6-luna"],
+  ["pollinations", "mistralai/mistral-large-4"],
+  ["modelscope", "ZhipuAI/GLM-5.2"],
+  ["modelscope", "deepseek-ai/DeepSeek-V4.1-Flash-1017"],
+  ["pollinations", "deepseek/deepseek-v4.1-flash-1017"],
+  ["modelscope", "moonshotai/Kimi-K3.1-Pro"],
+  ["gemini", "gemini-3.5-flash-lite"],
+  ["groq", "qwen/qwen3.8-27b"],
+  ["openrouter", "google/gemma-4-26b-a4b-it:free"],
+  ["cohere", "command-a-translate-08-2025"],
+  ["groq", "openai/gpt-oss-120b"],
+  ["ovh", "Mistral-Small-3.2-24B-Instruct-2506"]
+].map(([provider, model]) => Object.freeze({ provider, model })));
+export function qaModelRank(provider, model) {
+  const i = QA_MODEL_ORDER.findIndex((r) => r.provider === provider && r.model === model);
+  return i === -1 ? 100 : i;
+}
+// Tier 1 = strongest reviewers, 2 = mid, 3 = weak/fast last resort.
+export function qaModelTier(provider, model) {
+  const rank = qaModelRank(provider, model);
+  return rank < 6 ? 1 : rank < 11 ? 2 : 3;
+}
+// Per-request QA watchdog budget, scaled to batch size (1.8.52). A QA
+// request must never sit silent for minutes: past this, abort, shrink the
+// batch ladder and fail over, with the reason shown in the UI.
+export function qaBatchTimeoutMs(batchSize) {
+  return Math.min(90000, 30000 + Math.max(1, batchSize) * 2000);
+}
 // Bump when the recommended default order changes, so untouched saved orders upgrade once.
 const ORDER_VERSION = 4;
 export const MAX_MODEL_ORDER = 40;
@@ -1864,23 +1901,48 @@ export function inferAddresseeGender({ en = "", he = "", speaker = "", context =
   const vocativeIn = (textEn, textHe) => {
     for (const entry of entries) {
       const name = entry.source.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-      if (new RegExp(`(^|[,!?]\s*)${name}\s*[,!?]`, "i").test(textEn)
-          || new RegExp(`(^|[,!?]\s*)${entry.hebrew}\s*[,!?]`).test(textHe)) return entry.gender;
+      // Vocative incl. honorifics: "Takeru-sama.", "Inaho-chan,", טאקרו־סאמה.
+      if (new RegExp(`(^|[,!?]\\s*)${name}(?:-(?:sama|chan|senpai|san|kun|sensei))?\\s*[,!?.]`, "i").test(textEn)
+          || new RegExp(`(^|[,!?]\\s*)${entry.hebrew}(?:[־-](?:סאמה|צ׳אן|סנפאי|סאן|קון|סנסיי))?\\s*[,!?.]`).test(textHe)) return entry.gender;
     }
     return "";
   };
   const own = vocativeIn(String(en), String(he));
   if (own) return own;
   const lines = Array.isArray(context) ? context : [];
+  // Speaker alternation with known speakers: addressee is the other party.
   for (let i = lines.length - 1; i >= 0; i--) {
     const line = lines[i] || {};
-    const voc = vocativeIn(String(line.en || ""), String(line.he || ""));
-    if (voc) return voc;
     if (line.speaker && speaker && line.speaker !== speaker) {
       const entry = bySource.get(String(line.speaker).toLowerCase());
       if (entry) return entry.gender;
     }
   }
+  // A vocative in a NEIGHBORING line names THAT line's addressee, who is
+  // usually the CURRENT speaker after turn alternation - not the current
+  // addressee. (Real failure 1.8.51: "Let me massage your back as well,
+  // Takeru-sama." -> reply "you don't have to go that far" was inferred
+  // masculine from Takeru, so שתגיע passed QA.) Only reuse a neighboring
+  // vocative when the same speaker is known to continue; otherwise the
+  // current addressee is the previous speaker, whose gender comes from
+  // first-person evidence in the scene, or stays unknown for adjudication.
+  const prevVocatives = lines.map((line) => vocativeIn(String(line?.en || ""), String(line?.he || "")))
+    .filter(Boolean);
+  const firstPersonFem = lines.some((line) =>
+    /(^|\s)אני\s+(מוכנה|עייפה|בטוחה|שמחה|עצובה|עסוקה|פנויה|צודקת|כועסת|פוחדת|דואגת|מלאת|רעבה|צמאה|חולה|בריאה)(\s|$)/.test(String(line?.he || ""))
+    || /(^|\s)(מלאת חיים|כל כך מלאת)(\s|$)/.test(String(line?.he || "")));
+  const firstPersonMasc = lines.some((line) =>
+    /(^|\s)אני\s+(מוכן|עייף|בטוח|שמח|עצוב|עסוק|פנוי|צודק|כועס|פוחד|דואג|רעב|צמא|חולה|בריא)(\s|$)/.test(String(line?.he || "")));
+  if (prevVocatives.includes("masculine") && firstPersonFem && !firstPersonMasc) return "feminine";
+  if (prevVocatives.includes("feminine") && firstPersonMasc && !firstPersonFem) return "masculine";
+  // Second-person feminine/masculine forms in adjacent Hebrew lines are
+  // evidence about who is being addressed in this scene.
+  const adjFem = lines.some((line) =>
+    /(^|\s)את\s+(צריכה|יכולה|מוכנה|יודעת|הולכת|באה)(\s|$)|(^|\s)(חכי|תלכי|תגיעי|שתלכי|שתגיעי)(\s|$)/.test(String(line?.he || "")));
+  const adjMasc = lines.some((line) =>
+    /(^|\s)אתה\s+(צריך|יכול|מוכן|יודע|הולך|בא)(\s|$)|(^|\s)(חכה|תלך|תגיע|שתלך|שתגיע)(\s|$)/.test(String(line?.he || "")));
+  if (adjFem && !adjMasc && !prevVocatives.includes("masculine")) return "feminine";
+  if (adjMasc && !adjFem && !prevVocatives.includes("feminine")) return "masculine";
   if (/(^|\s)אתה(\s|$)/.test(he)) return "masculine";
   // את is also the object marker (את זה / את הספר) - only a pronoun when it
   // opens the clause or precedes a feminine adjective/participle.
@@ -2134,13 +2196,13 @@ export async function reviewTranslationBatch({ pairs, opts = {}, signal, config 
     ...(bibleEntries.length ? { translation_bible: bibleEntries.map(({ source, hebrew, gender, kind }) => ({ source, hebrew, gender, kind })) } : {}),
     ...(opts.glossary ? { glossary: String(opts.glossary).slice(0, 6000) } : {}),
     review_these_lines: pairs.map((p) => ({ i: Number(p.i), en: p.en, he: p.he,
-      ...(p.dur ? { dur: p.dur } : {}), ...(p.speaker ? { speaker: p.speaker } : {}),
+      ...(p.dur ? { dur: p.dur } : {}), ...(p.speaker ? { speaker: p.speaker } : {}), ...(p.addresseeGender ? { addressee_gender: p.addresseeGender } : {}),
       ...(p.problem ? { problem: String(p.problem).slice(0, 600) } : {}),
       ...(p.proposed ? { proposed_correction: String(p.proposed).slice(0, 600) } : {}),
       ...(p.context ? { context: p.context } : {}) }))
   };
   const raw = await callFreeChat(system, JSON.stringify(payload), config, signal,
-    { ...opts, responseSchema: QA_REVIEW_SCHEMA, timeoutMs: Math.min(240000, 75000 + pairs.length * 2500) });
+    { ...opts, responseSchema: QA_REVIEW_SCHEMA, timeoutMs: opts.timeoutMs || qaBatchTimeoutMs(pairs.length) });
   return parseQaReview(raw, pairs);
 }
 

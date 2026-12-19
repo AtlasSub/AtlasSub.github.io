@@ -498,7 +498,9 @@ kbd {
 .ai-bg-status { position: fixed; bottom: 14px; inset-inline-start: 14px; z-index: 1200; display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-radius: 14px; font-size: 0.85rem; max-width: min(480px, 92vw); box-shadow: 0 8px 30px rgba(0,0,0,0.45); }
 /* bottom progress bar stays visible also while the AI modal is open (Meir) */
 #aiBgStatus { z-index: 1400; pointer-events: none; }
-#aiBgStatus .ai-bg-status-close { pointer-events: auto; }
+/* Buttons must stay clickable (1.8.52 fix: the old exception named a class
+   that does not exist, so עצור/פרטים/✕ were all dead). */
+#aiBgStatus button, #aiBgStatus .ai-bg-actions { pointer-events: auto; }
 #aiTranslateModal:not(.hidden) ~ #toastContainer { z-index: 199; }
 .ai-bg-actions { display: flex; align-items: center; gap: 6px; }
 
@@ -1057,3 +1059,13 @@ button.qa-stat:hover { background: rgba(99,102,241,.30); }
 .ai-qa-uncertain-group { margin: 2px 0; }
 .ai-qa-uncertain-group > summary { cursor: pointer; color: #ffd479; }
 .ai-qa-uncertain-item { margin: 2px 0 2px 12px; }
+
+.qa-live-detail{border:1px solid var(--border,#334);border-radius:10px;padding:8px 10px;line-height:1.6}
+/* Floating QA/translation widget must never push its buttons off-screen. */
+#aiBgStatus { flex-wrap: wrap; }
+#aiBgStatus .ai-bg-main { min-width: 0; flex: 1 1 220px; }
+#aiBgStatus .ai-bg-actions { flex: 0 0 auto; margin-inline-start: auto; }
+@media (max-width: 560px) {
+  #aiBgStatus { inset-inline: 8px; max-width: none; }
+  #aiBgStatus .ai-bg-main { flex-basis: 100%; }
+}

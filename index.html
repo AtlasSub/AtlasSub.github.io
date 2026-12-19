@@ -14,7 +14,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Assistant:wght@400;600;700;800&family=Heebo:wght@400;600;700;800;900&family=Rubik:ital,wght@0,400;0,600;0,800;1,400;1,700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=1.8.51" />
+  <link rel="stylesheet" href="./styles.css?v=1.8.52" />
 </head>
 <body>
   <!-- פס טעינה עליון -->
@@ -579,7 +579,7 @@
     <div class="modal-box glass modal-lg ai-workspace">
       <div class="modal-header ai-workspace-head">
         <div><h3 id="aiModalTitle">תרגום AI לעברית</h3><p class="small-note muted">אשר ספקים להרצה הזו, ואז התחל או המשך מהשורות החסרות.</p></div>
-        <span class="ai-free-pill" role="note">חינם בלבד · 1.8.51</span>
+        <span class="ai-free-pill" role="note">חינם בלבד · 1.8.52</span>
         <button type="button" class="icon-btn" aria-label="סגור חלון תרגום AI" data-close-modal="aiTranslateModal">✕</button>
       </div>
       <div id="aiWorkspaceBody" class="modal-body ai-workspace-body">
@@ -620,6 +620,8 @@
           <button type="button" id="btnAiQaReview" class="btn btn-sm btn-primary">🔍 בקרת איכות AI · זכר/נקבה ופיסוק</button>
           <span class="small-note muted">בודק מהר את כל השורות המתורגמות ומתקן אוטומטית. עובד גם באמצע פרויקט.</span>
         </div>
+        <p id="qaLiveDetail" class="small-note qa-live-detail hidden" role="status"></p>
+        <p class="small-note muted">סדר מודלי בקרת איכות (החזק ביותר ראשון): Gemini 3.8 Flash ← Qwen3.5-397B ← GLM-5.3 ← GPT-Luna ← Mistral Large ← GLM-5.2 ← DeepSeek ← Kimi ← ואז השאר. מודל חלש בודק רק כשאין חזק זמין, ושורות שבדק מסומנות לבדיקה חוזרת במודל חזק.</p>
         <div id="aiQaReport" class="small-note ai-qa-report hidden" role="status"></div>
         <p id="aiBatchNotice" class="small-note" role="status"></p>
         <div id="aiStopActions" class="hidden" role="group" aria-label="פעולות אחרי עצירת תרגום"></div>
@@ -923,6 +925,7 @@
             <div class="btn-row"><button type="button" id="btnQaReviewProject" class="btn btn-sm btn-primary">🔍 בקרת איכות AI · זכר/נקבה ופיסוק</button></div>
             <div class="progress-track" aria-hidden="true"><div id="qaReviewFill" class="progress-fill" style="width:0%"></div></div>
             <p id="qaReviewStatus" class="small-note" role="status"></p>
+            <p id="qaLiveDetailModal" class="small-note qa-live-detail hidden" role="status"></p>
           </section>
           <p id="qaTarget" class="qa-intro"></p>
           <div id="qaStatsBar" class="qa-stats-grid"></div>
@@ -1226,6 +1229,6 @@
   <!-- התראות צפות -->
   <div id="toastContainer" class="toast-container"></div>
 
-  <script type="module" src="./app.js?v=1.8.51"></script>
+  <script type="module" src="./app.js?v=1.8.52"></script>
 </body>
 </html>
