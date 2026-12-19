@@ -1,8 +1,0 @@
-font-standin-regular.ttf and font-standin-bold.ttf are renamed copies of
-Noto Serif Hebrew (Regular and Bold), copyright The Noto Project Authors,
-licensed under the SIL Open Font License 1.1
-(https://openfontlicense.org/). They were renamed to "Narkisim Test Double"
-only so automated tests can exercise SubStudio's Narkisim loading path.
-They are not Narkisim and must not be presented as it. Narkisim itself is a
-Windows system font (Kivun Computers Ltd. / Monotype) and is deliberately
-not included anywhere in this project.
