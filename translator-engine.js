@@ -71,19 +71,211 @@ export function sameModelRoutes(provider, model) {
   const group = MODEL_EQUIVALENTS.find((g) => g.some((r) => r.provider === provider && r.model === model));
   return group ? group.filter((r) => !(r.provider === provider && r.model === model)) : [];
 }
-// Published quota/renewal facts, checked 2026-12-18. Where a provider does
+// Published quota/renewal facts, checked 2026-12-19. Where a provider does
 // not publish an exact free quota we say so instead of inventing numbers.
-export const PROVIDER_QUOTA_INFO = Object.freeze({
-  gemini: "מכסה חינמית לפי פרויקט Google AI Studio (בקשות לדקה וליום); Google לא מפרסמת מספר אחיד לכל חשבון. מתחדשת יומית/לדקה לפי הפרויקט.",
-  ovh: "אנונימי: 2 בקשות לדקה לכל מודל מכל כתובת, ובנוסף מכסה אנונימית ארוכה לכל מודל שהספק מדווח עליה בכותרות (במקרה שלך עד 1.1.2027). עם מפתח OVHcloud אישי: עד 400 בקשות לדקה למודל, בתשלום לפי טוקנים או קרדיט ניסיון.",
-  openrouter: "מודלים חינמיים עם מכסת בקשות יומית לחשבון ומגבלת קצב לדקה; המספר המדויק תלוי בחשבון ומוצג בבדיקת המכסה. מתחדשת יומית.",
-  pollinations: "Quest עובד על נקודות Pollen חינמיות מהמשימות; אין מכסה מספרית קבועה מפורסמת. כשנגמרות הנקודות צריך לחכות לחידוש או להשלים משימות.",
-  modelscope: "טוקן אישי עם מכסות לפי מודל וחשבון Alibaba מקושר; הספק לא מפרסם מכסה אחידה. שגיאת 403 היא בעיית גישה/קישור חשבון, לא מכסה.",
-  groq: "מסלול Free עם מגבלות לדקה וליום לכל מודל (בקשות וטוקנים); המספרים שונים בין מודלים ומוצגים בקונסולת Groq.",
-  cohere: "Command A Translate חינמי עד מגבלת הקצב של המפתח (מפתח ניסיון מוגבל בדרך כלל בכ־20 בקשות לדקה ובכ־1,000 קריאות בחודש; המספר המדויק תלוי בחשבון). מתחדש לדקה ולחודש לפי סוג המפתח.",
-  classic: "מסלול ישן שהספק דוחה כרגע (HTTP 400); לא זמין לתרגום כתוביות.",
-  local: "תרגום מקומי בדפדפן, בלי מכסה ובלי שליחה החוצה.",
+// "מפורסם" = the provider's published limit; "נמדד מהחשבון שלך" = read from
+// his account endpoint or from response headers of his own requests.
+export const PROVIDER_QUOTA_FACTS = Object.freeze({
+  gemini: { published: "Google לא מפרסמת מספר אחיד: המכסה החינמית היא לפי פרויקט Google AI Studio (בקשות לדקה וליום, שונה בין מודלים).", renewal: "מתחדשת לדקה וליום לפי הפרויקט; זמן איפוס מדויק לא מפורסם.", checked: "19.12.2026" },
+  ovh: { published: "אנונימי (מפורסם): 2 בקשות לדקה לכל מודל מכל כתובת IP. בנוסף הספק מדווח בכותרות על מכסה אנונימית ארוכה לכל מודל (במקרה שלך נמדד עד 1.1.2027). עם מפתח OVHcloud אישי: עד 400 בקשות לדקה למודל, בתשלום לפי טוקנים או קרדיט ניסיון.", renewal: "חלון הדקה מתחדש כל דקה; המכסה הארוכה מתחדשת בזמן המדויק שהספק מדווח בכותרות.", checked: "19.12.2026" },
+  openrouter: { published: "מפורסם: מודלים חינמיים עד 20 בקשות לדקה ו־50 בקשות ליום לחשבון שלא רכש קרדיטים (1,000 ליום רק אחרי רכישת קרדיטים של 10 דולר ומעלה, לא נדרש כאן).", renewal: "המכסה היומית מתאפסת ב־00:00 UTC; חלון הדקה מתחדש כל דקה.", checked: "19.12.2026" },
+  pollinations: { published: "Quest עובד על יתרת Pollen חינמית ממשימות; אין מכסה מספרית קבועה מפורסמת. יתרה מדויקת ניתנת לקריאה רק עם הרשאת חשבון במפתח, והמפתח כאן חייב להיות בלי הרשאות חשבון, לכן היתרה מוצגת בלוח הבקרה של Pollinations.", renewal: "Pollen מתחדש מהשלמת משימות וממענקי tier; הספק לא מפרסם זמן חידוש מדויק.", checked: "19.12.2026" },
+  modelscope: { published: "הספק לא מפרסם מכסה אחידה: טוקן אישי עם מכסות לפי מודל וחשבון Alibaba מקושר. שגיאת 403 היא בעיית גישה/קישור חשבון, לא מכסה.", renewal: "זמן חידוש מדויק לא מפורסם; נמדד מכותרות התשובה כשהספק שולח אותן.", checked: "19.12.2026" },
+  groq: { published: "מסלול Free עם מגבלות לדקה וליום לכל מודל (בקשות וטוקנים); המספרים שונים בין מודלים. כל תשובה של Groq כוללת כותרות עם הנותר המדויק לחשבון שלך.", renewal: "טוקנים מתחדשים לדקה, בקשות ליום; זמן החידוש המדויק מגיע בכותרות כל תשובה.", checked: "19.12.2026" },
+  cohere: { published: "מפורסם: מפתח ניסיון חינמי עד 20 בקשות לדקה ל־Command A Translate ועד 1,000 קריאות בחודש לכל הקריאות יחד.", renewal: "חלון הדקה מתחדש כל דקה (חלון נע); יום האיפוס החודשי לא מפורסם.", checked: "19.12.2026" },
+  classic: { published: "מסלול ישן שהספק דוחה כרגע (HTTP 400); לא זמין לתרגום כתוביות.", renewal: "אין זמן חזרה מפורסם; הספק מושהה מצדו.", checked: "19.12.2026" },
+  local: { published: "תרגום מקומי בדפדפן, בלי מכסה ובלי שליחה החוצה.", renewal: "לא רלוונטי: אין מכסה.", checked: "19.12.2026" },
 });
+export const PROVIDER_QUOTA_INFO = Object.freeze(Object.fromEntries(
+  Object.entries(PROVIDER_QUOTA_FACTS).map(([p, f]) => [p, `${f.published} ${f.renewal}`])));
+
+// ---------------------------------------------------------------------------
+// Per-provider and per-model availability/quota status (1.8.51). Every
+// response's rate-limit headers and every failure are recorded with an exact
+// reason, the provider-stated return time when there is one (never invented),
+// and the measured quota. Persisted locally and synced with settings (no key
+// values ever enter this store).
+const STATUS_KEY = "meir_substudio_provider_status_v1";
+const STATUS_STATES = new Set(["available", "unavailable", "waiting", "key", "approval", "unknown"]);
+let statusStore = { providers: {}, models: {} };
+function cleanQuota(q) {
+  if (!q || typeof q !== "object") return null;
+  const num = (v) => Number.isFinite(v) && v >= 0 ? v : null;
+  const out = { label: String(q.label || "").slice(0, 80), unit: String(q.unit || "").slice(0, 30),
+    window: String(q.window || "").slice(0, 30), source: ["measured", "header", "endpoint"].includes(q.source) ? q.source : "measured",
+    used: num(q.used), limit: num(q.limit), remaining: num(q.remaining),
+    resetAtMs: num(q.resetAtMs) || 0, at: num(q.at) || 0 };
+  return out.label ? out : null;
+}
+function cleanStatusEntry(e) {
+  if (!e || typeof e !== "object") return null;
+  const num = (v) => Number.isFinite(v) && v >= 0 ? v : 0;
+  return { state: STATUS_STATES.has(e.state) ? e.state : "unknown",
+    reason: String(e.reason || "").slice(0, 600), kind: String(e.kind || "").slice(0, 40),
+    httpStatus: num(e.httpStatus), model: String(e.model || "").slice(0, 200),
+    at: num(e.at), resetAtMs: num(e.resetAtMs), resetExact: e.resetExact === true,
+    nextRecheckAt: num(e.nextRecheckAt), checkedAt: num(e.checkedAt),
+    quotas: (Array.isArray(e.quotas) ? e.quotas : []).map(cleanQuota).filter(Boolean).slice(0, 6) };
+}
+export function cleanProviderStatus(raw) {
+  const out = { providers: {}, models: {} };
+  if (!raw || typeof raw !== "object") return out;
+  for (const [p, e] of Object.entries(raw.providers || {})) if (PROVIDERS.has(p)) { const c = cleanStatusEntry(e); if (c) out.providers[p] = c; }
+  for (const [id, e] of Object.entries(raw.models || {})) {
+    const p = id.split(":")[0];
+    if (PROVIDERS.has(p) && id.length <= 240) { const c = cleanStatusEntry(e); if (c) out.models[id] = c; }
+  }
+  return out;
+}
+try { statusStore = cleanProviderStatus(JSON.parse(localStorage.getItem(STATUS_KEY) || "null")); } catch {}
+function persistStatus() {
+  try { localStorage.setItem(STATUS_KEY, JSON.stringify(statusStore)); } catch {}
+  globalThis.dispatchEvent?.(new Event("substudio:provider-status"));
+}
+export function providerStatusSnapshot() { return cleanProviderStatus(statusStore); }
+export function restoreProviderStatus(raw) {
+  const incoming = cleanProviderStatus(raw);
+  for (const [p, e] of Object.entries(incoming.providers))
+    if (!statusStore.providers[p] || e.at > statusStore.providers[p].at) statusStore.providers[p] = e;
+  for (const [id, e] of Object.entries(incoming.models))
+    if (!statusStore.models[id] || e.at > statusStore.models[id].at) statusStore.models[id] = e;
+  persistStatus();
+}
+export function getProviderStatus(provider) { return statusStore.providers[provider] || null; }
+export function getModelStatus(provider, model) { return statusStore.models[`${provider}:${model}`] || null; }
+// A stored "waiting" whose reset already passed is available again; a stored
+// success/failure ages into "last known" instead of pretending to be live.
+export function effectiveStatus(entry, now = Date.now()) {
+  if (!entry) return null;
+  if ((entry.state === "waiting" || entry.state === "unavailable") && entry.resetAtMs && entry.resetAtMs <= now)
+    return { ...entry, state: "available", reason: "זמן החידוש שהספק ציין עבר; המסלול אמור להיות פעיל שוב וייבדק בבקשה הבאה.", resetAtMs: 0 };
+  return entry;
+}
+function mergeQuotas(prev, next) {
+  const byLabel = new Map((prev || []).map((q) => [q.label, q]));
+  for (const q of next || []) byLabel.set(q.label, q);
+  return [...byLabel.values()].slice(0, 6);
+}
+function recordStatus(provider, model, patch) {
+  if (!PROVIDERS.has(provider)) return;
+  const now = Date.now();
+  const apply = (map, id) => {
+    const prev = map[id] || {};
+    map[id] = cleanStatusEntry({ ...prev, ...patch, model: model || prev.model || "",
+      quotas: mergeQuotas(prev.quotas, patch.quotas), at: patch.at || now,
+      checkedAt: patch.checkedAt || prev.checkedAt || 0 });
+  };
+  apply(statusStore.providers, provider);
+  if (model) apply(statusStore.models, `${provider}:${model}`);
+  persistStatus();
+}
+// Parse a provider reset value: epoch ms/s, ISO date, plain seconds, or a
+// Groq-style duration ("2m59.56s", "7.66s", "1h2m3s"). Returns epoch ms or 0.
+export function parseResetValue(value, now = Date.now()) {
+  const text = String(value ?? "").trim();
+  if (!text) return 0;
+  if (/^\d{13}$/.test(text)) return Number(text);
+  if (/^\d{10}$/.test(text)) return Number(text) * 1000;
+  const iso = Date.parse(text);
+  if (Number.isFinite(iso) && /[-T:]/.test(text) && iso > now - 86400000) return iso;
+  const dur = text.match(/^(?:(\d+(?:\.\d+)?)h)?(?:(\d+(?:\.\d+)?)m)?(?:(\d+(?:\.\d+)?)s)?$/);
+  if (dur && (dur[1] || dur[2] || dur[3]))
+    return now + Math.round(((+dur[1] || 0) * 3600 + (+dur[2] || 0) * 60 + (+dur[3] || 0)) * 1000);
+  const seconds = Number(text);
+  return Number.isFinite(seconds) && seconds > 0 && seconds <= 400 * 86400 ? now + seconds * 1000 : 0;
+}
+// Capture rate-limit headers from EVERY provider response, success or failure.
+export function captureQuotaHeaders(provider, model, headers, status = 0) {
+  if (!headers?.get) return [];
+  const now = Date.now();
+  const quotas = [];
+  const num = (name) => { const v = headers.get(name)?.trim(); return /^\d+(?:\.\d+)?$/.test(v || "") ? Number(v) : null; };
+  const add = (label, unit, window, limit, remaining, resetRaw) => {
+    if (limit === null && remaining === null) return;
+    quotas.push({ label, unit, window, source: "header", limit, remaining,
+      used: limit !== null && remaining !== null ? Math.max(0, limit - remaining) : null,
+      resetAtMs: parseResetValue(resetRaw, now), at: now });
+  };
+  // Groq: requests = per day, tokens = per minute (documented).
+  add("בקשות", "בקשות", "ליום", num("x-ratelimit-limit-requests"), num("x-ratelimit-remaining-requests"), headers.get("x-ratelimit-reset-requests"));
+  add("טוקנים", "טוקנים", "לדקה", num("x-ratelimit-limit-tokens"), num("x-ratelimit-remaining-tokens"), headers.get("x-ratelimit-reset-tokens"));
+  // Cohere per-minute request limit.
+  add("בקשות", "בקשות", "לדקה", num("x-ratelimit-limit-requests-minute"), num("x-ratelimit-remaining-requests-minute"), headers.get("retry-after"));
+  // Generic / OpenRouter / OVH (Kong) windows.
+  if (!quotas.length) {
+    add("בקשות", "בקשות", "", num("x-ratelimit-limit") ?? num("ratelimit-limit"),
+      num("x-ratelimit-remaining") ?? num("ratelimit-remaining"),
+      headers.get("x-ratelimit-reset") ?? headers.get("ratelimit-reset") ?? headers.get("retry-after"));
+    add("בקשות", "בקשות", "לדקה", num("x-ratelimit-limit-minute"), num("x-ratelimit-remaining-minute"), headers.get("ratelimit-reset"));
+    add("מכסה ארוכה", "בקשות", "לשנה", num("x-ratelimit-limit-year"), num("x-ratelimit-remaining-year"), headers.get("retry-after") ?? headers.get("ratelimit-reset"));
+  }
+  if (quotas.length) {
+    const prev = getModelStatus(provider, model) || getProviderStatus(provider);
+    recordStatus(provider, model, { state: prev?.state || "unknown", reason: prev?.reason || "",
+      kind: prev?.kind || "", httpStatus: prev?.httpStatus || 0, resetAtMs: prev?.resetAtMs || 0,
+      resetExact: prev?.resetExact || false, nextRecheckAt: prev?.nextRecheckAt || 0,
+      at: prev?.at || now, quotas });
+  }
+  return quotas;
+}
+export function recordRouteSuccess(provider, model) {
+  recordStatus(provider, model, { state: "available", reason: "הבקשה האחרונה הצליחה.", kind: "",
+    httpStatus: 200, resetAtMs: 0, resetExact: false, nextRecheckAt: 0, checkedAt: Date.now() });
+}
+const WAITING_KINDS = new Set(["quota", "account_quota", "direct_quota", "ovh_long_quota", "ratelimit", "provider_cooldown"]);
+export function recordRouteFailure(provider, model, err) {
+  if (!provider || !err || err.kind === "route_revoked") return;
+  const now = Date.now();
+  const resetAtMs = err.resetAtMs > now ? err.resetAtMs
+    : err.retryAtMs > now ? err.retryAtMs
+    : err.retryAfterFromHeader && err.retryAfterMs > 0 ? now + err.retryAfterMs : 0;
+  const waiting = WAITING_KINDS.has(err.kind) || resetAtMs > now;
+  recordStatus(provider, model, {
+    state: err.kind === "config" ? "key" : waiting ? "waiting" : "unavailable",
+    reason: String(err.message || "").slice(0, 600), kind: err.kind || "unknown",
+    httpStatus: err.status || 0, resetAtMs, resetExact: resetAtMs > now,
+    // Without a provider-stated return time we schedule our own recheck and
+    // say so; the recheck only refreshes quota endpoints / re-renders, it
+    // never resends subtitles blindly.
+    nextRecheckAt: resetAtMs > now ? resetAtMs : now + 15 * 60000,
+    checkedAt: now });
+}
+export function formatCountdown(ms) {
+  if (!(ms > 0)) return "עכשיו";
+  const totalMinutes = Math.ceil(ms / 60000);
+  if (totalMinutes < 60) return `בעוד ${totalMinutes} דקות`;
+  const days = Math.floor(totalMinutes / 1440), hours = Math.floor((totalMinutes % 1440) / 60), minutes = totalMinutes % 60;
+  const parts = [];
+  if (days) parts.push(days === 1 ? "יום אחד" : `${days} ימים`);
+  if (hours) parts.push(hours === 1 ? "שעה אחת" : `${hours} שעות`);
+  if (minutes && !days) parts.push(`${minutes} דקות`);
+  return `בעוד ${parts.join(" ו־")}`;
+}
+const fmtWhen = (ms) => new Date(ms).toLocaleString("he-IL", { dateStyle: "medium", timeStyle: "short" });
+// One exact status line: state + why + when it returns (or honest unknown).
+export function describeRouteStatus(entry, now = Date.now()) {
+  const e = effectiveStatus(entry, now);
+  if (!e) return "עדיין לא נבדק בהרצה זו; הסטטוס יתעדכן מהבקשה הראשונה או מלחיצה על ״רענן מכסות״.";
+  const stale = e.at && now - e.at > 3600000 ? ` (מידע אחרון מ־${fmtWhen(e.at)})` : "";
+  if (e.state === "available") return `זמין. ${e.reason || ""}${stale}`.trim();
+  if (e.state === "key") return `חסר מפתח. ${e.reason}${stale}`;
+  if (e.state === "approval") return `נדרש אישור להרצה. ${e.reason}${stale}`;
+  const why = e.reason || "לא זמין כרגע.";
+  if (e.resetAtMs > now)
+    return `${e.state === "waiting" ? "ממתין לחידוש" : "לא זמין כרגע"}. למה: ${why} יחזור להיות פעיל ב־${fmtWhen(e.resetAtMs)} לפי שעון המכשיר (${formatCountdown(e.resetAtMs - now)}), לפי זמן שהספק עצמו ציין.`;
+  return `לא זמין כרגע. למה: ${why} הספק לא מפרסם זמן חידוש מדויק, לכן אין זמן חזרה מדויק להציג. כשל אחרון: ${e.at ? fmtWhen(e.at) : "לא ידוע"}. בדיקה אוטומטית הבאה: ${e.nextRecheckAt > now ? fmtWhen(e.nextRecheckAt) : "בבקשה הבאה"}.${stale}`;
+}
+export function describeQuotaLine(quota, now = Date.now()) {
+  if (!quota) return "";
+  const source = quota.source === "endpoint" ? "נמדד מהחשבון שלך" : "נמדד מכותרות התשובה של הספק";
+  const amount = quota.remaining !== null && quota.limit !== null
+    ? `נותרו ${quota.remaining} מתוך ${quota.limit} ${quota.unit}${quota.window ? ` ${quota.window}` : ""}${quota.used !== null ? ` (נוצלו ${quota.used})` : ""}`
+    : quota.remaining !== null ? `נותרו ${quota.remaining} ${quota.unit}${quota.window ? ` ${quota.window}` : ""}`
+    : quota.limit !== null ? `המגבלה ${quota.limit} ${quota.unit}${quota.window ? ` ${quota.window}` : ""}` : "";
+  const reset = quota.resetAtMs > now ? `; מתחדש ב־${fmtWhen(quota.resetAtMs)} (${formatCountdown(quota.resetAtMs - now)})` : "";
+  const at = quota.at ? `; נמדד ב־${fmtWhen(quota.at)}` : "";
+  return `${quota.label}: ${amount}${reset} (${source}${at}).`;
+}
 const CATALOG_ID = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,95}(?:\/[A-Za-z0-9][A-Za-z0-9_.-]{0,95})?$/;
 const legalModel = (p, model) => p === "modelscope" ? isCommunityModel(model) : p === "classic" ? CLASSIC_MODELS.includes(model)
   : p === "pollinations" ? typeof model === "string" && CATALOG_ID.test(model) && model.includes("/") && !/^(?:community|agent)\//i.test(model) && !NON_CHAT.test(model)
@@ -513,6 +705,9 @@ const cleanSettings = (raw, includeTabKeys = true) => {
   // 2026-12-19): deterministic checks + strongest approved model review.
   // Default ON; toggleable in advanced settings.
   qaAutoReview: raw.qaAutoReview !== false,
+  // Last-known provider/model availability+quota (no key values), synced
+  // with settings so another device shows the same exact status.
+  providerStatus: cleanProviderStatus(raw.providerStatus || statusStore),
   localLast: raw.localLast === true,
   orderVersion: Number.isInteger(raw.orderVersion) ? raw.orderVersion : 0
   };
@@ -546,6 +741,7 @@ export function legacyAiSettingsPresent() {
   try { return Boolean(localStorage.getItem(LEGACY_SETTINGS_KEY)); } catch { return false; }
 }
 export function saveAiSettings(patch = {}) {
+  if (patch.providerStatus) restoreProviderStatus(patch.providerStatus);
   const merged = cleanSettings({ ...loadAiSettings(), ...patch });
   try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(cleanSettings(merged, false))); memorySettings = undefined; }
   catch { memorySettings = merged; }
@@ -865,7 +1061,92 @@ export async function checkOpenRouterQuota(key, signal) {
   if (!orCount(quota?.used) || !orCount(quota?.limit)) return null;
   const remaining = Math.max(0, quota.limit - quota.used);
   if (quota.remaining !== undefined && quota.remaining !== remaining) return null;
+  const resetAtMs = orNextUtcDay();
+  recordStatus("openrouter", "", { state: remaining > 0 ? "available" : "waiting",
+    reason: remaining > 0 ? "המכסה היומית החינמית פעילה." : "המכסה היומית החינמית נוצלה במלואה.",
+    kind: remaining > 0 ? "" : "account_quota", httpStatus: 200,
+    resetAtMs: remaining > 0 ? 0 : resetAtMs, resetExact: remaining === 0,
+    nextRecheckAt: resetAtMs, checkedAt: Date.now(),
+    quotas: [{ label: "בקשות חינמיות", unit: "בקשות", window: "ליום", source: "endpoint",
+      used: quota.used, limit: quota.limit, remaining, resetAtMs, at: Date.now() }] });
   return { used: quota.used, limit: quota.limit, remaining };
+}
+
+// Refresh measured quotas without consuming translation quota. Only
+// OpenRouter (/key) and Pollinations Quest (/account/balance) expose a
+// balance endpoint; the Quest key used here must have NO account permissions
+// (attestation), so its balance read is expected to be denied - we say that
+// plainly instead of asking for a broader key. Other providers publish no
+// quota endpoint: their numbers come from response headers on every request.
+export async function refreshProviderQuotas(settings = loadAiSettings(), signal) {
+  const results = {};
+  const now = Date.now();
+  for (const provider of AI_CLOUD_PROVIDERS) {
+    const config = resolveAiConfig(settings, provider);
+    if (provider === "classic") {
+      recordStatus(provider, config.model, { state: "unavailable", kind: "classic_unavailable", httpStatus: 400,
+        reason: "הספק דוחה את המודל (HTTP 400) והמסלול הישן מושהה מצד הספק; אפשר רק בדיקת דוגמה.",
+        resetAtMs: 0, resetExact: false, nextRecheckAt: now + 86400000, checkedAt: now });
+      results[provider] = "paused";
+      continue;
+    }
+    if (Object.hasOwn(AI_KEY_LINKS, provider) && provider !== "ovh" && !config.key) {
+      recordStatus(provider, config.model, { state: "key", kind: "config",
+        reason: `חסר מפתח ${AI_LABELS[provider]}; בלי מפתח אין מכסה למדוד. הוסף מפתח חינמי כדי להפעיל.`,
+        resetAtMs: 0, resetExact: false, nextRecheckAt: 0, checkedAt: now });
+      results[provider] = "key";
+      continue;
+    }
+    if (provider === "openrouter") {
+      try {
+        const quota = await checkOpenRouterQuota(config.key, signal);
+        results[provider] = quota ? "measured" : "unknown";
+        if (!quota) recordStatus(provider, config.model, { checkedAt: Date.now() });
+      } catch (err) { recordRouteFailure(provider, config.model, err); results[provider] = "error"; }
+      continue;
+    }
+    if (provider === "pollinations") {
+      try {
+        const data = await requestJson(`${POLL_BASE}/account/balance`, {
+          headers: { Authorization: `Bearer ${config.key}` }, signal, cache: "no-store"
+        }, "בדיקת יתרת Pollinations Quest");
+        const balance = Number(data?.accountBalance?.tier ?? data?.balance);
+        if (Number.isFinite(balance) && balance >= 0) {
+          recordStatus(provider, config.model, { state: balance > 0 ? "available" : "waiting",
+            reason: balance > 0 ? "יש יתרת Pollen חינמית." : "יתרת ה־Pollen החינמית נגמרה; צריך לחכות לחידוש או להשלים משימות בלוח הבקרה.",
+            kind: balance > 0 ? "" : "account_quota", httpStatus: 200, resetAtMs: 0, resetExact: false,
+            nextRecheckAt: now + 3600000, checkedAt: Date.now(),
+            quotas: [{ label: "יתרת Pollen", unit: "Pollen", window: "", source: "endpoint",
+              used: null, limit: null, remaining: balance, resetAtMs: 0, at: Date.now() }] });
+          results[provider] = "measured";
+        } else { recordStatus(provider, config.model, { checkedAt: Date.now() }); results[provider] = "unknown"; }
+      } catch (err) {
+        if (err?.status === 403 || err?.status === 401) {
+          // Expected for a no-account-permissions Quest key: do not mark the
+          // provider unavailable over a balance read it was never allowed.
+          const prev = getProviderStatus(provider);
+          recordStatus(provider, config.model, { state: prev?.state || "unknown",
+            reason: "היתרה לא ניתנת לקריאה מהמפתח הזה, כי הוא חייב להיות בלי הרשאות חשבון (כך האתר מוודא שהוא חינמי בלבד). היתרה המדויקת מוצגת בלוח הבקרה של Pollinations; אל תוסיף הרשאות חשבון למפתח.",
+            kind: prev?.kind || "", httpStatus: prev?.httpStatus || 0,
+            resetAtMs: prev?.resetAtMs || 0, resetExact: prev?.resetExact || false,
+            nextRecheckAt: now + 86400000, checkedAt: Date.now() });
+          results[provider] = "balance-not-readable";
+        } else { recordRouteFailure(provider, config.model, err); results[provider] = "error"; }
+      }
+      continue;
+    }
+    // No quota endpoint: keep last measured headers, stamp the check, and
+    // surface a persisted OVH anonymous long quota with its exact return.
+    const ovhError = provider === "ovh" && !config.key ? ovhQuotaError(config.model) : null;
+    if (ovhError) { recordRouteFailure(provider, config.model, ovhError); results[provider] = "waiting"; continue; }
+    const prev = getProviderStatus(provider);
+    recordStatus(provider, config.model, { state: prev?.state || "unknown", reason: prev?.reason || "",
+      kind: prev?.kind || "", httpStatus: prev?.httpStatus || 0, resetAtMs: prev?.resetAtMs || 0,
+      resetExact: prev?.resetExact || false, nextRecheckAt: prev?.nextRecheckAt || 0,
+      at: prev?.at || now, checkedAt: Date.now() });
+    results[provider] = "headers-only";
+  }
+  return results;
 }
 
 const LOCAL_OPTIONS = Object.freeze({ sourceLanguage: "en", targetLanguage: "he" });
@@ -1511,7 +1792,104 @@ const FEM_FORMS = new Set(GENDER_PAIRS.map(([, f]) => f));
 const heWords = (he) => String(he || "").match(/[א-ת][א-ת׳'"]*/g) || [];
 const numbersOf = (text) => (String(text || "").match(/\d+(?:[.,:]\d+)*/g) || [])
   .map((n) => n.replace(",", ".").replace(/\.0+$/, ""));
-export function qaCheckLine({ en = "", he = "", dur = 0, bible = null, speaker = "" } = {}) {
+
+// Second-person morphology (Meir's exact miss, 2026-12-19: "אין צורך שתגיע
+// עד כדי כך" to a female addressee passed QA with "אין הערות"). Masculine ->
+// feminine paradigm for common verbs, adjectives and imperatives; the
+// reverse map is derived. Prefixes (ש/ו/כש/ל/מ/ב/ה) are preserved.
+export const SECOND_PERSON_MASC_TO_FEM = Object.freeze({
+  "תגיע":"תגיעי","תלך":"תלכי","תבוא":"תבואי","תעשה":"תעשי","תראה":"תראי","תדע":"תדעי",
+  "תוכל":"תוכלי","תרצה":"תרצי","תאמר":"תאמרי","תגיד":"תגידי","תחשוב":"תחשבי","תבין":"תביני",
+  "תשמע":"תשמעי","תיקח":"תיקחי","תיתן":"תיתני","תשים":"תשימי","תצא":"תצאי","תיכנס":"תיכנסי",
+  "תחזור":"תחזרי","תישאר":"תישארי","תתחיל":"תתחילי","תסיים":"תסיימי","תהיה":"תהיי","תאכל":"תאכלי",
+  "תשתה":"תשתי","תישן":"תישני","תרוץ":"תרוצי","תעמוד":"תעמדי","תשב":"תשבי","תקום":"תקומי",
+  "תיפול":"תיפלי","תאהב":"תאהבי","תשנא":"תשנאי","תזכור":"תזכרי","תשכח":"תשכחי","תאמין":"תאמיני",
+  "תרגיש":"תרגישי","תנסה":"תנסי","תפסיק":"תפסיקי","תמשיך":"תמשיכי","תעזור":"תעזרי","תביא":"תביאי",
+  "תשלח":"תשלחי","תקרא":"תקראי","תכתוב":"תכתבי","תדבר":"תדברי","תקשיב":"תקשיבי","תסתכל":"תסתכלי",
+  "תחכה":"תחכי","תמהר":"תמהרי","תיזהר":"תיזהרי","תירגע":"תירגעי","תבכה":"תבכי","תצחק":"תצחקי",
+  "תחייך":"תחייכי","תכעס":"תכעסי","תפחד":"תפחדי","תדאג":"תדאגי","תשתוק":"תשתקי","תצעק":"תצעקי",
+  "תלחש":"תלחשי","תנשק":"תנשקי","תחבק":"תחבקי","תיגע":"תיגעי","תמות":"תמותי","תחיה":"תחיי",
+  "תלמד":"תלמדי","תעבוד":"תעבדי","תשחק":"תשחקי","תנצח":"תנצחי","תפסיד":"תפסידי","תבחר":"תבחרי",
+  "תחליט":"תחליטי","תשאל":"תשאלי","תענה":"תעני","תסביר":"תסבירי","תשמור":"תשמרי","תפתח":"תפתחי",
+  "תסגור":"תסגרי","תלבש":"תלבשי","תוריד":"תורידי","תרים":"תרימי","תזוז":"תזוזי","תתקרב":"תתקרבי",
+  "תתרחק":"תתרחקי","תסתובב":"תסתובבי","תתעורר":"תתעוררי","תירדם":"תירדמי","תתלבש":"תתלבשי",
+  "מוכן":"מוכנה","בטוח":"בטוחה","עייף":"עייפה","רעב":"רעבה","שמח":"שמחה","עצוב":"עצובה",
+  "יכול":"יכולה","צריך":"צריכה","יודע":"יודעת","אוהב":"אוהבת","חושב":"חושבת","מבין":"מבינה",
+  "הולך":"הולכת","בא":"באה","נראה":"נראית","מרגיש":"מרגישה","זוכר":"זוכרת","שוכח":"שוכחת",
+  "מאמין":"מאמינה","מתכוון":"מתכוונת","עומד":"עומדת","יושב":"יושבת","חוזר":"חוזרת","נשאר":"נשארת",
+  "מתחיל":"מתחילה","מסיים":"מסיימת","צודק":"צודקת","כועס":"כועסת","פוחד":"פוחדת","דואג":"דואגת",
+  "עסוק":"עסוקה","פנוי":"פנויה","בריא":"בריאה","חזק":"חזקה","חלש":"חלשה","טוב":"טובה","רע":"רעה",
+  "גדול":"גדולה","קטן":"קטנה","צעיר":"צעירה","מבוגר":"מבוגרת","נשוי":"נשואה","רווק":"רווקה",
+  "מאוהב":"מאוהבת","מופתע":"מופתעת","מבולבל":"מבולבלת","עצבני":"עצבנית","רגוע":"רגועה",
+  "לך":"לכי","בוא":"בואי","עשה":"עשי","ראה":"ראי","חכה":"חכי","עצור":"עצרי","הקשב":"הקשיבי",
+  "הסתכל":"הסתכלי","שב":"שבי","קום":"קומי","צא":"צאי","היכנס":"היכנסי","חזור":"חזרי","הישאר":"הישארי",
+  "התחל":"התחילי","סיים":"סיימי","אכול":"אכלי","שתה":"שתי","רוץ":"רוצי","עמוד":"עמדי","קח":"קחי",
+  "תן":"תני","שים":"שימי","היזהר":"היזהרי","שתוק":"שתקי","דבר":"דברי","קרא":"קראי","כתוב":"כתבי",
+  "שאל":"שאלי","ענה":"עני","נסה":"נסי","הפסק":"הפסיקי","המשך":"המשיכי","עזור":"עזרי","הבא":"הביאי",
+  "שלח":"שלחי","בחר":"בחרי","החלט":"החליטי","אתה":"את"
+});
+const SECOND_PERSON_FEM_TO_MASC = Object.freeze(Object.fromEntries(
+  Object.entries(SECOND_PERSON_MASC_TO_FEM).map(([m, f]) => [f, m])));
+const splitHebrewPrefix = (token) => {
+  const m = token.match(/^(וש|כש|ש|ו|ל|מ|ב|ה)([א-ת][א-ת׳'"]*)$/);
+  return m ? [m[1], m[2]] : ["", token];
+};
+// Find second-person forms that disagree with the known addressee gender.
+export function secondPersonGenderIssues(he, addresseeGender) {
+  if (!["masculine", "feminine"].includes(addresseeGender)) return [];
+  const table = addresseeGender === "feminine" ? SECOND_PERSON_MASC_TO_FEM : SECOND_PERSON_FEM_TO_MASC;
+  const issues = [];
+  for (const token of heWords(he)) {
+    const [prefix, bare] = splitHebrewPrefix(token);
+    const fixed = table[bare] || (!prefix ? table[token] : null);
+    if (fixed && bare !== fixed)
+      issues.push({ token, fixed: prefix + fixed,
+        detail: addresseeGender === "feminine"
+          ? `פנייה לנקבה עם צורת זכר "${token}"; צריך "${prefix + fixed}"`
+          : `פנייה לזכר עם צורת נקבה "${token}"; צריך "${prefix + fixed}"` });
+  }
+  return issues;
+}
+export function fixSecondPersonGender(he, addresseeGender) {
+  let dst = String(he || "");
+  for (const issue of secondPersonGenderIssues(dst, addresseeGender))
+    dst = dst.replace(new RegExp(`(?<![א-ת])${issue.token}(?![א-ת])`, "g"), issue.fixed);
+  return dst;
+}
+// Infer who is spoken TO: vocative bible name in this or the previous line,
+// speaker alternation against bible genders, or the Hebrew pronoun itself.
+export function inferAddresseeGender({ en = "", he = "", speaker = "", context = [], bible = null } = {}) {
+  const entries = cleanTranslationBible(bible).entries.filter((e) => e.kind === "person" && e.gender !== "unknown");
+  const bySource = new Map(entries.map((e) => [e.source.toLowerCase(), e]));
+  const vocativeIn = (textEn, textHe) => {
+    for (const entry of entries) {
+      const name = entry.source.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      if (new RegExp(`(^|[,!?]\s*)${name}\s*[,!?]`, "i").test(textEn)
+          || new RegExp(`(^|[,!?]\s*)${entry.hebrew}\s*[,!?]`).test(textHe)) return entry.gender;
+    }
+    return "";
+  };
+  const own = vocativeIn(String(en), String(he));
+  if (own) return own;
+  const lines = Array.isArray(context) ? context : [];
+  for (let i = lines.length - 1; i >= 0; i--) {
+    const line = lines[i] || {};
+    const voc = vocativeIn(String(line.en || ""), String(line.he || ""));
+    if (voc) return voc;
+    if (line.speaker && speaker && line.speaker !== speaker) {
+      const entry = bySource.get(String(line.speaker).toLowerCase());
+      if (entry) return entry.gender;
+    }
+  }
+  if (/(^|\s)אתה(\s|$)/.test(he)) return "masculine";
+  // את is also the object marker (את זה / את הספר) - only a pronoun when it
+  // opens the clause or precedes a feminine adjective/participle.
+  if (/(^|[,!?]\s*)את\s+(מוכנה|בטוחה|צריכה|יכולה|יודעת|הולכת|באה|נראית|מרגישה|עייפה|שמחה|עצובה|עסוקה|פנויה|צודקת|כועסת|פוחדת|דואגת|חוזרת|נשארת|מתחילה|מסיימת|אוהבת|חושבת|מבינה|זוכרת|שוכחת|מאמינה|מתכוונת|עומדת|יושבת)(\s|$)/.test(he)
+      || /(^|[,!?]\s*)את\s*$/.test(he)) return "feminine";
+  return "unknown";
+}
+
+export function qaCheckLine({ en = "", he = "", dur = 0, bible = null, speaker = "", addresseeGender = "", context = [] } = {}) {
   const issues = [];
   const add = (category, severity, detail) => issues.push({ category, severity, detail });
   const src = String(en || "").trim(), dst = String(he || "").trim();
@@ -1520,6 +1898,10 @@ export function qaCheckLine({ en = "", he = "", dur = 0, bible = null, speaker =
   // Gender: slash forms never allowed.
   if (/(?:את\/ה|הוא\/היא|אתה\/את|שלו\/שלה|לו\/לה|צריך\/ה|יכול\/ה)(?![א-ת])/.test(dst))
     add("gender", "error", "צורת מגדר עם לוכסן; צריך לבחור מגדר לפי ההקשר או לנסח בלי ציון מגדר");
+  const resolvedAddressee = ["masculine", "feminine"].includes(addresseeGender)
+    ? addresseeGender : inferAddresseeGender({ en: src, he: dst, speaker, context, bible });
+  for (const issue of secondPersonGenderIssues(dst, resolvedAddressee))
+    add("gender", "error", issue.detail);
   const words = heWords(dst);
   const hasMasc = words.some((w) => MASC_FORMS.has(w) && !FEM_FORMS.has(w));
   const hasFem = words.some((w) => FEM_FORMS.has(w) && !MASC_FORMS.has(w));
@@ -1608,9 +1990,26 @@ export function qaCheckLine({ en = "", he = "", dur = 0, bible = null, speaker =
 export function qaCheckLines(pairs, { bible = null } = {}) {
   return pairs.map((pair) => ({ i: pair.i, issues: qaCheckLine({ ...pair, bible }) }));
 }
+// Re-split an over-long subtitle line into two balanced lines (<=46 chars
+// each when possible) without changing a word. Returns the input unchanged
+// when no split fits.
+export function splitLongSubtitleLine(he, max = 46) {
+  const text = String(he || "").trim();
+  const lines = text.split("\n").map((l) => l.trim()).filter(Boolean);
+  if (lines.length !== 1 || lines[0].length <= max) return text;
+  const words = lines[0].split(/\s+/);
+  let best = null;
+  for (let i = 1; i < words.length; i++) {
+    const a = words.slice(0, i).join(" "), b = words.slice(i).join(" ");
+    if (a.length > max || b.length > max) continue;
+    const score = Math.abs(a.length - b.length);
+    if (!best || score < best.score) best = { a, b, score };
+  }
+  return best ? `${best.a}\n${best.b}` : text;
+}
 // Deterministic repairs only: punctuation force/spacing/doubling, ellipsis,
 // bidi controls, repeated word, bible name variant. Never invents content.
-export function qaAutoFixLine({ en = "", he = "", bible = null } = {}) {
+export function qaAutoFixLine({ en = "", he = "", bible = null, speaker = "", addresseeGender = "", context = [] } = {}) {
   const before = String(he || "");
   let dst = before.replace(/[\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]/g, "").trim();
   dst = fixHebrewTypography(dst);
@@ -1625,12 +2024,23 @@ export function qaAutoFixLine({ en = "", he = "", bible = null } = {}) {
     if (!sourceMentions(enLower, entry.source.toLowerCase()) || dst.includes(entry.hebrew)) continue;
     const variant = heWords(dst).find((t) => t.length >= 2
       && skeletonSimilarity(hebrewTokenSkeleton(t), hebrewTokenSkeleton(entry.hebrew)) >= 0.6);
-    if (variant) dst = dst.replace(variant, entry.hebrew);
+    if (variant) {
+      // Preserve a grammatical prefix (ל/ב/מ/ש/ו/ה) glued to the variant:
+      // להימגאמי -> להימאגאמי, never dropping the ל.
+      const prefix = variant.length > entry.hebrew.length - 2
+        && /^[לבמשוה]/.test(variant) && !variant.startsWith(entry.hebrew.slice(0, 2))
+        ? variant[0] : "";
+      dst = dst.replace(variant, prefix + entry.hebrew);
+    }
   }
+  const resolvedAddressee = ["masculine", "feminine"].includes(addresseeGender)
+    ? addresseeGender : inferAddresseeGender({ en: src, he: dst, speaker, context, bible });
+  dst = fixSecondPersonGender(dst, resolvedAddressee);
+  dst = splitLongSubtitleLine(dst);
   const fixes = [];
   if (dst !== before) {
-    const beforeIssues = qaCheckLine({ en, he: before, bible });
-    const afterKinds = new Set(qaCheckLine({ en, he: dst, bible }).map((x) => x.category + x.detail));
+    const beforeIssues = qaCheckLine({ en, he: before, bible, speaker, addresseeGender: resolvedAddressee, context });
+    const afterKinds = new Set(qaCheckLine({ en, he: dst, bible, speaker, addresseeGender: resolvedAddressee, context }).map((x) => x.category + x.detail));
     for (const issue of beforeIssues)
       if (!afterKinds.has(issue.category + issue.detail) && !fixes.includes(issue.category))
         fixes.push(issue.category);
@@ -1648,7 +2058,11 @@ const QA_REVIEW_SCHEMA = {
       required: ["i", "he"] } },
     uncertain: { type: "ARRAY", items: { type: "OBJECT",
       properties: { i: { type: "INTEGER" }, reason: { type: "STRING" } },
-      required: ["i", "reason"] } }
+      required: ["i", "reason"] } },
+    names: { type: "ARRAY", items: { type: "OBJECT",
+      properties: { source: { type: "STRING" }, hebrew: { type: "STRING" },
+        gender: { type: "STRING" }, kind: { type: "STRING" } },
+      required: ["source", "hebrew"] } }
   },
   required: ["corrections"]
 };
@@ -1676,7 +2090,14 @@ function parseQaReview(raw, pairs) {
       if (expected.has(i) && typeof row?.reason === "string" && row.reason.trim())
         uncertain.push({ i, reason: row.reason.trim().slice(0, 200) });
     }
-    return { corrections, uncertain };
+    const names = (Array.isArray(parsed.names) ? parsed.names : []).flatMap((row) => {
+      const source = String(row?.source || "").trim().slice(0, 80);
+      const hebrew = String(row?.hebrew || "").trim().slice(0, 80);
+      return source && /[א-ת]/.test(hebrew) ? [{ source, hebrew,
+        gender: ["masculine", "feminine"].includes(row?.gender) ? row.gender : "unknown",
+        kind: ["person", "place", "term"].includes(row?.kind) ? row.kind : "person" }] : [];
+    });
+    return { corrections, uncertain, names };
   }
   // Salvage correction objects from a malformed reply.
   for (const m of clean.matchAll(/"i"\s*:\s*(\d+)\s*,\s*"he"\s*:\s*"((?:[^"\\]|\\.)*)"/g)) {
@@ -1684,7 +2105,7 @@ function parseQaReview(raw, pairs) {
   }
   if (!corrections.length && !/"corrections"\s*:\s*\[\s*\]/.test(clean))
     throw new AiRequestError("מודל הביקורת לא החזיר תשובה תקינה.", { kind: "bad_response", retryable: true });
-  return { corrections, uncertain };
+  return { corrections, uncertain, names: [] };
 }
 // Model review pass: strongest approved model re-reads EN+HE pairs with the
 // bible and returns ONLY corrections (with reason codes) + uncertain lines.
@@ -1695,13 +2116,18 @@ export async function reviewTranslationBatch({ pairs, opts = {}, signal, config 
   validateAiConfig(config);
   if (config.provider === "local" || config.provider === "classic")
     throw new AiRequestError("ביקורת איכות דורשת מודל ענן מאושר.", { kind: "config" });
-  if (!pairs.length) return { corrections: [], uncertain: [] };
+  if (!pairs.length) return { corrections: [], uncertain: [], names: [] };
   const bibleEntries = cleanTranslationBible(opts.translationBible).entries;
   const system = [
     "You are a strict Hebrew subtitle QA reviewer. You receive English source lines with their Hebrew translations, the project translation_bible (binding name spellings and character genders), and neighboring context.",
-    "Check EVERY line for: (1) gender - masculine/feminine agreement for speaker, addressee and each referenced character, independently; never slash forms; when gender is truly unknown the Hebrew must not assert it. (2) punctuation - correct Israeli Hebrew punctuation, question keeps ?, exclamation keeps its force, no space before punctuation, no doubled punctuation, … for trailing off. (3) name - translation_bible spelling exactly, one spelling all project. (4) faithfulness - nothing added, omitted, softened or changed; numbers, negations, names and who did what to whom exact. (5) naturalness - natural correct Israeli Hebrew, idioms localized, no English leftovers, no repeated words. (6) readability - at most 2 lines, readable length for the duration. (7) bidi - punctuation in logical order, balanced quotes and parentheses.",
+    "Check EVERY line for: (1) gender - explicitly verify EVERY second-person form (שתגיע/תגיע/תלך/תבוא, אתה/את, imperatives, adjectives) against the ADDRESSEE gender from bible, vocatives and dialogue flow; שתגיע to a woman is an error, correct is שתגיעי (or natural שתלכי); תלכי to a man is an error, correct is תלך. Also speaker and referenced-character gender - masculine/feminine agreement for speaker, addressee and each referenced character, independently; never slash forms; when gender is truly unknown the Hebrew must not assert it. (2) punctuation - correct Israeli Hebrew punctuation, question keeps ?, exclamation keeps its force, no space before punctuation, no doubled punctuation, … for trailing off. (3) name - translation_bible spelling exactly, one spelling all project. (4) faithfulness - nothing added, omitted, softened or changed; numbers, negations, names and who did what to whom exact. (5) naturalness/register - natural correct Israeli Hebrew with slang/register fitting the scene (youth/anime dialogue should sound like real spoken Israeli Hebrew, not literal translation); rephrase when a literal rendering sounds unnatural, e.g. prefer את לא צריכה ללכת עד כדי כך over a stiff literal form, while keeping meaning exact. No English leftovers, no repeated words. (6) readability - at most 2 lines, readable length for the duration. (7) bidi - punctuation in logical order, balanced quotes and parentheses.",
     "Return ONLY lines that are actually wrong, as corrections with the full corrected Hebrew line and reason codes from: gender, punctuation, name, faithfulness, naturalness, readability, bidi. Do NOT return correct lines. Do NOT rewrite a line just to prefer another style; only fix real errors. If a line's gender cannot be determined from source, bible or context and the Hebrew asserts one, either rephrase naturally without asserting gender (correction, reason gender) or list it under uncertain with a short Hebrew reason. Never invent facts not in the source.",
-    'Return only valid JSON: {"corrections":[{"i":0,"he":"התרגום המתוקן","reasons":["gender"]}],"uncertain":[{"i":1,"reason":"סיבה קצרה"}]}. No explanations or Markdown.'
+    'Return only valid JSON: {"corrections":[{"i":0,"he":"התרגום המתוקן","reasons":["gender"]}],"uncertain":[{"i":1,"reason":"סיבה קצרה"}]}. No explanations or Markdown.',
+    ...(opts.adjudicate ? [
+      "ADJUDICATION PASS: each line carries a problem found by a first reviewer or by deterministic checks, and some carry a proposed correction that was rejected with the rejection reason. Resolve EVERY line yourself: return a correction for every line that needs any change, fixing the stated problem and the rejection reason. Do not return uncertain unless the source itself is genuinely ambiguous in a way no natural Hebrew phrasing can avoid.",
+      "Gender unclear: decide from speaker, context and bible; if still ambiguous, rewrite naturally so Hebrew does not assert gender (never slash forms). Name not in bible or spelling variant: choose ONE Hebrew spelling, use it in the correction, and also return it under names as {source, hebrew, gender, kind} so it is added to the project bible and applied project-wide. Line longer than 46 chars or CPS too high: shorten the phrasing preserving all meaning, names, numbers and negations, at most 2 lines of 46 chars.",
+      'Adjudication JSON may also include "names":[{"source":"Himagami","hebrew":"הימאגאמי","gender":"unknown","kind":"person"}].'
+    ] : [])
   ].join("\n");
   const payload = {
     ...(opts.title ? { title: String(opts.title).slice(0, 500) } : {}),
@@ -1709,6 +2135,8 @@ export async function reviewTranslationBatch({ pairs, opts = {}, signal, config 
     ...(opts.glossary ? { glossary: String(opts.glossary).slice(0, 6000) } : {}),
     review_these_lines: pairs.map((p) => ({ i: Number(p.i), en: p.en, he: p.he,
       ...(p.dur ? { dur: p.dur } : {}), ...(p.speaker ? { speaker: p.speaker } : {}),
+      ...(p.problem ? { problem: String(p.problem).slice(0, 600) } : {}),
+      ...(p.proposed ? { proposed_correction: String(p.proposed).slice(0, 600) } : {}),
       ...(p.context ? { context: p.context } : {}) }))
   };
   const raw = await callFreeChat(system, JSON.stringify(payload), config, signal,
@@ -1933,6 +2361,7 @@ async function callFreeChat(systemPrompt, userPrompt, config, signal, { beforeCl
   catch (err) {
     if (err?.kind === "model_gone") modelBackoffUntil.set(id, Date.now() + 600000);
     if (err instanceof AiRequestError) err.stage = "preflight";
+    if (!signal?.aborted) recordRouteFailure(provider, model, err);
     throw err;
   }
   signal?.throwIfAborted();
@@ -1976,7 +2405,10 @@ async function callFreeChat(systemPrompt, userPrompt, config, signal, { beforeCl
         } : {}), messages: [
         { role: "system", content: systemPrompt }, { role: "user", content: userPrompt }
       ] })
-    }, aiModelLabel(config), provider === "ovh" ? (responseHeaders, status) => recordOvhQuota(model, responseHeaders, status) : undefined, timeoutMs).catch((err) => {
+    }, aiModelLabel(config), (responseHeaders, status) => {
+      captureQuotaHeaders(provider, model, responseHeaders, status);
+      if (provider === "ovh") recordOvhQuota(model, responseHeaders, status);
+    }, timeoutMs).catch((err) => {
       const modelQuota = provider === "ovh" && err?.status === 429 && ovhQuotaError(model);
       if (modelQuota) throw modelQuota;
       if (err?.status === 429 && isTabKeyProvider(provider)) err.directQuota = true;
@@ -1990,6 +2422,7 @@ async function callFreeChat(systemPrompt, userPrompt, config, signal, { beforeCl
   let json;
   try { json = await postChat(provider === "classic" && !pinnedModel && classicSessionModelFix.get(model) || model); }
   catch (err) {
+    if (!signal?.aborted && !(provider === "classic" && err?.invalidModel === true)) recordRouteFailure(provider, model, err);
     if (provider === "classic" && err?.kind === "classic_unavailable") {
       classicDownAt = Date.now(); classicPauseError = err; throw err;
     }
@@ -2030,7 +2463,12 @@ async function callFreeChat(systemPrompt, userPrompt, config, signal, { beforeCl
   const text = provider === "gemini" ? (Array.isArray(parts) ? parts.filter(part => part?.thought !== true && typeof part?.text === "string").map(part => part.text).join("") : "")
     : provider === "cohere" ? (Array.isArray(cohereParts) ? cohereParts.filter(part => typeof part?.text === "string").map(part => part.text).join("") : "")
     : json?.choices?.[0]?.message?.content;
-  if (typeof text !== "string" || !text.trim()) throw new AiRequestError(`${aiModelLabel(config)}: התקבלה תגובה ללא תרגום.`, { kind: "bad_response", retryable: true });
+  if (typeof text !== "string" || !text.trim()) {
+    const err = new AiRequestError(`${aiModelLabel(config)}: התקבלה תגובה ללא תרגום תקין (JSON/תוכן לא תקין).`, { kind: "bad_response", retryable: true });
+    recordRouteFailure(provider, model, err);
+    throw err;
+  }
+  recordRouteSuccess(provider, model);
   return text.trim();
 }
 

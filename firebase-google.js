@@ -20,7 +20,8 @@ const codes = Object.freeze({
 export function createFirebaseGoogleSignin(config) {
   if (!configuredFirebase(config)) throw new FirebaseError(400,'INVALID_ARGUMENT');
   const {apiKey,projectId} = config;
-  const app = initializeApp({apiKey,projectId,authDomain:`${projectId}.firebaseapp.com`},'MeirSubStudioGoogle');
+  const authDomain = /^[a-z0-9.-]+\.firebaseapp\.com$/.test(config.authDomain || '') ? config.authDomain : `${projectId}.firebaseapp.com`;
+  const app = initializeApp({apiKey,projectId,authDomain},'MeirSubStudioGoogle');
   const auth = initializeAuth(app,{persistence:inMemoryPersistence});
   return async (signal) => {
     try {

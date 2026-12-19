@@ -6,7 +6,7 @@ import {
   analyzeSubtitlesQa, isAssSource, parseAssDocument, exportAssDocument, isHebrewDialogue, cueDisplayDirection, cueReadingMetrics, subtitleReadingLimit, countSubtitleChars,
   looksUntranslatedEnglish, isPreservedRomaji, findPreservedRomaji, findMissingAssDialogue, QA_LINE_LIMIT, QA_MIN_DURATION, QA_MAX_DURATION, QA_MAX_AUTO_OVERLAP, qaLineWrap
 } from "./subtitle-engine.js";
-import { loadAiSettings, saveAiSettings, resetRecommendedAiSettings, translateProjectCues as translateCueBatch, prepareTranslationScene, testAiConnection, checkOpenRouterQuota, describeOpenRouterQuota, validateAiConfig, AI_MODELS, AI_KEY_LINKS, AI_LABELS, checkFreeCloudConfig, legacyAiSettingsPresent, MODEL_NOTES, aiModelLabel, aiSelectionNotice, resolveAiConfig, buildTranslationPlan, buildRankedTranslationPlan, nextPlanStepIndex, fallbackFailureKind, sanitizeModelOrder, DEFAULT_MODEL_ORDER, MAX_MODEL_ORDER, fetchProviderModels, listAiCredentials, maskAiCredential, credentialRotationAllowed, isTabKeyProvider, setTabAiCredential, GEMINI_LOCAL_KEY, AI_CLOUD_PROVIDERS, DEFAULT_AI_CUSTOM_INSTRUCTIONS, migrateAiInstructions, CLASSIC_PROJECT_PAUSED, planStepBlockKind, deriveEstablishedNames, buildTranslationBible, bibleEstablishedNames, cleanTranslationBible, GROQ_LOCAL_KEY, sameModelRoutes, PROVIDER_QUOTA_INFO, providerCooldownUntil, modelTemporarilyUnavailable, providerCoolingDown, aiRouteLimit, qaCheckLine, qaAutoFixLine, reviewTranslationBatch, bibleVersion, QA_CATEGORIES } from "./translator-engine.js?v=1.8.50";
+import { loadAiSettings, saveAiSettings, resetRecommendedAiSettings, translateProjectCues as translateCueBatch, prepareTranslationScene, testAiConnection, checkOpenRouterQuota, describeOpenRouterQuota, validateAiConfig, AI_MODELS, AI_KEY_LINKS, AI_LABELS, checkFreeCloudConfig, legacyAiSettingsPresent, MODEL_NOTES, aiModelLabel, aiSelectionNotice, resolveAiConfig, buildTranslationPlan, buildRankedTranslationPlan, nextPlanStepIndex, fallbackFailureKind, sanitizeModelOrder, DEFAULT_MODEL_ORDER, MAX_MODEL_ORDER, fetchProviderModels, listAiCredentials, maskAiCredential, credentialRotationAllowed, isTabKeyProvider, setTabAiCredential, GEMINI_LOCAL_KEY, AI_CLOUD_PROVIDERS, DEFAULT_AI_CUSTOM_INSTRUCTIONS, migrateAiInstructions, CLASSIC_PROJECT_PAUSED, planStepBlockKind, deriveEstablishedNames, buildTranslationBible, bibleEstablishedNames, cleanTranslationBible, GROQ_LOCAL_KEY, sameModelRoutes, PROVIDER_QUOTA_INFO, PROVIDER_QUOTA_FACTS, getProviderStatus, getModelStatus, effectiveStatus, describeRouteStatus, describeQuotaLine, formatCountdown, refreshProviderQuotas, recordRouteFailure, providerCooldownUntil, modelTemporarilyUnavailable, providerCoolingDown, aiRouteLimit, qaCheckLine, qaAutoFixLine, inferAddresseeGender, reviewTranslationBatch, bibleVersion, QA_CATEGORIES } from "./translator-engine.js?v=1.8.51";
 import {
   BROWSER_MUX_SAFE_LIMIT_BYTES, triggerBlobDownload,
   muxMkvInBrowser, exportUnlimitedMkvMuxBundle
@@ -214,7 +214,10 @@ function buildSessionSnapshot() {
     ui: {
       drawerOpen: state.drawerOpen,
       autoFollow: state.autoFollow,
-      subVisible: state.subVisible
+      subVisible: state.subVisible,
+      approvals: (() => { try { return JSON.parse(localStorage.getItem("meir_substudio_approvals_v1") || "{}"); } catch { return {}; } })(),
+      batchSizes: (() => { try { return JSON.parse(localStorage.getItem("meir_substudio_batch_sizes_v1") || "{}"); } catch { return {}; } })(),
+      editingCueId: state.editingCueId || ""
     },
     aiContext: {
       bible: cleanTranslationBible(state.translationBible),
@@ -289,6 +292,14 @@ async function loadAutosave() {
       setDrawerOpen(snap.ui.drawerOpen === true);
       state.autoFollow = snap.ui.autoFollow !== false;
       state.subVisible = snap.ui.subVisible !== false;
+      try {
+        if (snap.ui.approvals && Object.keys(snap.ui.approvals).length)
+          localStorage.setItem(APPROVALS_KEY, JSON.stringify(snap.ui.approvals));
+        if (snap.ui.batchSizes && Object.keys(snap.ui.batchSizes).length)
+          localStorage.setItem("meir_substudio_batch_sizes_v1", JSON.stringify(snap.ui.batchSizes));
+      } catch {}
+      if (snap.ui.editingCueId && state.cues.some((c) => c.id === snap.ui.editingCueId))
+        state.editingCueId = snap.ui.editingCueId;
       $("btnDrawerAutoFollow")?.classList.toggle("active-soft", state.autoFollow);
       $("btnToggleSubVisible")?.classList.toggle("active-soft", state.subVisible);
     }
@@ -1497,6 +1508,8 @@ function recordProviderFailure(provider, failure, reason, extra = {}) {
   if (prev?.hard && !hard) return;
   providerFailures.set(provider, { failure, reason, hard, at: Date.now(),
     resetAtMs: extra.resetAtMs || 0, status: extra.status || 0, model: extra.model || "" });
+  recordRouteFailure(provider, extra.model || "", { kind: failure, message: reason,
+    status: extra.status || 0, resetAtMs: extra.resetAtMs || 0 });
   failedProviders.add(provider);
 }
 // Exact, actionable next step for every failure kind the runner records.
@@ -1744,8 +1757,9 @@ function renderApprovalPanel(settings = loadAiSettings(), opts = getCurrentAiTra
     const badge = document.createElement("span");
     badge.className = "badge ai-approval-badge";
     const failed = typeof failedProviders !== "undefined" && failedProviders.has(candidate.provider);
+    const waitingUntil = Math.max(getProviderStatus(candidate.provider)?.resetAtMs || 0, providerCooldownUntil(candidate.provider));
     badge.textContent = candidate.status === "key" ? "חסר מפתח"
-      : candidate.status === "unavailable" ? (checkbox.checked ? "מאושר · ממתין לחידוש" : "לא זמין כרגע")
+      : candidate.status === "unavailable" ? (waitingUntil > Date.now() ? "ממתין לחידוש" : "לא זמין כרגע")
       : failed ? "נכשל בהרצה האחרונה · ינוסה שוב בקבוצות קטנות"
       : checkbox.checked ? "מאושר להרצה" : "נדרש אישור";
     badge.classList.toggle("badge-ok", candidate.status === "ready" && checkbox.checked && !failed);
@@ -1757,14 +1771,68 @@ function renderApprovalPanel(settings = loadAiSettings(), opts = getCurrentAiTra
       reason.textContent = candidate.reason;
       row.append(reason);
     }
-    const quotaInfo = PROVIDER_QUOTA_INFO[candidate.provider];
-    if (quotaInfo) {
-      const quota = document.createElement("p");
-      quota.className = "small-note muted ai-approval-quota";
-      const until = providerCooldownUntil(candidate.provider);
-      quota.textContent = `מכסה וחידוש: ${quotaInfo}${until > Date.now()
-        ? ` כרגע בהמתנה עד ${new Date(until).toLocaleString("he-IL", { dateStyle: "medium", timeStyle: "short" })}; יחזור אוטומטית.` : ""}`;
-      row.append(quota);
+    // Exact availability + quota status (1.8.51): why unavailable, exactly
+    // when it returns (provider-stated only), measured quota, renewal.
+    const now = Date.now();
+    const stored = effectiveStatus(getProviderStatus(candidate.provider), now);
+    const until = providerCooldownUntil(candidate.provider);
+    const view = candidate.status === "key"
+      ? { ...(stored || {}), state: "key", reason: candidate.reason, quotas: stored?.quotas || [] }
+      : candidate.provider === "classic"
+        ? { ...(stored || {}), state: "unavailable", reason: candidate.reason, resetAtMs: 0, quotas: [] }
+        : candidate.status === "unavailable"
+          ? { ...(stored || {}), state: stored?.resetAtMs > now || until > now ? "waiting" : "unavailable",
+              reason: stored?.reason || candidate.reason,
+              resetAtMs: Math.max(stored?.resetAtMs || 0, until || 0), quotas: stored?.quotas || [] }
+          : !checkbox.checked && stored?.state !== "waiting" && stored?.state !== "unavailable"
+            ? { ...(stored || {}), state: "approval", reason: "הספק מוכן, אבל לא יקבל כתוביות עד שתסמן אותו.", quotas: stored?.quotas || [] }
+            : stored;
+    const statusLine = document.createElement("p");
+    statusLine.className = "small-note ai-approval-status";
+    statusLine.dataset.providerStatus = candidate.provider;
+    statusLine.textContent = `סטטוס: ${describeRouteStatus(view, now)}`;
+    if (view?.resetAtMs > now) {
+      const countdown = document.createElement("span");
+      countdown.className = "ai-status-countdown";
+      countdown.dataset.resetAt = String(view.resetAtMs);
+      countdown.textContent = ` ⏳ ${formatCountdown(view.resetAtMs - now)}`;
+      statusLine.append(countdown);
+    }
+    row.append(statusLine);
+    const facts = PROVIDER_QUOTA_FACTS[candidate.provider];
+    const measured = [...(view?.quotas || [])];
+    for (const model of candidate.models.slice(0, 3))
+      for (const q of getModelStatus(candidate.provider, model)?.quotas || [])
+        if (!measured.some((m) => m.label === q.label && m.window === q.window)) measured.push(q);
+    const quota = document.createElement("p");
+    quota.className = "small-note muted ai-approval-quota";
+    quota.textContent = measured.length
+      ? `מכסה: ${measured.map((q) => describeQuotaLine(q, now)).join(" ")} חידוש: ${facts.renewal}`
+      : `מכסה (מפורסם, נבדק ${facts.checked}): ${facts.published} חידוש: ${facts.renewal} עדיין אין מדידה מהחשבון שלך לספק הזה.`;
+    row.append(quota);
+    if (candidate.models.length && candidate.provider !== "local") {
+      const details = document.createElement("details");
+      details.className = "ai-approval-models";
+      const summaryEl = document.createElement("summary");
+      summaryEl.textContent = `סטטוס ומכסה לכל מודל (${candidate.models.length})`;
+      details.append(summaryEl);
+      for (const model of candidate.models) {
+        const entry = effectiveStatus(getModelStatus(candidate.provider, model), now);
+        const line = document.createElement("p");
+        line.className = "small-note muted ai-model-status";
+        line.dataset.modelStatus = `${candidate.provider}:${model}`;
+        const quotas = (entry?.quotas || []).map((q) => describeQuotaLine(q, now)).join(" ");
+        line.textContent = `${model}: ${entry ? describeRouteStatus(entry, now) : "עדיין לא נמדד; יתעדכן מהבקשה הראשונה למודל הזה."}${quotas ? ` מכסה: ${quotas}` : ""} חידוש: ${facts.renewal}`;
+        if (entry?.resetAtMs > now) {
+          const countdown = document.createElement("span");
+          countdown.className = "ai-status-countdown";
+          countdown.dataset.resetAt = String(entry.resetAtMs);
+          countdown.textContent = ` ⏳ ${formatCountdown(entry.resetAtMs - now)}`;
+          line.append(countdown);
+        }
+        details.append(line);
+      }
+      row.append(details);
     }
     if (candidate.failure?.hard) {
       const retry = document.createElement("button");
@@ -2242,11 +2310,31 @@ const QA_QUEUE_KEY = "meir_substudio_qa_queue_v1";
 let qaReviewController = null;
 const qaEnabled = () => loadAiSettings().qaAutoReview !== false
   && $("aiCheckQaReview")?.checked !== false;
-function qaCuePair(cue, idx) {
+function cueSpeaker(cue) {
   const at = cue.ass?.columns?.findIndex((col) => /^(?:actor|name)$/i.test(col));
+  return at >= 0 ? String(cue.ass.fields[at] || "").trim() : "";
+}
+function qaContextLines(idx) {
+  return [idx - 2, idx - 1, idx + 1].filter((j) => state.cues[j]).map((j) => ({
+    en: state.cues[j].original || "", he: state.cues[j].text || "", speaker: cueSpeaker(state.cues[j]) }));
+}
+function qaAddresseeGender(cue, idx) {
+  const gender = inferAddresseeGender({ en: cue.original || "", he: cue.text || "",
+    speaker: cueSpeaker(cue), context: qaContextLines(idx), bible: state.translationBible });
+  // Not stored on the cue: mutating cue fields here would break QA undo
+  // snapshot identity. Gender is recomputed from bible + context each time.
+  return gender;
+}
+function qaLineArgs(cue, idx, he = cue.text) {
+  return { en: cue.original || "", he, dur: Math.max(0, (cue.end || 0) - (cue.start || 0)),
+    bible: state.translationBible, speaker: cueSpeaker(cue),
+    addresseeGender: qaAddresseeGender(cue, idx), context: qaContextLines(idx) };
+}
+function qaCuePair(cue, idx) {
   return { i: idx, en: cue.original || "", he: cue.text || "",
     dur: Math.max(0, (cue.end || 0) - (cue.start || 0)),
-    speaker: at >= 0 ? String(cue.ass.fields[at] || "").trim() : "" };
+    speaker: cueSpeaker(cue), addresseeGender: qaAddresseeGender(cue, idx),
+    context: qaContextLines(idx) };
 }
 function markQaPending(cue) {
   cue.qaReview = { status: "pending", bibleVersion: bibleVersion(state.translationBible),
@@ -2256,7 +2344,7 @@ function markQaPending(cue) {
 // for the model review. Returns the (possibly fixed) Hebrew text.
 function qaCommitLine(cue, he, opts) {
   if (!qaEnabled()) return he;
-  const fixed = qaAutoFixLine({ en: cue.original || cue.text || "", he, bible: opts?.translationBible || state.translationBible });
+  const fixed = qaAutoFixLine({ ...qaLineArgs(cue, state.cues.indexOf(cue), he), en: cue.original || cue.text || "", bible: opts?.translationBible || state.translationBible });
   markQaPending(cue);
   if (fixed.changed) cue.qaReview.fixes = [...new Set([...(cue.qaReview.fixes || []), ...fixed.fixes])];
   return fixed.he;
@@ -2269,27 +2357,74 @@ function qaPendingCues() {
     && !((cue.qaReview?.status === "checked" || cue.qaReview?.status === "fixed")
       && cue.qaReview.bibleVersion === version));
 }
-function qaReportText(report) {
-  const cats = Object.entries(report.fixedByCategory)
+function qaUncertainGroup(reason) {
+  const r = String(reason || "");
+  if (/מגדר|זכר|נקבה|הוא|היא|אתה|את /.test(r)) return "זכר/נקבה לא ודאי";
+  if (/שם|Himagami|כתיב|תנ"ך/.test(r)) return "שמות וכתיב";
+  if (/46 תווים|קצב קריאה|שורות בכתובית|ארוכ/.test(r)) return "אורך וקריאות";
+  if (/בדיקה חוזרת/.test(r)) return "תיקון שנדחה בבדיקה חוזרת";
+  if (/שלילה|מספר|נשמט|נוסף|קצר בהרבה|ארוך בהרבה/.test(r)) return "נאמנות למקור";
+  if (/פיסוק|מרכאות|סוגריים|סימן/.test(r)) return "פיסוק וכיווניות";
+  return "אחר";
+}
+function qaReportHeadline(report) {
+  const cats = Object.entries(report.fixedByCategory || {})
     .filter(([, n]) => n > 0)
     .map(([cat, n]) => `${QA_CATEGORIES[cat] || cat}: ${n}`).join(" · ");
-  const lines = [`🔍 בדיקת איכות: נבדקו ${report.checked} שורות` +
-    (report.fixed ? `, תוקנו אוטומטית ${report.fixed} (${cats})` : ", לא נמצאו תיקונים") +
-    (report.pending ? `, ${report.pending} ממתינות לבדיקה כשתתחדש מכסה` : "") +
-    (report.uncertain.length ? `, ${report.uncertain.length} לא ודאיות` : "") + "."];
-  for (const u of report.uncertain.slice(0, 8))
-    lines.push(`• שורה ${u.idx + 1}: ${u.reason}`);
-  if (report.uncertain.length > 8) lines.push(`• ועוד ${report.uncertain.length - 8} שורות לא ודאיות בדוח בקרת האיכות.`);
-  lines.push("המקור של כל שורה שתוקנה נשמר בהיסטוריית השורה; אפשר להחזיר מהעורך. זו בדיקה חזקה, לא הבטחה לשלמות מוחלטת.");
-  return lines.join("\n");
+  return `🔍 בדיקת איכות הסתיימה: נבדקו ${report.checked} שורות` +
+    (report.fixed ? ` · תוקנו אוטומטית ${report.fixed}${cats ? ` (${cats})` : ""}` : " · לא נמצאו תיקונים") +
+    (report.resolved ? ` · ${report.resolved} אי־ודאויות נפתרו אוטומטית` : "") +
+    (report.pending ? ` · ${report.pending} ממתינות לחידוש מכסה` : "") +
+    (report.uncertain.length ? ` · נותרו ${report.uncertain.length} לא ודאיות (מקופלות למטה)` : " · אין שורות לא ודאיות") +
+    (report.codeChecked ? ` · כיסוי: קוד ${report.codeChecked}, AI ${report.aiChecked || 0}, מגדר נמען לא ידוע ${report.genderUnknown || 0}` : "") + ".";
 }
+function qaReportText(report) {
+  return qaReportHeadline(report) +
+    " המקור של כל שורה שתוקנה נשמר בהיסטוריית השורה. זו בדיקה חזקה, לא הבטחה לשלמות מוחלטת.";
+}
+// Structured report, never a wall of text: headline + category counts,
+// uncertain lines collapsed and grouped by reason with line numbers and
+// what the site did / will do about each.
 function renderQaReport(report) {
-  const text = qaReportText(report);
+  const headline = qaReportHeadline(report);
   const box = $("aiQaReport");
-  if (box) { box.textContent = text; box.classList.remove("hidden"); }
+  if (box) {
+    box.replaceChildren();
+    const head = document.createElement("strong");
+    head.className = "ai-qa-headline";
+    head.textContent = headline;
+    box.append(head);
+    if (report.uncertain.length) {
+      const groups = new Map();
+      for (const u of report.uncertain) {
+        const key = qaUncertainGroup(u.reason);
+        if (!groups.has(key)) groups.set(key, []);
+        groups.get(key).push(u);
+      }
+      for (const [group, items] of groups) {
+        const details = document.createElement("details");
+        details.className = "ai-qa-uncertain-group";
+        const summary = document.createElement("summary");
+        summary.textContent = `${group} (${items.length}) — שורות ${items.map((u) => u.idx + 1).join(", ")}`;
+        details.append(summary);
+        for (const u of items) {
+          const line = document.createElement("p");
+          line.className = "small-note muted ai-qa-uncertain-item";
+          line.textContent = `שורה ${u.idx + 1}: ${u.reason}. ${u.action || "האתר ניסה לפתור אוטומטית; השורה נשארה כפי שהיא ולא נדרסה. לחיצה נוספת על בקרת איכות תנסה שוב עם מודל אחר כשיהיה זמין."}`;
+          details.append(line);
+        }
+        box.append(details);
+      }
+    }
+    const note = document.createElement("p");
+    note.className = "small-note muted";
+    note.textContent = "המקור של כל שורה שתוקנה נשמר בהיסטוריית השורה; אפשר להחזיר מהעורך. זו בדיקה חזקה, לא הבטחה לשלמות מוחלטת.";
+    box.append(note);
+    box.classList.remove("hidden");
+  }
   const status = $("qaReviewStatus");
-  if (status) status.textContent = text;
-  return text;
+  if (status) status.textContent = headline;
+  return headline;
 }
 // Review routes: approved providers only, strongest first, reviewer differs
 // from the translator when another approved route exists.
@@ -2315,7 +2450,7 @@ async function runQaReview(entries, { approvedProviders, translatorConfig = null
   const opts = getCurrentAiTranslateOpts();
   refreshTranslationBible(opts);
   const version = bibleVersion(state.translationBible);
-  const report = { checked: 0, fixed: 0, pending: 0, uncertain: [],
+  const report = { checked: 0, fixed: 0, pending: 0, uncertain: [], resolved: 0, codeChecked: 0, aiChecked: 0, genderUnknown: 0,
     fixedByCategory: Object.fromEntries(Object.keys(QA_CATEGORIES).map((c) => [c, 0])) };
   const todo = entries.map((e) => ({ cue: e.cue || e.c, idx: e.idx }))
     .filter(({ cue }) => cue?.original && isHebrewDialogue(cue.text)
@@ -2329,8 +2464,8 @@ async function runQaReview(entries, { approvedProviders, translatorConfig = null
       cue.qaReview.counted = true;
     }
   }
-  for (const { cue } of todo) {
-    const fixed = qaAutoFixLine({ en: cue.original, he: cue.text, bible: state.translationBible });
+  for (const { cue, idx } of todo) {
+    const fixed = qaAutoFixLine(qaLineArgs(cue, idx));
     if (fixed.changed) {
       applyAiTranslation(cue, fixed.he);
       report.fixed++;
@@ -2339,6 +2474,9 @@ async function runQaReview(entries, { approvedProviders, translatorConfig = null
         fixes: [...new Set([...(cue.qaReview?.fixes || []), ...fixed.fixes])], uncertain: [] };
     }
   }
+  report.codeChecked = todo.length;
+  report.genderUnknown = todo.filter(({ cue, idx }) => qaAddresseeGender(cue, idx) === "unknown"
+    && /\b(you|your)\b/i.test(cue.original || "")).length;
   if (!todo.length) return report;
   // 2) Model review: largest safe batches, two workers on different
   // approved providers in parallel where possible, failover on quota.
@@ -2351,25 +2489,41 @@ async function runQaReview(entries, { approvedProviders, translatorConfig = null
   const deadRoutes = new Set();
   const queue = [...todo];
   const inFlight = new Set();
-  const applyBatchResult = (batch, pairs, config, { corrections, uncertain }) => {
+  // Problems are NOT dumped on the user: rejected corrections, reviewer
+  // uncertain lines and deterministic issues go to an adjudication phase
+  // (second reviewer + bible learning + deterministic repair) below.
+  const problems = new Map();
+  const addProblem = (entry, reason, proposed = "", source = "reviewer") => {
+    const cur = problems.get(entry.idx) || { entry, reasons: new Set(), proposed: "", sources: new Set() };
+    if (reason) cur.reasons.add(reason);
+    if (proposed) cur.proposed = proposed;
+    cur.sources.add(source);
+    problems.set(entry.idx, cur);
+  };
+  const firstReviewers = new Set();
+  const applyBatchResult = (batch, pairs, config, { corrections, uncertain, names }) => {
+    firstReviewers.add(config.provider);
+    if (names?.length) applyBibleNames(names);
     const byIdx = new Map(batch.map((entry) => [entry.idx, entry]));
     const correctedIds = new Set();
     for (const correction of corrections) {
       const entry = byIdx.get(correction.i);
       if (!entry || correction.he === entry.cue.text) continue;
       const dur = pairs.find((p) => p.i === correction.i)?.dur;
-      const before = qaCheckLine({ en: entry.cue.original, he: entry.cue.text, dur, bible: state.translationBible })
+      const before = qaCheckLine({ ...qaLineArgs(entry.cue, entry.idx), dur })
         .filter((x) => x.severity === "error").length;
-      const afterIssues = qaCheckLine({ en: entry.cue.original, he: correction.he, dur, bible: state.translationBible });
+      const afterIssues = qaCheckLine({ ...qaLineArgs(entry.cue, entry.idx, correction.he), dur });
       const after = afterIssues.filter((x) => x.severity === "error").length;
       if (after > 0 && after >= before) {
-        report.uncertain.push({ idx: correction.i,
-          reason: `הצעת תיקון של ${aiModelLabel(config)} לא עברה בדיקה חוזרת (${afterIssues.find((x) => x.severity === "error")?.detail || "שגיאה"}), ולכן לא הוחלה` });
+        addProblem(entry,
+          `הצעת תיקון של ${aiModelLabel(config)} לא עברה בדיקה חוזרת (${afterIssues.find((x) => x.severity === "error")?.detail || "שגיאה"})`,
+          correction.he, "rejected");
         continue;
       }
       const original = entry.cue.text;
       applyAiTranslation(entry.cue, correction.he);
       correctedIds.add(correction.i);
+      problems.delete(correction.i);
       report.fixed++;
       for (const cat of correction.reasons) report.fixedByCategory[cat] = (report.fixedByCategory[cat] || 0) + 1;
       entry.cue.qaReview = { status: "fixed", bibleVersion: version, at: new Date().toISOString(),
@@ -2377,23 +2531,68 @@ async function runQaReview(entries, { approvedProviders, translatorConfig = null
         uncertain: [], original, reviewer: aiModelLabel(config) };
     }
     for (const u of uncertain)
-      if (byIdx.has(u.i)) report.uncertain.push({ idx: u.i, reason: u.reason });
+      if (byIdx.has(u.i) && !correctedIds.has(u.i)) addProblem(byIdx.get(u.i), u.reason);
     for (const entry of batch) {
       report.checked++;
+      report.aiChecked++;
       if (correctedIds.has(entry.idx)) continue;
-      const issues = qaCheckLine({ en: entry.cue.original, he: entry.cue.text,
-        dur: Math.max(0, entry.cue.end - entry.cue.start), bible: state.translationBible });
-      const reasons = [...new Set([
-        ...issues.filter((x) => x.severity !== "fixable").map((x) => x.detail),
-        ...uncertain.filter((u) => u.i === entry.idx).map((u) => u.reason)])];
-      entry.cue.qaReview = { status: reasons.length ? "uncertain" : "checked",
+      const issues = qaCheckLine(qaLineArgs(entry.cue, entry.idx));
+      for (const issue of issues.filter((x) => x.severity !== "fixable"))
+        addProblem(entry, issue.detail, "", "deterministic");
+      entry.cue.qaReview = { status: problems.has(entry.idx) ? "pending" : "checked",
         bibleVersion: version, at: new Date().toISOString(),
-        fixes: entry.cue.qaReview?.fixes || [], uncertain: reasons,
+        fixes: entry.cue.qaReview?.fixes || [], uncertain: [],
         reviewer: aiModelLabel(config) };
-      if (reasons.length && !report.uncertain.some((u) => u.idx === entry.idx))
-        report.uncertain.push({ idx: entry.idx, reason: reasons[0] });
     }
   };
+  // Learn name spellings into the project bible and apply the chosen
+  // spelling project-wide (variant tokens in cues mentioning the source).
+  function applyBibleNames(names) {
+    const bible = cleanTranslationBible(state.translationBible);
+    let changed = 0;
+    for (const name of names || []) {
+      const source = String(name.source || "").trim(), hebrew = String(name.hebrew || "").trim();
+      if (!source || !/[א-ת]/.test(hebrew)) continue;
+      const existing = bible.entries.find((e) => e.source.toLowerCase() === source.toLowerCase());
+      if (existing?.origin === "glossary") continue;
+      if (!existing) bible.entries.push({ source, hebrew,
+        gender: ["masculine", "feminine"].includes(name.gender) ? name.gender : "unknown",
+        kind: ["person", "place", "term"].includes(name.kind) ? name.kind : "person", origin: "derived" });
+      else if (existing.hebrew !== hebrew) existing.hebrew = hebrew;
+      else continue;
+      changed++;
+      for (const cue of state.cues) {
+        if (!cue.original?.toLowerCase().includes(source.toLowerCase()) || !isHebrewDialogue(cue.text)) continue;
+        const fixed = cue.text.replace(/[א-ת][א-ת׳'"]*/g, (token) => {
+          if (token === hebrew || token.length < 3) return token;
+          const bare = /^[לבמשוה]/.test(token) && token.slice(1, 4) === hebrew.slice(0, 3) ? token.slice(1) : token;
+          return Math.abs(bare.length - hebrew.length) <= 2 && bare.slice(0, 3) === hebrew.slice(0, 3)
+            ? (bare === token ? hebrew : token[0] + hebrew) : token;
+        });
+        if (fixed !== cue.text) { applyAiTranslation(cue, fixed); report.fixed++; report.fixedByCategory.name++; }
+      }
+    }
+    if (changed) state.translationBible = cleanTranslationBible(bible);
+    return changed;
+  }
+  function extractNamesFromProblem(problem) {
+    const names = [];
+    const text = [...problem.reasons].join(" · ");
+    for (const m of text.matchAll(/השם "([^"]+)" חייב להיכתב "([^"]+)"/g))
+      names.push({ source: m[1], hebrew: m[2] });
+    for (const m of text.matchAll(/(?:name|השם)\s+"?([A-Za-z][A-Za-z' -]{1,40})"?\s+(?:must be|חייב להיכתב|צריך להיכתב)\s+"?ל?([א-ת][א-ת׳'"]*)/gi))
+      names.push({ source: m[1].trim(), hebrew: m[2] });
+    // Unknown Hebrew name flagged (e.g. "מקרון" not in bible): pair it with
+    // the capitalized source name in the English line that is not yet known.
+    const unknownHe = text.match(/"([א-ת][א-ת׳'"]*)"\s*(?:לא נמצא|אינו|לא מופיע|not in)/)?.[1];
+    if (unknownHe) {
+      const known = new Set(cleanTranslationBible(state.translationBible).entries.map((e) => e.source.toLowerCase()));
+      const sourceName = [...String(problem.entry.cue.original || "").matchAll(/\b[A-Z][a-z]{2,}(?:\s[A-Z][a-z]{2,})?\b/g)]
+        .map((m) => m[0]).find((n) => !known.has(n.toLowerCase()));
+      if (sourceName) names.push({ source: sourceName, hebrew: unknownHe });
+    }
+    return names;
+  }
   const worker = async (workerId) => {
     while (queue.length && !signal?.aborted) {
       const alive = routes.filter((r) => !deadRoutes.has(`${r.provider}:${r.model}`));
@@ -2436,6 +2635,116 @@ async function runQaReview(entries, { approvedProviders, translatorConfig = null
     || resolveAiConfig(loadAiSettings(), "ovh").key).map((r) => r.provider));
   const workerCount = Math.min(2, fastProviders.size || 1);
   await Promise.all(Array.from({ length: workerCount }, (_, i) => worker(i)));
+  // 3) Adjudication: resolve every problem automatically instead of
+  // dumping uncertain lines on the user. Deterministic repair + bible
+  // learning first, then a second reviewer (different provider when
+  // possible) with the problem and any rejected proposal; a correction
+  // rejected by recheck gets one repair attempt with the rejection reason.
+  const issueCount = (entry, he = entry.cue.text) => qaCheckLine(qaLineArgs(entry.cue, entry.idx, he))
+    .filter((x) => x.severity !== "fixable").length;
+  const settleProblem = (problem, action) => {
+    problems.delete(problem.entry.idx);
+    report.resolved++;
+    problem.entry.cue.qaReview = { status: "fixed", bibleVersion: bibleVersion(state.translationBible),
+      at: new Date().toISOString(), fixes: problem.entry.cue.qaReview?.fixes || [],
+      uncertain: [], resolution: action };
+  };
+  for (const problem of [...problems.values()]) {
+    applyBibleNames(extractNamesFromProblem(problem));
+    const fixed = qaAutoFixLine(qaLineArgs(problem.entry.cue, problem.entry.idx));
+    if (fixed.changed) {
+      applyAiTranslation(problem.entry.cue, fixed.he);
+      report.fixed++;
+      for (const cat of fixed.fixes) report.fixedByCategory[cat] = (report.fixedByCategory[cat] || 0) + 1;
+    }
+    if (!issueCount(problem.entry) && [...problem.sources].every((src) => src === "deterministic"))
+      settleProblem(problem, "נפתר אוטומטית בבדיקת קוד/ספר שמות");
+  }
+  const adjudicateRound = async (round) => {
+    const pendingProblems = [...problems.values()];
+    if (!pendingProblems.length || signal?.aborted) return;
+    const alive = routes.filter((r) => !deadRoutes.has(`${r.provider}:${r.model}`));
+    let ordered = [...alive.filter((r) => !firstReviewers.has(r.provider)),
+      ...alive.filter((r) => firstReviewers.has(r.provider))];
+    // OVH anonymous pacing (31s/send) must never stall adjudication:
+    // prefer any other route; if only OVH-anonymous remains, leave the
+    // lines uncertain for the QA button instead of blocking the run.
+    const nonPaced = ordered.filter((r) => r.provider !== "ovh"
+      || resolveAiConfig(loadAiSettings(), "ovh").key);
+    if (!nonPaced.length) return;
+    ordered = nonPaced;
+    for (let at = 0; at < pendingProblems.length; at += 10) {
+      if (signal?.aborted) return;
+      const batchProblems = pendingProblems.slice(at, at + 10)
+        .filter((problem) => problems.has(problem.entry.idx));
+      if (!batchProblems.length) continue;
+      let done = false;
+      for (const step of ordered) {
+        if (deadRoutes.has(`${step.provider}:${step.model}`)) continue;
+        const settings = loadAiSettings();
+        const config = resolveAiConfig({ ...settings, [`${step.provider}Model`]: step.model }, step.provider);
+        const pairs = batchProblems.map((problem) => {
+          const idx = problem.entry.idx;
+          const neighbor = (j) => state.cues[j] ? { en: state.cues[j].original || "", he: state.cues[j].text || "" } : null;
+          return { ...qaCuePair(problem.entry.cue, idx),
+            problem: [...problem.reasons].join(" · "),
+            proposed: problem.proposed || "",
+            context: [neighbor(idx - 1), neighbor(idx + 1)].filter(Boolean) };
+        });
+        onProgress?.(`🔍 פותר אי־ודאויות אוטומטית (${round === 1 ? "מבקר שני" : "ניסיון תיקון חוזר"}): נותרו ${problems.size} · ${aiModelLabel(config)}`,
+          report.checked, todo.length);
+        try {
+          const result = await reviewTranslationBatch({ pairs,
+            opts: { ...opts, translationBible: state.translationBible, adjudicate: true,
+              beforeCloudSend: (provider) => {
+                if (!liveApprovals(approvedProviders).has(provider))
+                  throw Object.assign(new Error("אישור הספק בוטל; ההכרעה לא נשלחה אליו."), { kind: "route_revoked" });
+              } },
+            config, signal });
+          if (result.names?.length) applyBibleNames(result.names);
+          for (const problem of batchProblems) {
+            const correction = result.corrections.find((c) => c.i === problem.entry.idx);
+            if (!correction) {
+              if (!issueCount(problem.entry)) settleProblem(problem, "המבקר השני אישר שהשורה תקינה");
+              continue;
+            }
+            const before = issueCount(problem.entry);
+            const afterIssues = qaCheckLine(qaLineArgs(problem.entry.cue, problem.entry.idx, correction.he));
+            const after = afterIssues.filter((x) => x.severity !== "fixable").length;
+            if (correction.he === problem.entry.cue.text && after === 0) {
+              settleProblem(problem, "המבקר השני אישר את הנוסח הנוכחי אחרי תיקון אוטומטי");
+            } else if (correction.he !== problem.entry.cue.text && (after === 0 || after < before)) {
+              applyAiTranslation(problem.entry.cue, correction.he);
+              report.fixed++;
+              for (const cat of correction.reasons) report.fixedByCategory[cat] = (report.fixedByCategory[cat] || 0) + 1;
+              settleProblem(problem, `נפתר אוטומטית על ידי ${aiModelLabel(config)}`);
+            } else if (round === 1) {
+              problem.proposed = correction.he;
+              problem.reasons.add(`הצעת ההכרעה נדחתה בבדיקה חוזרת (${afterIssues.find((x) => x.severity !== "fixable")?.detail || "לא שיפרה"}); תקן את סיבת הדחייה`);
+            }
+          }
+          done = true;
+          persistAutosave();
+          refreshAllViews();
+          break;
+        } catch (err) {
+          if (signal?.aborted) return;
+          deadRoutes.add(`${step.provider}:${step.model}`);
+        }
+      }
+      if (!done) return;
+    }
+  };
+  await adjudicateRound(1);
+  await adjudicateRound(2);
+  for (const problem of problems.values()) {
+    const reasons = [...problem.reasons];
+    problem.entry.cue.qaReview = { status: "uncertain", bibleVersion: bibleVersion(state.translationBible),
+      at: new Date().toISOString(), fixes: problem.entry.cue.qaReview?.fixes || [], uncertain: reasons };
+    report.uncertain.push({ idx: problem.entry.idx, reason: reasons[0] || "לא ודאי",
+      action: "האתר ניסה פתרון אוטומטי (קוד, ספר שמות ומבקר שני) ולא הצליח להכריע בלי סיכון; השורה נשארה כפי שהיא. לחיצה נוספת על בקרת איכות אחרי חידוש מכסה תנסה שוב." });
+  }
+  problems.clear();
   report.pending = queue.length;
   for (const { cue } of queue)
     cue.qaReview = { ...(cue.qaReview || {}), status: "pending", bibleVersion: version, uncertain: cue.qaReview?.uncertain || [] };
@@ -2476,6 +2785,7 @@ async function runQaButton() {
     }
     const bar = $("qaReviewFill");
     if (bar && total) bar.style.width = `${Math.round(done / total * 100)}%`;
+    updateAiRunIndicators({ running: true, phase: "qa" });
   };
   if (!translated.length) {
     setStatus("אין עדיין שורות מתורגמות לבדיקה. תרגם קודם, ואז לחץ בקרת איכות AI.");
@@ -2483,17 +2793,18 @@ async function runQaButton() {
   }
   // Instant deterministic scan of the whole project first.
   let deterministicIssues = 0;
-  for (const { cue } of translated)
-    deterministicIssues += qaCheckLine({ en: cue.original, he: cue.text,
-      dur: Math.max(0, cue.end - cue.start), bible: state.translationBible })
+  for (const { cue, idx } of translated)
+    deterministicIssues += qaCheckLine(qaLineArgs(cue, idx))
       .filter((x) => x.severity === "error").length;
   const entries = qaPendingCues();
   if (!entries.length && !deterministicIssues) {
     const msg = `🔍 בקרת איכות AI: נבדקו ${translated.length} שורות מתורגמות. לא נמצאו תיקונים — זכר/נקבה, פיסוק, שמות ונאמנות תקינים בבדיקה האחרונה.`;
     setStatus(msg, translated.length, translated.length);
-    renderQaReport({ checked: translated.length, fixed: 0, pending: 0, uncertain: [],
+    renderQaReport({ checked: translated.length, fixed: 0, pending: 0, uncertain: [], resolved: 0,
       fixedByCategory: {} });
     if (status) status.textContent = msg;
+    updateAiRunIndicators({ running: false, phase: "qa", finished: bottomProgressCounts().missing === 0,
+      summary: `✅ בקרת איכות הסתיימה · לא נמצאו תיקונים · ${new Date().toLocaleTimeString("he-IL", { timeStyle: "short" })}` });
     return showToast("🔍 לא נמצאו תיקונים.", "success");
   }
   const approved = currentApprovals(loadAiSettings(), opts);
@@ -2510,8 +2821,14 @@ async function runQaButton() {
       { approvedProviders: approved, signal: qaReviewController.signal,
         onProgress: setStatus, allowSlowReview: true });
     const text = renderQaReport(report);
-    setStatus(text, report.checked, Math.max(1, entries.length || translated.length));
-    showToast(qaReportText(report).split("\n")[0], report.pending ? "info" : "success");
+    if (status) status.textContent = text;
+    const counts = bottomProgressCounts();
+    const allDone = counts.missing === 0 && !report.pending;
+    updateAiRunIndicators({ running: false, phase: "qa", finished: allDone,
+      summary: allDone
+        ? `✅ התרגום הושלם 100% · בקרת איכות הסתיימה · נבדקו ${report.checked} · תוקנו ${report.fixed}${report.uncertain.length ? ` · נותרו ${report.uncertain.length} לא ודאיות` : ""} · ${new Date().toLocaleTimeString("he-IL", { timeStyle: "short" })}`
+        : `🔍 בקרת איכות הסתיימה · נבדקו ${report.checked} · תוקנו ${report.fixed}${report.pending ? ` · ${report.pending} ממתינות לחידוש מכסה` : ""} · ${new Date().toLocaleTimeString("he-IL", { timeStyle: "short" })}` });
+    showToast(qaReportHeadline(report), report.pending ? "info" : "success");
   } finally {
     qaReviewController = null;
     for (const btn of buttons) btn.textContent = "🔍 בקרת איכות AI · זכר/נקבה ופיסוק";
@@ -2710,7 +3027,7 @@ async function translateSingleCueById(cueId, btnEl = null, onceConfig = null) {
         // QA already ran; the line stays pending for the QA button.
         const routes = qaReviewRoutes(new Set([config.provider]), config);
         const pacedSameRoute = config.provider === "ovh" && !config.key
-          && routes[0]?.provider === "ovh";
+          && routes.length > 0 && routes.every((r) => r.provider === "ovh");
         if (!pacedSameRoute) {
           inlineStatus(`בודק איכות · זכר/נקבה ופיסוק…`);
           await runQaReview([{ cue, idx }], { approvedProviders: new Set([config.provider]),
@@ -2833,15 +3150,43 @@ function renderFallbackEvents(events) {
 
 // מחווני תרגום ברקע: צ'יפ צף מחוץ לנגן + פסיק פינתי בתוך במת הווידאו (נראה גם במסך מלא, בלי לכסות את הצפייה)
 let aiPillTimer = null;
-function updateAiRunIndicators({ running, pct = 0, modelLabel = "", summary = "" }) {
+// Persistent bottom progress (Meir, 2026-12-19): like normal translation,
+// always show % translated + lines remaining, % QA checked + QA remaining,
+// current model, and a clear finished state that stays until dismissed.
+function bottomProgressCounts() {
+  const translatedCues = state.cues.filter((cue) => cue.original
+    && looksUntranslatedEnglish(cue.original) && isHebrewDialogue(cue.text));
+  let missing = 0;
+  try { missing = missingAiCues().length; } catch {}
+  const total = translatedCues.length + missing;
+  const qaChecked = translatedCues.filter((cue) =>
+    ["checked", "fixed"].includes(cue.qaReview?.status)).length;
+  return { translated: translatedCues.length, missing, total,
+    translatedPct: total ? Math.round(translatedCues.length / total * 100) : 100,
+    qaChecked, qaTotal: translatedCues.length,
+    qaRemaining: Math.max(0, translatedCues.length - qaChecked),
+    qaPct: translatedCues.length ? Math.round(qaChecked / translatedCues.length * 100) : 100 };
+}
+function bottomProgressDetail(modelLabel = "") {
+  const c = bottomProgressCounts();
+  return `תורגמו ${c.translated}/${c.total} (${c.translatedPct}%) · נותרו ${c.missing} שורות · בקרת איכות ${c.qaChecked}/${c.qaTotal} (${c.qaPct}%) · נותרו לבדיקה ${c.qaRemaining}${modelLabel ? ` · ${modelLabel}` : ""}`;
+}
+function updateAiRunIndicators({ running, pct = 0, modelLabel = "", summary = "", phase = "translate", finished = false }) {
   const chip = $("aiBgStatus"), pill = $("aiVideoStatus");
+  const c = bottomProgressCounts();
+  const barPct = phase === "qa" ? c.qaPct : (running ? Math.max(pct, c.translatedPct) : c.translatedPct);
+  if ($("aiBgStatusFill")) $("aiBgStatusFill").style.width = `${finished ? 100 : barPct}%`;
+  if ($("aiBgStatusDetail")) $("aiBgStatusDetail").textContent = bottomProgressDetail(modelLabel);
+  chip?.classList.toggle("is-finished", finished);
   if (running) {
     clearTimeout(aiPillTimer);
     chip?.classList.remove("hidden");
     $("aiBgStatusResume")?.classList.add("hidden");
-    if ($("aiBgStatusText")) $("aiBgStatusText").textContent = `✨ מתרגם ברקע: ${pct}%${modelLabel ? ` · ${modelLabel}` : ""}`;
+    $("aiBgStatusStop")?.classList.remove("hidden");
+    if ($("aiBgStatusText")) $("aiBgStatusText").textContent =
+      phase === "qa" ? `🔍 בקרת איכות: ${c.qaPct}% נבדקו` : `✨ מתרגם ברקע: ${c.translatedPct}%`;
     if (pill) {
-      pill.textContent = `✨ מתרגם ${pct}%`;
+      pill.textContent = phase === "qa" ? `🔍 בקרת איכות ${c.qaPct}%` : `✨ מתרגם ${c.translatedPct}%`;
       pill.classList.remove("hidden", "is-done");
     }
     return;
@@ -2852,7 +3197,8 @@ function updateAiRunIndicators({ running, pct = 0, modelLabel = "", summary = ""
       pill.textContent = summary;
       pill.classList.remove("hidden");
       pill.classList.add("is-done");
-      aiPillTimer = setTimeout(() => pill.classList.add("hidden"), 9000);
+      // Finished stays visible until dismissed; other summaries fade.
+      if (!finished) aiPillTimer = setTimeout(() => pill.classList.add("hidden"), 9000);
     } else {
       pill.classList.add("hidden");
     }
@@ -2862,6 +3208,7 @@ function updateAiRunIndicators({ running, pct = 0, modelLabel = "", summary = ""
       // הסיכום נשאר גלוי עד שהמשתמש סוגר — כדי שאפשר יהיה לראות שהתרגום הסתיים גם אחרי צפייה
       $("aiBgStatusText").textContent = summary;
       $("aiBgStatusStop")?.classList.add("hidden");
+      chip.classList.remove("hidden");
     } else {
       chip.classList.add("hidden");
     }
@@ -3697,19 +4044,22 @@ async function runBatchAiTranslation({ resume = false, alt = null } = {}) {
       // commit; now the strongest approved model reviews this run's lines.
       // Stopping here only stops the review - translation stays saved and
       // unreviewed lines stay pending for the QA button.
-      let qaSummary = "";
+      let qaSummary = "", qaFinished = !qaEnabled() || !qaEntries.length, qaPending = 0;
       if (qaEnabled() && qaEntries.length) {
         $("aiProgressLabel").textContent = "🔍 ביקורת איכות AI · זכר/נקבה, פיסוק, שמות ונאמנות";
         batchFeedback("בודק איכות תרגום · זכר/נקבה ופיסוק", "running");
         const qaReport = await runQaReview(qaEntries, { approvedProviders,
           translatorConfig: config, signal: state.aiAbortCtrl.signal,
           onProgress: (msg, done, total) => {
+            updateAiRunIndicators({ running: true, phase: "qa" });
             $("aiProgressLog").textContent = msg;
             if (total) { const pct = Math.round(done / total * 100);
               $("aiProgressPct").textContent = `${pct}%`;
               $("aiProgressFill").style.width = `${pct}%`; }
           } });
         qaSummary = renderQaReport(qaReport);
+        qaPending = qaReport.pending;
+        qaFinished = !qaReport.pending;
         await checkpointRun();
       }
       if (!state.aiAbortCtrl.signal.aborted) {
@@ -3718,7 +4068,12 @@ async function runBatchAiTranslation({ resume = false, alt = null } = {}) {
       $("aiProgressLog").textContent = qaSummary ? `${summary}\n${qaSummary}` : summary;
       $("aiProgressLabel").textContent = `התרגום הסתיים · ${aiModelLabel(config)}`;
       batchFeedback(summary);
-      updateAiRunIndicators({ running: false, summary: `✅ התרגום הושלם — ${doneCount} שורות` });
+      const counts = bottomProgressCounts();
+      const allDone = counts.missing === 0 && qaFinished;
+      updateAiRunIndicators({ running: false, finished: allDone,
+        summary: allDone
+          ? `✅ התרגום הושלם 100% · בקרת איכות הסתיימה · ${counts.translated}/${counts.total} שורות · ${new Date().toLocaleTimeString("he-IL", { timeStyle: "short" })}`
+          : `✅ התרגום הסתיים — ${doneCount} שורות חדשות${qaPending ? ` · בקרת איכות: ${qaPending} ממתינות לחידוש מכסה` : ""}${counts.missing ? ` · נותרו ${counts.missing} שורות` : ""}` });
       clearTranslationRun().catch(() => {});
       providerFailures.clear(); failedProviders.clear(); failedRoutes.clear();
       }
@@ -3774,6 +4129,7 @@ const qaKinds = {
   untranslated: ['חשד שלא תורגמה', 'הטקסט נראה אנגלי, או נשאר כמו המקור האנגלי. השווה למקור ותרגם אם מדובר בדיאלוג. אם זו כתובית מקור שנשארה בכוונה, אין צורך לתקן.'],
   mixed: ['לטינית לצד עברית', 'נמצאו אותיות לטיניות בטקסט השמור בעברית. בדוק אם מדובר במילה שלא תורגמה, בשם שצריך לתעתק או בכתיב מכוון שאפשר להשאיר.'],
   glossary: ['בדיקת מילון', 'מונח מהמילון נמצא במקור, אבל לא נמצא האיות העברי הצפוי בתרגום. השווה למקור ולהקשר. תקן את השם בשורה או עדכן את ערך המילון אם הוא לא מתאים.'],
+  gender: ['זכר/נקבה', 'צורת גוף שני או הסכמת מגדר לא מתאימה למגדר הנמען/הדמות לפי ספר השמות וההקשר. התיקון האוטומטי משנה רק את צורת המגדר.'],
   empty: ['טקסט ריק', 'אין טקסט שמור לכתובית. שורה טכנית בלי טקסט מקור אפשר למחוק בתיקון המומלץ. אם נשמר טקסט מקור, תרגם את השורה עם AI או מלא ידנית. שורה עיצובית ריקה בכוונה לא חייבת מילוי.']
 };
 const qaSpecs = {
@@ -3957,6 +4313,12 @@ function renderOveQa({ resetTimes = false, openForWidth = false } = {}) {
     if (f.kind === 'overlap' && f.withId === cue.id) findings.push({ kind: 'overlap', withId: issue.cueId,
       withIndex: issue.index, label: `חפיפת זמן באותו אזור עם שורה #${issue.index + 1} (${f.seconds.toFixed(2)} שנ׳)` });
   }
+  // Per-line QA must never say "אין הערות" on a wrong-gender second-person
+  // form (Meir's שתגיע to a female addressee): run the same gender checks.
+  const cueIdx = state.cues.indexOf(cue);
+  for (const issue of qaCheckLine(qaLineArgs(cue, cueIdx)).filter((x) => x.category === "gender"))
+    if (!findings.some((f) => f.label === issue.detail))
+      findings.push({ kind: 'gender', label: issue.detail });
   const owned = proposals.filter((p) => p.cueId === cue.id && p.kind !== 'empty');
   const width = owned.find((p) => p.kind === 'width');
   if (width && openForWidth) $('oveQa').open = true;
@@ -3968,7 +4330,15 @@ function renderOveQa({ resetTimes = false, openForWidth = false } = {}) {
     <div class="btn-row"><button type="button" class="btn btn-xs btn-primary" id="btnOveQaApplyWidth">החל פיצול בטיוטה</button></div>
     <p class="small-note muted">השינוי יישמר רק כשתשמור את הכתובית. אפשר לבטל או להמשיך לערוך.</p></div>` : '';
   if (width) $('btnOveQaApplyWidth').onclick = () => applyOveQaProposal(width);
-  $('oveQaActions').innerHTML = owned.filter((p) => p.kind !== 'width').map((p) => `<button type="button" class="btn btn-xs btn-primary" data-ove-qa-kind="${p.kind}">תצוגה מקדימה: ${qaSpecs[p.kind][0]}</button>`).join('');
+  const genderFix = qaAutoFixLine(qaLineArgs(cue, cueIdx));
+  $('oveQaActions').innerHTML = owned.filter((p) => p.kind !== 'width').map((p) => `<button type="button" class="btn btn-xs btn-primary" data-ove-qa-kind="${p.kind}">תצוגה מקדימה: ${qaSpecs[p.kind][0]}</button>`).join('')
+    + (genderFix.changed && genderFix.fixes.includes('gender')
+      ? `<button type="button" class="btn btn-xs btn-primary" id="btnOveQaApplyGender">תקן מגדר: ${escapeHtml(genderFix.he)}</button>` : '');
+  if ($('btnOveQaApplyGender')) $('btnOveQaApplyGender').onclick = () => {
+    setManualCueText(cue, genderFix.he);
+    renderOveQa();
+    oveQaNotice('המגדר תוקן בטיוטה. השינוי יישמר כשתשמור את הכתובית.');
+  };
   $('btnOveQaUndo').hidden = !hasUndo;
   const rs = qaRestoreStatus(cue);
   $('oveQaRestore').hidden = !rs.ok.length && !rs.stale.length;
@@ -5665,6 +6035,43 @@ function bindEvents() {
     renderChainPreview();
   };
   $("btnAiQualityOrder").onclick = () => $("btnAiOrderReset").click();
+  // Refresh measured quotas without consuming translation quota (1.8.51).
+  let quotaRefreshBusy = false;
+  const refreshQuotasUi = async (automatic = false) => {
+    if (quotaRefreshBusy) return;
+    quotaRefreshBusy = true;
+    const button = $("btnAiRefreshQuotas"), note = $("aiQuotaRefreshNote");
+    if (button) button.disabled = true;
+    if (note && !automatic) note.textContent = "מרענן מכסות...";
+    try {
+      await refreshProviderQuotas(loadAiSettings());
+      // A provider whose stated reset passed is no longer hard-failed here.
+      for (const [provider, failure] of providerFailures)
+        if (failure.resetAtMs && failure.resetAtMs <= Date.now()) clearProviderFailure(provider);
+      renderApprovalPanel();
+      renderStopActions();
+      if (note) note.textContent = `מכסות עודכנו ב־${new Date().toLocaleTimeString("he-IL", { timeStyle: "short" })}. ספקים בלי נקודת בדיקת מכסה מתעדכנים מכותרות כל תשובה.`;
+    } catch {
+      if (note) note.textContent = "רענון המכסות נכשל; הסטטוס האחרון הידוע נשאר מוצג עם זמן המדידה.";
+    } finally {
+      quotaRefreshBusy = false;
+      if (button) button.disabled = false;
+    }
+  };
+  if ($("btnAiRefreshQuotas")) $("btnAiRefreshQuotas").onclick = () => refreshQuotasUi(false);
+  // Live countdowns + automatic recheck at the provider-stated return time.
+  setInterval(() => {
+    const modal = $("aiTranslateModal");
+    if (!modal || modal.classList.contains("hidden")) return;
+    const now = Date.now();
+    let due = false;
+    document.querySelectorAll("[data-reset-at]").forEach((el) => {
+      const at = Number(el.dataset.resetAt);
+      if (at > now) el.textContent = ` ⏳ ${formatCountdown(at - now)}`;
+      else due = true;
+    });
+    if (due) refreshQuotasUi(true);
+  }, 30000);
   $("btnAiOrderToTop").onclick = () => moveOrderModelsToTop(loadAiSettings().modelOrder, selectedOrderModels);
   $("btnAiOrderClearSelection").onclick = () => {
     selectedOrderModels.clear();
@@ -6649,7 +7056,7 @@ function bindEvents() {
         const {ai,ass} = prefs;
         const safeAi = Object.fromEntries(['provider','autoFallback','rankedMode','modelOrder','localLast',...AI_CLOUD_PROVIDERS.map(p => `${p}Model`)].map(k => [k,ai[k]]));
         const recovery = JSON.stringify(buildFullBackup({project:projectBackupObject(buildSessionSnapshot()),
-          archives, settings:{ai:safeAi,ass,player:mediaControls.soundPreferences(),export:exportOptions(),playbackRate:prefs.playbackRate}, previewFontsBase64:encodeBackupFonts(localAssFonts).data, sealedKeys:null, appVersion:'1.8.50'}));
+          archives, settings:{ai:safeAi,ass,player:mediaControls.soundPreferences(),export:exportOptions(),playbackRate:prefs.playbackRate}, previewFontsBase64:encodeBackupFonts(localAssFonts).data, sealedKeys:null, appVersion:"1.8.51"}));
         assertNoPlainSecrets(recovery, knownSecrets());
         if (archives.length > 60 || new Blob([recovery]).size > SITE_BACKUP_LIMIT) throw new Error('עותק הבטיחות המקומי גדול מדי. לא בוצע שחזור.');
         clearTimeout(saveTimer);
@@ -6707,7 +7114,7 @@ function bindEvents() {
         .map((row) => ({ id: row.id, kind: row.kind, name: row.name || "", cueCount: row.cueCount || 0, updatedAt: row.updatedAt || "", snapshot: projectBackupObject(row.snapshot) }));
       if (archives.length > 60) throw new BackupError("יש יותר מ-60 פריטים בארכיון ובגרסאות בשם. אפשר לייצא את הפרויקט הפתוח בנפרד; דבר לא נמחק.");
       const backup = buildFullBackup({ project: projectBackupObject(buildSessionSnapshot()), settings: { ai, ass: { typography, legacyRtl }, player, export:exportOptions(), playbackRate:Number($("playbackRateSel").value) || 1 },
-        archives, previewFontsBase64: encodeBackupFonts(localAssFonts).data, sealedKeys, appVersion: "1.8.50" });
+        archives, previewFontsBase64: encodeBackupFonts(localAssFonts).data, sealedKeys, appVersion: "1.8.51" });
       const textOut = JSON.stringify(backup);
       assertNoPlainSecrets(textOut, allSecrets);
       if (textOut.length > SITE_BACKUP_LIMIT) throw new BackupError("הגיבוי גדול מהמגבלה (192 MB). ייצא את הפרויקט והארכיון בנפרד.");

@@ -64,7 +64,33 @@ export function cleanBackupSettings(raw, providers) {
   const out = { ai: {}, ass: {}, player: {} };
   if (str(ai.provider, 20)) out.ai.provider = ai.provider;
   for (const p of providers) if (str(ai[`${p}Model`], 200) !== undefined) out.ai[`${p}Model`] = ai[`${p}Model`];
-  for (const flag of ["autoFallback", "rankedMode", "crossCloudV182", "localLast", "syncKeysToCloud"]) if (typeof ai[flag] === "boolean") out.ai[flag] = ai[flag];
+  for (const flag of ["autoFallback", "rankedMode", "crossCloudV182", "localLast", "syncKeysToCloud", "qaAutoReview"]) if (typeof ai[flag] === "boolean") out.ai[flag] = ai[flag];
+  // Provider availability/quota status (1.8.51): allowlisted fields only,
+  // never key values. Numbers and capped strings; unknown fields dropped.
+  if (isRecord(ai.providerStatus)) {
+    const num = (v) => Number.isFinite(v) && v >= 0 ? v : 0;
+    const entry = (e) => isRecord(e) ? {
+      state: ["available","unavailable","waiting","key","approval","unknown"].includes(e.state) ? e.state : "unknown",
+      reason: str(e.reason, 600) || "", kind: str(e.kind, 40) || "", httpStatus: num(e.httpStatus),
+      model: str(e.model, 200) || "", at: num(e.at), resetAtMs: num(e.resetAtMs),
+      resetExact: e.resetExact === true, nextRecheckAt: num(e.nextRecheckAt), checkedAt: num(e.checkedAt),
+      quotas: (Array.isArray(e.quotas) ? e.quotas : []).slice(0, 6).flatMap((q) => isRecord(q) && str(q.label, 80) ? [{
+        label: q.label, unit: str(q.unit, 30) || "", window: str(q.window, 30) || "",
+        source: ["measured","header","endpoint"].includes(q.source) ? q.source : "measured",
+        used: Number.isFinite(q.used) ? q.used : null, limit: Number.isFinite(q.limit) ? q.limit : null,
+        remaining: Number.isFinite(q.remaining) ? q.remaining : null,
+        resetAtMs: num(q.resetAtMs), at: num(q.at) }] : []),
+    } : null;
+    const status = { providers: {}, models: {} };
+    for (const [id, e] of Object.entries(isRecord(ai.providerStatus.providers) ? ai.providerStatus.providers : {})) {
+      const c = providers.includes(id) || id === "local" ? entry(e) : null; if (c) status.providers[id] = c;
+    }
+    for (const [id, e] of Object.entries(isRecord(ai.providerStatus.models) ? ai.providerStatus.models : {})) {
+      const c = id.length <= 240 && (providers.includes(id.split(":")[0]) || id.startsWith("local:")) ? entry(e) : null;
+      if (c) status.models[id] = c;
+    }
+    out.ai.providerStatus = status;
+  }
   if (Array.isArray(ai.modelOrder)) out.ai.modelOrder = ai.modelOrder.slice(0, 40).flatMap((r) => isRecord(r) && str(r.provider, 20) !== undefined && str(r.model, 200) !== undefined ? [{ provider: r.provider, model: r.model }] : []);
   const a = isRecord(s.ass) ? s.ass : {};
   if (ASS_TYPOGRAPHY.has(a.typography)) out.ass.typography = a.typography;

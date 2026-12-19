@@ -5,6 +5,18 @@ const rateChoices = new Set([.5,.75,1,1.25,1.5,2]);
 const text = (s, max) => typeof s === 'string' ? s.slice(0,max) : '';
 const cleanTrack = (t) => t === 'original' ? t : Number.isInteger(t?.number) && t.number >= 0 ? {number:t.number, lang:text(t.lang,40),name:text(t.name,255)} : null;
 const record = (x) => x && typeof x === 'object' && !Array.isArray(x);
+const PROVIDER_IDS = ['modelscope','pollinations','ovh','classic','openrouter','gemini','groq','cohere','local'];
+export function cleanCloudUi(ui) {
+  const approvals = {};
+  if (record(ui?.approvals)) for (const id of PROVIDER_IDS)
+    if (typeof ui.approvals[id] === 'boolean') approvals[id] = ui.approvals[id];
+  const batchSizes = {};
+  if (record(ui?.batchSizes)) for (const [route, size] of Object.entries(ui.batchSizes).slice(0, 80))
+    if (/^[a-z]+:[^\s]{1,120}$/.test(route) && [30,20,15,10,7,5,3,2,1].includes(size)) batchSizes[route] = size;
+  return {autoFollow:ui?.autoFollow !== false, subVisible:ui?.subVisible !== false,
+    approvals, batchSizes,
+    editingCueId: typeof ui?.editingCueId === 'string' ? ui.editingCueId.slice(0,128) : ''};
+}
 const err = () => { throw new Error('גיבוי הסנכרון אינו תקין. דבר לא שוחזר.'); };
 function mediaMeta(m) {
   if (m == null) return null;
@@ -46,7 +58,7 @@ export function serializeCloud(snap, settings, providers, knownSecrets = []) {
   delete validated.aiContext.customInstructionsPresent;
   project.aiContext = validated.aiContext;
   const payload = {format:'meir-substudio-drive-v1', project, settings:allowPrefs(settings, providers), media:mediaMeta(snap.videoMeta),
-    ui:{autoFollow:snap.ui?.autoFollow !== false,subVisible:snap.ui?.subVisible !== false}};
+    ui:cleanCloudUi(snap.ui)};
   if (!validated.projectId) err();
   // API keys sync only into the user's own private cloud account payload,
   // and only while his syncKeysToCloud toggle is on (default on, his
@@ -66,5 +78,5 @@ export function parseCloud(raw, providers) {
   if (raw?.format !== 'meir-substudio-drive-v1' || !record(raw.project) || !record(raw.settings) || !record(raw.ui) || (raw.media != null && !record(raw.media))) err();
   const project = readProjectBackup(raw.project);
   if (!project.projectId) err();
-  return {project, settings:allowPrefs(raw.settings,providers), media:mediaMeta(raw.media), keys:cleanCloudKeys(raw.keys), ui:{autoFollow:raw.ui.autoFollow !== false,subVisible:raw.ui.subVisible !== false}};
+  return {project, settings:allowPrefs(raw.settings,providers), media:mediaMeta(raw.media), keys:cleanCloudKeys(raw.keys), ui:cleanCloudUi(raw.ui)};
 }

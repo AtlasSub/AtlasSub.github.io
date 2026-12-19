@@ -496,7 +496,9 @@ kbd {
 
 /* צ'יפ תרגום ברקע */
 .ai-bg-status { position: fixed; bottom: 14px; inset-inline-start: 14px; z-index: 1200; display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-radius: 14px; font-size: 0.85rem; max-width: min(480px, 92vw); box-shadow: 0 8px 30px rgba(0,0,0,0.45); }
-#aiTranslateModal:not(.hidden) ~ #aiBgStatus { visibility: hidden; pointer-events: none; }
+/* bottom progress bar stays visible also while the AI modal is open (Meir) */
+#aiBgStatus { z-index: 1400; pointer-events: none; }
+#aiBgStatus .ai-bg-status-close { pointer-events: auto; }
 #aiTranslateModal:not(.hidden) ~ #toastContainer { z-index: 199; }
 .ai-bg-actions { display: flex; align-items: center; gap: 6px; }
 
@@ -538,7 +540,7 @@ html:has(body.player-expanded), body.player-expanded { overflow: hidden; scrollb
 #playerShell.is-full-view.fullscreen-cursor-idle #videoStage * { cursor: none !important; }
 #playerShell.is-full-view > .player-controls,
 #playerShell.is-full-view :is(#aiVideoStatus, #dragOverlay, #emptyDropZone, #onVideoEditor:not(dialog *)) { display: none; }
-body.player-expanded > :is(.toast-container, .ai-bg-status, .global-loader) { visibility: hidden; }
+body.player-expanded > :is(.toast-container, .global-loader) { visibility: hidden; } /* bottom progress bar stays visible */
 body.player-expanded > .toast-container .toast { pointer-events: none; }
 #playerShell.is-full-view .sub-live-box:hover:not(:focus-visible) { outline: none; }
 .editor-playback-controls { display: grid; gap: 8px; padding: 0 12px 12px; }
@@ -1037,3 +1039,21 @@ button.qa-stat:hover { background: rgba(99,102,241,.30); }
 /* Automatic QA (1.8.50) */
 .ai-qa-row { align-items: center; gap: .6rem; margin: .5rem 0; }
 .ai-qa-report { white-space: pre-line; border: 1px solid var(--border, #444); border-radius: .6rem; padding: .6rem .8rem; }
+.ai-approval-status { grid-column: 1 / -1; margin: 0; padding-inline-start: 26px; overflow-wrap: anywhere; color: #d7e3f5; }
+.ai-approval-quota { grid-column: 1 / -1; margin: 0; padding-inline-start: 26px; overflow-wrap: anywhere; }
+.ai-approval-models { grid-column: 1 / -1; margin-inline-start: 26px; }
+.ai-approval-models > summary { cursor: pointer; font-size: .8rem; color: #bdc9db; }
+.ai-model-status { margin: 3px 0 0; overflow-wrap: anywhere; }
+.ai-status-countdown { white-space: nowrap; color: #ffd479; }
+
+.ai-bg-main { display: grid; gap: 4px; min-width: min(340px, 70vw); }
+.ai-bg-track { height: 8px; border-radius: 99px; background: rgba(255,255,255,.14); overflow: hidden; }
+.ai-bg-fill { height: 100%; width: 0%; border-radius: 99px; background: linear-gradient(90deg, #7867ff, #ffb84d); transition: width .4s ease; }
+.ai-bg-detail { font-size: .78rem; color: #c9d6ea; overflow-wrap: anywhere; }
+.ai-bg-status.is-finished { border: 2px solid #37c978; font-size: .95rem; }
+.ai-bg-status.is-finished #aiBgStatusText { font-weight: 800; color: #8df0b6; }
+.ai-bg-status.is-finished .ai-bg-fill { background: #37c978; }
+.ai-qa-headline { display: block; margin-bottom: 4px; }
+.ai-qa-uncertain-group { margin: 2px 0; }
+.ai-qa-uncertain-group > summary { cursor: pointer; color: #ffd479; }
+.ai-qa-uncertain-item { margin: 2px 0 2px 12px; }
