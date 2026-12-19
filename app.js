@@ -6,7 +6,7 @@ import {
   analyzeSubtitlesQa, isAssSource, parseAssDocument, exportAssDocument, isHebrewDialogue, cueDisplayDirection, cueReadingMetrics, subtitleReadingLimit, countSubtitleChars,
   looksUntranslatedEnglish, isPreservedRomaji, findPreservedRomaji, findMissingAssDialogue, QA_LINE_LIMIT, QA_MIN_DURATION, QA_MAX_DURATION, QA_MAX_AUTO_OVERLAP, qaLineWrap
 } from "./subtitle-engine.js";
-import { loadAiSettings, saveAiSettings, resetRecommendedAiSettings, translateProjectCues as translateCueBatch, prepareTranslationScene, testAiConnection, checkOpenRouterQuota, describeOpenRouterQuota, validateAiConfig, AI_MODELS, AI_KEY_LINKS, AI_LABELS, checkFreeCloudConfig, legacyAiSettingsPresent, MODEL_NOTES, aiModelLabel, aiSelectionNotice, resolveAiConfig, buildTranslationPlan, buildRankedTranslationPlan, nextPlanStepIndex, fallbackFailureKind, sanitizeModelOrder, DEFAULT_MODEL_ORDER, MAX_MODEL_ORDER, fetchProviderModels, listAiCredentials, maskAiCredential, credentialRotationAllowed, isTabKeyProvider, setTabAiCredential, GEMINI_LOCAL_KEY, AI_CLOUD_PROVIDERS, DEFAULT_AI_CUSTOM_INSTRUCTIONS, migrateAiInstructions, CLASSIC_PROJECT_PAUSED, planStepBlockKind, deriveEstablishedNames, buildTranslationBible, bibleEstablishedNames, cleanTranslationBible, GROQ_LOCAL_KEY, sameModelRoutes, PROVIDER_QUOTA_INFO, PROVIDER_QUOTA_FACTS, getProviderStatus, getModelStatus, effectiveStatus, describeRouteStatus, describeQuotaLine, formatCountdown, refreshProviderQuotas, recordRouteFailure, providerCooldownUntil, modelTemporarilyUnavailable, providerCoolingDown, aiRouteLimit, qaCheckLine, qaAutoFixLine, inferAddresseeGender, reviewTranslationBatch, bibleVersion, QA_CATEGORIES, QA_MODEL_ORDER, qaModelRank, qaModelTier, qaBatchTimeoutMs } from "./translator-engine.js?v=1.8.52";
+import { loadAiSettings, saveAiSettings, resetRecommendedAiSettings, translateProjectCues as translateCueBatch, prepareTranslationScene, testAiConnection, checkOpenRouterQuota, describeOpenRouterQuota, validateAiConfig, AI_MODELS, AI_KEY_LINKS, AI_LABELS, checkFreeCloudConfig, legacyAiSettingsPresent, MODEL_NOTES, aiModelLabel, aiSelectionNotice, resolveAiConfig, buildTranslationPlan, buildRankedTranslationPlan, nextPlanStepIndex, fallbackFailureKind, sanitizeModelOrder, DEFAULT_MODEL_ORDER, MAX_MODEL_ORDER, fetchProviderModels, listAiCredentials, maskAiCredential, credentialRotationAllowed, isTabKeyProvider, setTabAiCredential, GEMINI_LOCAL_KEY, AI_CLOUD_PROVIDERS, DEFAULT_AI_CUSTOM_INSTRUCTIONS, migrateAiInstructions, CLASSIC_PROJECT_PAUSED, planStepBlockKind, deriveEstablishedNames, buildTranslationBible, bibleEstablishedNames, cleanTranslationBible, GROQ_LOCAL_KEY, sameModelRoutes, PROVIDER_QUOTA_INFO, PROVIDER_QUOTA_FACTS, getProviderStatus, getModelStatus, effectiveStatus, describeRouteStatus, describeQuotaLine, formatCountdown, refreshProviderQuotas, recordRouteFailure, providerCooldownUntil, modelTemporarilyUnavailable, providerCoolingDown, aiRouteLimit, qaCheckLine, qaAutoFixLine, inferAddresseeGender, reviewTranslationBatch, bibleVersion, QA_CATEGORIES, QA_MODEL_ORDER, qaModelRank, qaModelTier, qaBatchTimeoutMs } from "./translator-engine.js?v=1.8.53";
 import {
   BROWSER_MUX_SAFE_LIMIT_BYTES, triggerBlobDownload,
   muxMkvInBrowser, exportUnlimitedMkvMuxBundle
@@ -1727,8 +1727,9 @@ function renderApprovalPanel(settings = loadAiSettings(), opts = getCurrentAiTra
   if (!list) return;
   const candidates = approvalCandidates(settings, opts);
   const approved = currentApprovals(settings, opts);
-  const main = candidates.filter((c) => c.status === "ready" || c.inOrder || c.isPicker || c.provider === "classic");
-  const missingKey = candidates.filter((c) => !main.includes(c));
+  const main = candidates.filter((c) => c.provider !== "classic" && (c.status === "ready" || c.inOrder || c.isPicker));
+  const disabledRoutes = candidates.filter((c) => c.provider === "classic");
+  const missingKey = candidates.filter((c) => !main.includes(c) && !disabledRoutes.includes(c));
   const rowFor = (candidate) => {
     const row = document.createElement("div");
     row.className = `ai-approval-row is-${candidate.status}`;
@@ -1771,7 +1772,7 @@ function renderApprovalPanel(settings = loadAiSettings(), opts = getCurrentAiTra
       reason.textContent = candidate.reason;
       row.append(reason);
     }
-    // Exact availability + quota status (1.8.52): why unavailable, exactly
+    // Exact availability + quota status (1.8.53): why unavailable, exactly
     // when it returns (provider-stated only), measured quota, renewal.
     const now = Date.now();
     const stored = effectiveStatus(getProviderStatus(candidate.provider), now);
@@ -1866,6 +1867,19 @@ function renderApprovalPanel(settings = loadAiSettings(), opts = getCurrentAiTra
     return row;
   };
   list.replaceChildren(...main.map(rowFor));
+  if (disabledRoutes.length) {
+    // Provider-side dead legacy route (1.8.53): collapsed, not a broken
+    // promise in the main list. Not quota, no renewal, key won't fix it.
+    const details = document.createElement("details");
+    details.className = "ai-approval-disabled";
+    const summary = document.createElement("summary");
+    summary.textContent = `מסלולים מושבתים (${disabledRoutes.length}) — Pollinations Classic: תקלה בצד הספק, לא מכסה`;
+    const note = document.createElement("p");
+    note.className = "small-note muted";
+    note.textContent = "Classic הוא מסלול Legacy ש־Pollinations עצמו שבר ב־15.12.2026: כל בקשה נדחית HTTP 400. אין זמן חידוש כי זו לא מכסה, ומפתח לא יתקן אותו. המפתח שלך עובד ב־Pollinations Quest, המסלול העובד שנמצא ברשימה למעלה.";
+    details.append(summary, note, ...disabledRoutes.map(rowFor));
+    list.append(details);
+  }
   if (missingKey.length) {
     const details = document.createElement("details");
     details.className = "ai-approval-missing";
@@ -2371,20 +2385,37 @@ function qaPendingCues() {
     && (!((cue.qaReview?.status === "checked" || cue.qaReview?.status === "fixed")
       && cue.qaReview.bibleVersion === version) || qaNeedsRecheck(cue, idx)));
 }
-// ---- QA live status (1.8.52): never sit silent. Current provider/model,
+// ---- QA live status (1.8.53): never sit silent. Current provider/model,
 // batch line range, batch size, elapsed on the current request, last
 // successful batch, state, ETA from measured throughput, remaining.
 const qaLive = { active: false, startedAt: 0, total: 0, checkedAtStart: 0,
   lastProgressAt: 0, lastBatchAt: 0, current: new Map(), events: [], timer: null,
-  report: null, queueLeft: () => 0 };
+  report: null, queueLeft: () => 0,
+  // Single source of truth (1.8.53): modal, bottom widget and pill all
+  // render this one state. Phases are distinct and overall % never goes
+  // backwards within a run.
+  phase: "idle", totalAll: 0, excluded: 0, codeTotal: 0, codeDone: 0,
+  aiTotal: 0, aiDone: 0, adjTotal: 0, adjDone: 0, overallPct: 0,
+  finishedAt: 0, finalText: "", skippedStrong: [] };
+function qaOverallPct() {
+  if (qaLive.phase === "done") return 100;
+  const code = qaLive.codeTotal ? qaLive.codeDone / qaLive.codeTotal : 1;
+  const ai = qaLive.aiTotal ? Math.min(1, qaLive.aiDone / qaLive.aiTotal) : 1;
+  const adj = qaLive.adjTotal ? Math.min(1, qaLive.adjDone / qaLive.adjTotal) : (qaLive.phase === "adjudicate" ? 0 : 1);
+  const pct = Math.round((code * 0.1 + ai * 0.7 + adj * 0.2) * 100);
+  qaLive.overallPct = Math.max(qaLive.overallPct || 0, Math.min(99, pct));
+  return qaLive.overallPct;
+}
+const QA_PHASE_LABEL = { code: "בדיקת קוד", ai: "ביקורת AI", adjudicate: "הכרעת אי־ודאויות", done: "הסתיימה", idle: "" };
 function qaFmtDur(ms) {
   const s = Math.max(0, Math.round(ms / 1000));
   return s < 60 ? `${s} שנ׳` : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")} דק׳`;
 }
 function qaLiveText() {
-  if (!qaLive.active) return qaLive.events.at(-1) || "";
+  if (!qaLive.active) return qaLive.finalText || qaLive.events.at(-1) || "";
   const now = Date.now();
   const checked = qaLive.report?.checked || 0;
+  qaLive.aiDone = checked;
   const remaining = Math.max(0, qaLive.total - checked);
   const elapsed = now - qaLive.startedAt;
   const rate = elapsed > 5000 && checked > 0 ? checked / (elapsed / 1000) : 0;
@@ -2394,7 +2425,13 @@ function qaLiveText() {
   const last = qaLive.lastBatchAt ? ` · אצווה אחרונה הסתיימה לפני ${qaFmtDur(now - qaLive.lastBatchAt)}` : "";
   const stuck = qaLive.lastProgressAt && now - qaLive.lastProgressAt > 45000
     ? ` · ⚠️ אין התקדמות כבר ${qaFmtDur(now - qaLive.lastProgressAt)} — ה-watchdog יקטין אצווה ויעבור מודל` : "";
-  return `🔍 בקרת איכות: נבדקו ${checked}/${qaLive.total} · נותרו ${remaining}${cur ? ` · עכשיו: ${cur}` : ""}${last}${eta}${stuck}`;
+  const phases = `שלב: ${QA_PHASE_LABEL[qaLive.phase] || qaLive.phase} · קוד ${qaLive.codeDone}/${qaLive.codeTotal} · AI ${checked}/${qaLive.aiTotal || qaLive.total}` +
+    (qaLive.adjTotal ? ` · הכרעה ${qaLive.adjDone}/${qaLive.adjTotal}` : "") +
+    (qaLive.excluded ? ` · ${qaLive.excluded} כבר נבדקו קודם מתוך ${qaLive.totalAll}` : "") +
+    ` · כולל ${qaOverallPct()}%`;
+  const skipped = qaLive.skippedStrong.length
+    ? ` · מודלים חזקים שדולגו: ${qaLive.skippedStrong.slice(0, 3).join(" · ")}` : "";
+  return `🔍 בקרת איכות: ${phases} · נותרו ${remaining}${cur ? ` · עכשיו: ${cur}` : ""}${last}${eta}${stuck}${skipped}`;
 }
 function renderQaLive() {
   const text = qaLiveText();
@@ -2403,8 +2440,11 @@ function renderQaLive() {
     const el = $(id);
     if (el) { el.textContent = text; el.classList.remove("hidden"); }
   }
-  if (qaLive.active) {
+  if (qaLive.active || qaLive.phase === "done") {
     if ($("aiBgStatusDetail")) $("aiBgStatusDetail").textContent = `${bottomProgressDetail()} · ${text}`;
+    if ($("aiBgStatusFill")) $("aiBgStatusFill").style.width = `${qaOverallPct()}%`;
+    if ($("aiBgStatusText") && qaLive.active) $("aiBgStatusText").textContent = `🔍 בקרת איכות: ${qaOverallPct()}% · ${QA_PHASE_LABEL[qaLive.phase] || ""}`;
+    if ($("qaReviewFill")) $("qaReviewFill").style.width = `${qaOverallPct()}%`;
     const log = $("aiProgressLog");
     if (log && !$("aiTranslateModal")?.classList.contains("hidden")) log.textContent = text;
     const status = $("qaReviewStatus");
@@ -2418,6 +2458,9 @@ function qaLiveEvent(text) {
 }
 function qaLiveStart(total, report) {
   qaLive.active = true; qaLive.startedAt = Date.now(); qaLive.total = total;
+  qaLive.phase = "ai"; qaLive.aiTotal = total; qaLive.aiDone = 0;
+  qaLive.adjTotal = 0; qaLive.adjDone = 0; qaLive.overallPct = 0;
+  qaLive.finishedAt = 0; qaLive.finalText = "";
   qaLive.lastProgressAt = Date.now(); qaLive.lastBatchAt = 0;
   qaLive.current.clear(); qaLive.report = report;
   clearInterval(qaLive.timer);
@@ -2425,7 +2468,8 @@ function qaLiveStart(total, report) {
   renderQaLive();
 }
 function qaLiveStop(finalText = "") {
-  qaLive.active = false;
+  qaLive.active = false; qaLive.phase = "done"; qaLive.overallPct = 100;
+  qaLive.finishedAt = Date.now(); qaLive.finalText = finalText;
   clearInterval(qaLive.timer); qaLive.timer = null;
   qaLive.current.clear();
   if (finalText) qaLiveEvent(finalText);
@@ -2452,6 +2496,10 @@ function qaReportHeadline(report) {
     (report.uncertain.length ? ` · נותרו ${report.uncertain.length} לא ודאיות (מקופלות למטה)` : " · אין שורות לא ודאיות") +
     (report.codeFixed || report.aiFixed ? ` · תוקנו בקוד מיד ${report.codeFixed || 0}, תוקנו בביקורת AI ${report.aiFixed || 0}` : "") +
     (report.blockedReason ? ` · ${report.blockedReason}` : "") +
+    (report.totalTranslated ? ` · מתוך ${report.totalTranslated} שורות מתורגמות: ${report.checked} נבדקו ב־AI בהרצה זו ו־${report.excludedAlreadyChecked || 0} כבר נבדקו קודם` : "") +
+    (report.weakChecked ? ` · ${report.weakChecked} שורות נבדקו במודל חלש ומסומנות לבדיקה חוזרת במודל חזק` : "") +
+    (report.adjudicationQueued ? ` · הכרעת ${report.adjudicationQueued} אי־ודאויות ממתינה למודל חזק` : "") +
+    (report.skippedStrong?.length ? ` · מודלים חזקים שדולגו: ${report.skippedStrong.map((x) => x.text).join(" · ")}` : "") +
     (report.codeChecked ? ` · כיסוי: קוד ${report.codeChecked}, AI ${report.aiChecked || 0}, מגדר נמען לא ידוע ${report.genderUnknown || 0}` : "") + ".";
 }
 function qaReportText(report) {
@@ -2508,7 +2556,7 @@ function qaReviewRoutes(approvedProviders, translatorConfig = null) {
   const settings = loadAiSettings(), opts = getCurrentAiTranslateOpts();
   const steps = aiPlan(settings, { ...opts, autoFallback: true }, approvedProviders)
     .filter((step) => !step.skipped && step.provider !== "local" && step.provider !== "classic");
-  // Dedicated QA order (1.8.52): strongest Hebrew reviewers first.
+  // Dedicated QA order (1.8.53): strongest Hebrew reviewers first.
   const rank = (step) => qaModelRank(step.provider, step.model);
   // OVH anonymous pacing (31s between sends) can stall QA; it stays high
   // in quality order but runs only alongside a faster route, never alone
@@ -2517,7 +2565,7 @@ function qaReviewRoutes(approvedProviders, translatorConfig = null) {
     && !resolveAiConfig({ ...settings, ovhModel: step.model }, "ovh").key;
   const sorted = [...steps].sort((a, b) => (rank(a) - rank(b)) || (ovhAnon(a) - ovhAnon(b)));
   if (!translatorConfig) return sorted;
-  // Strongest QA model first (1.8.52): prefer a different reviewer only
+  // Strongest QA model first (1.8.53): prefer a different reviewer only
   // when it is not weaker than the translator's tier; never drop from a
   // tier-1 translator to a weak reviewer just to be different.
   const translatorTier = qaModelTier(translatorConfig.provider, translatorConfig.model);
@@ -2527,11 +2575,37 @@ function qaReviewRoutes(approvedProviders, translatorConfig = null) {
     ? [...strongDifferent, ...sorted.filter((s) => !strongDifferent.includes(s))]
     : sorted;
 }
+function qaSkippedStrongRoutes(approvedProviders, routes) {
+  // Why is a tier-1 QA model not being used? Exact reason per model
+  // (1.8.53), never a silent drop to Flash-Lite.
+  const settings = loadAiSettings(), opts = getCurrentAiTranslateOpts();
+  const plan = aiPlan(settings, { ...opts, autoFallback: true }, approvedProviders);
+  const alive = new Set(routes.map((r) => `${r.provider}:${r.model}`));
+  const out = [];
+  for (const want of QA_MODEL_ORDER.filter((r) => qaModelTier(r.provider, r.model) === 1)) {
+    if (alive.has(`${want.provider}:${want.model}`)) continue;
+    const step = plan.find((x) => x.provider === want.provider && x.model === want.model);
+    const config = resolveAiConfig({ ...settings, [`${want.provider}Model`]: want.model }, want.provider);
+    const label = aiModelLabel(config);
+    let reason;
+    if (!approvedProviders.has(want.provider)) reason = "הספק לא אושר להרצה זו";
+    else if (step?.skipped) reason = step.skipped;
+    else {
+      try { validateAiConfig(config); reason = "לא נכלל במסלולים הפעילים (מכסה/קירור)"; }
+      catch (err) { reason = err.message; }
+    }
+    const reset = getProviderStatus(want.provider)?.resetAtMs || providerCooldownUntil(want.provider) || 0;
+    out.push({ provider: want.provider, model: want.model, label, reason,
+      resetAtMs: reset > Date.now() ? reset : 0,
+      text: `${label}: ${reason}${reset > Date.now() ? ` · חוזר ${new Date(reset).toLocaleString("he-IL")}` : ""}` });
+  }
+  return out;
+}
 async function runQaReview(entries, { approvedProviders, translatorConfig = null, signal, onProgress, allowSlowReview = false } = {}) {
   const opts = getCurrentAiTranslateOpts();
   refreshTranslationBible(opts);
   const version = bibleVersion(state.translationBible);
-  const report = { checked: 0, fixed: 0, pending: 0, uncertain: [], resolved: 0, codeChecked: 0, aiChecked: 0, genderUnknown: 0, codeFixed: 0, aiFixed: 0, qaRoutes: [], blockedUntil: 0, blockedReason: "",
+  const report = { checked: 0, fixed: 0, pending: 0, uncertain: [], resolved: 0, codeChecked: 0, aiChecked: 0, genderUnknown: 0, codeFixed: 0, aiFixed: 0, qaRoutes: [], blockedUntil: 0, blockedReason: "", totalTranslated: 0, excludedAlreadyChecked: 0, weakChecked: 0, weakAdjudication: 0, adjudicationQueued: 0, skippedStrong: [],
     fixedByCategory: Object.fromEntries(Object.keys(QA_CATEGORIES).map((c) => [c, 0])) };
   const todo = entries.map((e) => ({ cue: e.cue || e.c, idx: e.idx }))
     .filter(({ cue }) => cue?.original && isHebrewDialogue(cue.text)
@@ -2546,7 +2620,7 @@ async function runQaReview(entries, { approvedProviders, translatorConfig = null
     }
   }
   // Upfront deterministic pass over EVERY translated line in the project
-  // (1.8.52), not only the AI queue: a code-fixable gender/punctuation
+  // (1.8.53), not only the AI queue: a code-fixable gender/punctuation
   // error (e.g. שתגיע to a female addressee) is fixed immediately at QA
   // start, even if the AI reviewer has not reached that line or misses it.
   const allTranslated = state.cues.map((cue, idx) => ({ cue, idx })).filter(({ cue }) =>
@@ -2564,6 +2638,12 @@ async function runQaReview(entries, { approvedProviders, translatorConfig = null
     }
   }
   report.codeChecked = allTranslated.length;
+  report.totalTranslated = allTranslated.length;
+  report.excludedAlreadyChecked = Math.max(0, allTranslated.length - todo.length);
+  qaLive.totalAll = allTranslated.length;
+  qaLive.excluded = report.excludedAlreadyChecked;
+  qaLive.codeTotal = allTranslated.length; qaLive.codeDone = allTranslated.length;
+  qaLive.phase = "ai";
   report.genderUnknown = todo.filter(({ cue, idx }) => qaAddresseeGender(cue, idx) === "unknown"
     && /\b(you|your)\b/i.test(cue.original || "")).length;
   if (!todo.length) return report;
@@ -2578,7 +2658,11 @@ async function runQaReview(entries, { approvedProviders, translatorConfig = null
   const deadRoutes = new Set();
   report.qaRoutes = routes.map((r) => aiModelLabel(resolveAiConfig(
     { ...loadAiSettings(), [`${r.provider}Model`]: r.model }, r.provider)));
+  report.skippedStrong = qaSkippedStrongRoutes(approvedProviders, routes);
+  qaLive.skippedStrong = report.skippedStrong.map((x) => x.text);
   qaLiveStart(todo.length, report);
+  qaLive.totalAll = report.totalTranslated; qaLive.excluded = report.excludedAlreadyChecked;
+  qaLive.codeTotal = report.codeChecked; qaLive.codeDone = report.codeChecked;
   qaLiveEvent(`🔍 בקרת איכות התחילה: ${todo.length} שורות לבדיקת AI · בדיקת קוד על ${report.codeChecked} שורות תיקנה ${report.codeFixed} מיד · סדר מודלי QA: ${report.qaRoutes.slice(0, 5).join(" ← ") || "אין מסלול מאושר"}`);
   const queue = [...todo];
   const inFlight = new Set();
@@ -2629,6 +2713,7 @@ async function runQaReview(entries, { approvedProviders, translatorConfig = null
     for (const entry of batch) {
       report.checked++;
       report.aiChecked++;
+      if (qaModelTier(config.provider, config.model) >= 3) report.weakChecked++;
       if (correctedIds.has(entry.idx)) continue;
       const issues = qaCheckLine(qaLineArgs(entry.cue, entry.idx));
       for (const issue of issues.filter((x) => x.severity !== "fixable"))
@@ -2694,7 +2779,7 @@ async function runQaReview(entries, { approvedProviders, translatorConfig = null
     }
     return names;
   }
-  // Batch ladder per QA route (1.8.52): shrink on watchdog timeout.
+  // Batch ladder per QA route (1.8.53): shrink on watchdog timeout.
   const qaBatchLadder = [20, 10, 5, 3, 1];
   const routeBatchSize = new Map();
   const routeFailures = [];
@@ -2806,9 +2891,32 @@ async function runQaReview(entries, { approvedProviders, translatorConfig = null
   const adjudicateRound = async (round) => {
     const pendingProblems = [...problems.values()];
     if (!pendingProblems.length || signal?.aborted) return;
+    qaLive.phase = "adjudicate";
+    if (round === 1) { qaLive.adjTotal = problems.size; qaLive.adjDone = 0; }
     const alive = routes.filter((r) => !deadRoutes.has(`${r.provider}:${r.model}`));
-    let ordered = [...alive.filter((r) => !firstReviewers.has(r.provider)),
-      ...alive.filter((r) => firstReviewers.has(r.provider))];
+    // Strongest adjudicator first (1.8.53): a different provider only
+    // breaks ties within the same tier; Flash-Lite never beats a strong
+    // route just for being a different provider.
+    let ordered = [...alive].sort((a, b) =>
+      (qaModelTier(a.provider, a.model) - qaModelTier(b.provider, b.model))
+      || (qaModelRank(a.provider, a.model) - qaModelRank(b.provider, b.model))
+      || ((firstReviewers.has(a.provider) ? 1 : 0) - (firstReviewers.has(b.provider) ? 1 : 0)));
+    // Weak adjudication gate: if only tier-3 routes are alive but a
+    // stronger route exists and will renew (skipped/dead with reset, or
+    // quota-blocked), queue adjudication for the strong model instead.
+    const bestTier = ordered.length ? qaModelTier(ordered[0].provider, ordered[0].model) : 3;
+    if (bestTier >= 3) {
+      const strongerWaiting = report.skippedStrong.filter((x) => x.resetAtMs > Date.now());
+      const strongerDead = routeFailures.filter((f) => f.resetAtMs > Date.now());
+      if (strongerWaiting.length || strongerDead.length) {
+        report.adjudicationQueued = problems.size;
+        const when = Math.min(...[...strongerWaiting, ...strongerDead].map((x) => x.resetAtMs));
+        report.blockedUntil = report.blockedUntil && report.blockedUntil < when ? report.blockedUntil : when;
+        qaLiveEvent(`⏸️ הכרעת ${problems.size} אי־ודאויות ממתינה למודל QA חזק (חוזר ${new Date(when).toLocaleString("he-IL")}); לא מכריעים במודל חלש כמו Flash-Lite.`);
+        return;
+      }
+      report.weakAdjudication = problems.size;
+    }
     // OVH anonymous pacing (31s/send) must never stall adjudication:
     // prefer any other route; if only OVH-anonymous remains, leave the
     // lines uncertain for the QA button instead of blocking the run.
@@ -2872,6 +2980,7 @@ async function runQaReview(entries, { approvedProviders, translatorConfig = null
             }
           }
           done = true;
+          qaLive.adjDone = Math.max(qaLive.adjDone, qaLive.adjTotal - problems.size);
           qaLive.current.delete("adjudicate");
           qaLive.lastProgressAt = Date.now(); qaLive.lastBatchAt = Date.now();
           persistAutosave();
@@ -2892,7 +3001,7 @@ async function runQaReview(entries, { approvedProviders, translatorConfig = null
     problem.entry.cue.qaReview = { status: "uncertain", bibleVersion: bibleVersion(state.translationBible),
       at: new Date().toISOString(), fixes: problem.entry.cue.qaReview?.fixes || [], uncertain: reasons };
     report.uncertain.push({ idx: problem.entry.idx, reason: reasons[0] || "לא ודאי",
-      action: "האתר ניסה פתרון אוטומטי (קוד, ספר שמות ומבקר שני) ולא הצליח להכריע בלי סיכון; השורה נשארה כפי שהיא. לחיצה נוספת על בקרת איכות אחרי חידוש מכסה תנסה שוב." });
+      action: report.adjudicationQueued ? "ההכרעה ממתינה למודל QA חזק שיחזור מהמכסה; לא הוכרעה במודל חלש. לחץ בקרת איכות אחרי החידוש." : "האתר ניסה פתרון אוטומטי (קוד, ספר שמות ומבקר שני) ולא הצליח להכריע בלי סיכון; השורה נשארה כפי שהיא. לחיצה נוספת על בקרת איכות אחרי חידוש מכסה תנסה שוב." });
   }
   problems.clear();
   report.pending = queue.length;
@@ -2942,12 +3051,12 @@ async function runQaButton() {
       box.classList.remove("hidden");
       $("aiProgressLabel").textContent = "🔍 בקרת איכות AI · זכר/נקבה ופיסוק";
       $("aiProgressLog").textContent = msg;
-      if (total) { const pct = Math.round(done / total * 100);
+      if (total) { const pct = qaLive.active ? qaOverallPct() : Math.round(done / total * 100);
         $("aiProgressPct").textContent = `${pct}%`;
         $("aiProgressFill").style.width = `${pct}%`; }
     }
     const bar = $("qaReviewFill");
-    if (bar && total) bar.style.width = `${Math.round(done / total * 100)}%`;
+    if (bar && total) bar.style.width = `${qaLive.active ? qaOverallPct() : Math.round(done / total * 100)}%`;
     updateAiRunIndicators({ running: true, phase: "qa" });
   };
   if (!translated.length) {
@@ -2990,7 +3099,7 @@ async function runQaButton() {
     updateAiRunIndicators({ running: false, phase: "qa", finished: allDone,
       summary: allDone
         ? `✅ התרגום הושלם 100% · בקרת איכות הסתיימה · נבדקו ${report.checked} · תוקנו ${report.fixed}${report.uncertain.length ? ` · נותרו ${report.uncertain.length} לא ודאיות` : ""} · ${new Date().toLocaleTimeString("he-IL", { timeStyle: "short" })}`
-        : `🔍 בקרת איכות הסתיימה · נבדקו ${report.checked} · תוקנו ${report.fixed}${report.pending ? ` · ${report.pending} ממתינות לחידוש מכסה` : ""} · ${new Date().toLocaleTimeString("he-IL", { timeStyle: "short" })}` });
+        : `🔍 בקרת איכות הסתיימה · נבדקו ${report.checked} · תוקנו ${report.fixed}${report.uncertain.length ? ` · נותרו ${report.uncertain.length} לא ודאיות${report.adjudicationQueued ? " (הכרעה ממתינה למודל חזק)" : ""}` : ""}${report.pending ? ` · ${report.pending} ממתינות לחידוש מכסה` : ""} · ${new Date().toLocaleTimeString("he-IL", { timeStyle: "short" })}` });
     showToast(qaReportHeadline(report), report.pending ? "info" : "success");
   } finally {
     qaReviewController = null;
@@ -3323,21 +3432,22 @@ function bottomProgressCounts() {
   try { missing = missingAiCues().length; } catch {}
   const total = translatedCues.length + missing;
   const qaChecked = translatedCues.filter((cue) =>
-    ["checked", "fixed"].includes(cue.qaReview?.status)).length;
+    ["checked", "fixed", "uncertain"].includes(cue.qaReview?.status)).length;
+  const qaUncertain = translatedCues.filter((cue) => cue.qaReview?.status === "uncertain").length;
   return { translated: translatedCues.length, missing, total,
     translatedPct: total ? Math.round(translatedCues.length / total * 100) : 100,
-    qaChecked, qaTotal: translatedCues.length,
+    qaChecked, qaTotal: translatedCues.length, qaUncertain,
     qaRemaining: Math.max(0, translatedCues.length - qaChecked),
     qaPct: translatedCues.length ? Math.round(qaChecked / translatedCues.length * 100) : 100 };
 }
 function bottomProgressDetail(modelLabel = "") {
   const c = bottomProgressCounts();
-  return `תורגמו ${c.translated}/${c.total} (${c.translatedPct}%) · נותרו ${c.missing} שורות · בקרת איכות ${c.qaChecked}/${c.qaTotal} (${c.qaPct}%) · נותרו לבדיקה ${c.qaRemaining}${modelLabel ? ` · ${modelLabel}` : ""}`;
+  return `תורגמו ${c.translated}/${c.total} (${c.translatedPct}%) · נותרו ${c.missing} שורות · בקרת איכות ${c.qaChecked}/${c.qaTotal} (${c.qaPct}%) · נותרו לבדיקה ${c.qaRemaining}${c.qaUncertain ? ` · ${c.qaUncertain} לא ודאיות` : ""}${modelLabel ? ` · ${modelLabel}` : ""}`;
 }
 function updateAiRunIndicators({ running, pct = 0, modelLabel = "", summary = "", phase = "translate", finished = false }) {
   const chip = $("aiBgStatus"), pill = $("aiVideoStatus");
   const c = bottomProgressCounts();
-  const barPct = phase === "qa" ? c.qaPct : (running ? Math.max(pct, c.translatedPct) : c.translatedPct);
+  const barPct = phase === "qa" ? (qaLive.active || qaLive.phase === "done" ? qaOverallPct() : c.qaPct) : (running ? Math.max(pct, c.translatedPct) : c.translatedPct);
   if ($("aiBgStatusFill")) $("aiBgStatusFill").style.width = `${finished ? 100 : barPct}%`;
   if ($("aiBgStatusDetail")) $("aiBgStatusDetail").textContent = bottomProgressDetail(modelLabel);
   chip?.classList.toggle("is-finished", finished);
@@ -3347,9 +3457,9 @@ function updateAiRunIndicators({ running, pct = 0, modelLabel = "", summary = ""
     $("aiBgStatusResume")?.classList.add("hidden");
     $("aiBgStatusStop")?.classList.remove("hidden");
     if ($("aiBgStatusText")) $("aiBgStatusText").textContent =
-      phase === "qa" ? `🔍 בקרת איכות: ${c.qaPct}% נבדקו` : `✨ מתרגם ברקע: ${c.translatedPct}%`;
+      phase === "qa" ? `🔍 בקרת איכות: ${qaOverallPct()}% · ${QA_PHASE_LABEL[qaLive.phase] || ""}` : `✨ מתרגם ברקע: ${c.translatedPct}%`;
     if (pill) {
-      pill.textContent = phase === "qa" ? `🔍 בקרת איכות ${c.qaPct}%` : `✨ מתרגם ${c.translatedPct}%`;
+      pill.textContent = phase === "qa" ? `🔍 בקרת איכות ${qaOverallPct()}%` : `✨ מתרגם ${c.translatedPct}%`;
       pill.classList.remove("hidden", "is-done");
     }
     return;
@@ -6198,7 +6308,7 @@ function bindEvents() {
     renderChainPreview();
   };
   $("btnAiQualityOrder").onclick = () => $("btnAiOrderReset").click();
-  // Refresh measured quotas without consuming translation quota (1.8.52).
+  // Refresh measured quotas without consuming translation quota (1.8.53).
   let quotaRefreshBusy = false;
   const refreshQuotasUi = async (automatic = false) => {
     if (quotaRefreshBusy) return;
@@ -7230,7 +7340,7 @@ function bindEvents() {
         const {ai,ass} = prefs;
         const safeAi = Object.fromEntries(['provider','autoFallback','rankedMode','modelOrder','localLast',...AI_CLOUD_PROVIDERS.map(p => `${p}Model`)].map(k => [k,ai[k]]));
         const recovery = JSON.stringify(buildFullBackup({project:projectBackupObject(buildSessionSnapshot()),
-          archives, settings:{ai:safeAi,ass,player:mediaControls.soundPreferences(),export:exportOptions(),playbackRate:prefs.playbackRate}, previewFontsBase64:encodeBackupFonts(localAssFonts).data, sealedKeys:null, appVersion:"1.8.52"}));
+          archives, settings:{ai:safeAi,ass,player:mediaControls.soundPreferences(),export:exportOptions(),playbackRate:prefs.playbackRate}, previewFontsBase64:encodeBackupFonts(localAssFonts).data, sealedKeys:null, appVersion:"1.8.53"}));
         assertNoPlainSecrets(recovery, knownSecrets());
         if (archives.length > 60 || new Blob([recovery]).size > SITE_BACKUP_LIMIT) throw new Error('עותק הבטיחות המקומי גדול מדי. לא בוצע שחזור.');
         clearTimeout(saveTimer);
@@ -7288,7 +7398,7 @@ function bindEvents() {
         .map((row) => ({ id: row.id, kind: row.kind, name: row.name || "", cueCount: row.cueCount || 0, updatedAt: row.updatedAt || "", snapshot: projectBackupObject(row.snapshot) }));
       if (archives.length > 60) throw new BackupError("יש יותר מ-60 פריטים בארכיון ובגרסאות בשם. אפשר לייצא את הפרויקט הפתוח בנפרד; דבר לא נמחק.");
       const backup = buildFullBackup({ project: projectBackupObject(buildSessionSnapshot()), settings: { ai, ass: { typography, legacyRtl }, player, export:exportOptions(), playbackRate:Number($("playbackRateSel").value) || 1 },
-        archives, previewFontsBase64: encodeBackupFonts(localAssFonts).data, sealedKeys, appVersion: "1.8.52" });
+        archives, previewFontsBase64: encodeBackupFonts(localAssFonts).data, sealedKeys, appVersion: "1.8.53" });
       const textOut = JSON.stringify(backup);
       assertNoPlainSecrets(textOut, allSecrets);
       if (textOut.length > SITE_BACKUP_LIMIT) throw new BackupError("הגיבוי גדול מהמגבלה (192 MB). ייצא את הפרויקט והארכיון בנפרד.");

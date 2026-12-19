@@ -83,7 +83,7 @@ export const PROVIDER_QUOTA_FACTS = Object.freeze({
   modelscope: { published: "הספק לא מפרסם מכסה אחידה: טוקן אישי עם מכסות לפי מודל וחשבון Alibaba מקושר. שגיאת 403 היא בעיית גישה/קישור חשבון, לא מכסה.", renewal: "זמן חידוש מדויק לא מפורסם; נמדד מכותרות התשובה כשהספק שולח אותן.", checked: "19.12.2026" },
   groq: { published: "מסלול Free עם מגבלות לדקה וליום לכל מודל (בקשות וטוקנים); המספרים שונים בין מודלים. כל תשובה של Groq כוללת כותרות עם הנותר המדויק לחשבון שלך.", renewal: "טוקנים מתחדשים לדקה, בקשות ליום; זמן החידוש המדויק מגיע בכותרות כל תשובה.", checked: "19.12.2026" },
   cohere: { published: "מפורסם: מפתח ניסיון חינמי עד 20 בקשות לדקה ל־Command A Translate ועד 1,000 קריאות בחודש לכל הקריאות יחד.", renewal: "חלון הדקה מתחדש כל דקה (חלון נע); יום האיפוס החודשי לא מפורסם.", checked: "19.12.2026" },
-  classic: { published: "מסלול ישן שהספק דוחה כרגע (HTTP 400); לא זמין לתרגום כתוביות.", renewal: "אין זמן חזרה מפורסם; הספק מושהה מצדו.", checked: "19.12.2026" },
+  classic: { published: "מסלול Legacy של Pollinations: מאז 15.12.2026 הספק עצמו דוחה כל בקשה (HTTP 400, Invalid model or alias: openai/gpt-6-luna:classic). זו תקלה בצד הספק, לא מכסה ולא מפתח.", renewal: "אין זמן חידוש כי זו לא מכסה; הספק לא פרסם מועד תיקון. מפתח לא יתקן את Classic — המפתח של Pollinations עובד במסלול Quest (gen.pollinations.ai), שהוא המסלול העובד.", checked: "19.12.2026" },
   local: { published: "תרגום מקומי בדפדפן, בלי מכסה ובלי שליחה החוצה.", renewal: "לא רלוונטי: אין מכסה.", checked: "19.12.2026" },
 });
 export const PROVIDER_QUOTA_INFO = Object.freeze(Object.fromEntries(
@@ -602,6 +602,7 @@ export const DEFAULT_MODEL_ORDER = Object.freeze([
   ["pollinations", "deepseek/deepseek-v4.1-flash-1017"],
   ["modelscope", "moonshotai/Kimi-K3.1-Pro"],
   ["gemini", "gemini-3.5-flash-lite"],
+  ["gemini", "gemini-3.1-flash-lite"],
   ["groq", "qwen/qwen3.8-27b"],
   ["openrouter", "google/gemma-4-26b-a4b-it:free"],
   ["cohere", "command-a-translate-08-2025"],
@@ -609,7 +610,7 @@ export const DEFAULT_MODEL_ORDER = Object.freeze([
   ["ovh", "Mistral-Small-3.2-24B-Instruct-2506"],
   ["local", ""]
 ].map(([provider, model]) => Object.freeze({ provider, model })));
-// Dedicated QA reviewer order (1.8.52): strongest Hebrew reviewers first.
+// Dedicated QA reviewer order (1.8.53): strongest Hebrew reviewers first.
 // Same evidence base as DEFAULT_MODEL_ORDER (Intento 2026 Hebrew + Hebrew
 // leaderboard); Cohere is a translation model, weaker as a reviewer, so it
 // sits low despite reliability. Weak/fast models are last resort only and
@@ -625,6 +626,7 @@ export const QA_MODEL_ORDER = Object.freeze([
   ["pollinations", "deepseek/deepseek-v4.1-flash-1017"],
   ["modelscope", "moonshotai/Kimi-K3.1-Pro"],
   ["gemini", "gemini-3.5-flash-lite"],
+  ["gemini", "gemini-3.1-flash-lite"],
   ["groq", "qwen/qwen3.8-27b"],
   ["openrouter", "google/gemma-4-26b-a4b-it:free"],
   ["cohere", "command-a-translate-08-2025"],
@@ -637,10 +639,14 @@ export function qaModelRank(provider, model) {
 }
 // Tier 1 = strongest reviewers, 2 = mid, 3 = weak/fast last resort.
 export function qaModelTier(provider, model) {
+  // Flash-Lite / translate-only / small models are weak reviewers (tier 3)
+  // even when they sit mid-list: they must never adjudicate while a
+  // stronger route exists or will renew (1.8.53).
+  if (/flash-lite|command-a-translate|gpt-oss|Mistral-Small|nemotron/i.test(String(model || ""))) return 3;
   const rank = qaModelRank(provider, model);
-  return rank < 6 ? 1 : rank < 11 ? 2 : 3;
+  return rank < 6 ? 1 : rank < 12 ? 2 : 3;
 }
-// Per-request QA watchdog budget, scaled to batch size (1.8.52). A QA
+// Per-request QA watchdog budget, scaled to batch size (1.8.53). A QA
 // request must never sit silent for minutes: past this, abort, shrink the
 // batch ladder and fail over, with the reason shown in the UI.
 export function qaBatchTimeoutMs(batchSize) {
@@ -2536,7 +2542,7 @@ async function callFreeChat(systemPrompt, userPrompt, config, signal, { beforeCl
 
 // The legacy provider advertises a free model but rejects its backing model ID.
 // Keep saved settings and the separate synthetic test; never send project text.
-export const CLASSIC_PROJECT_PAUSED = "Pollinations Classic לא זמין לתרגום כתוביות כרגע: הספק דוחה את המודל (HTTP 400). אפשר לבדוק רק משפט דוגמה. בחר מסלול אחר להמשך.";
+export const CLASSIC_PROJECT_PAUSED = "Pollinations Classic מושבת בצד הספק (Legacy): מאז 15.12.2026 כל בקשה נדחית HTTP 400 (Invalid model or alias). זו לא מכסה, אין זמן חידוש, ומפתח לא יתקן את זה. המסלול העובד של Pollinations הוא Quest עם המפתח שלך.";
 export async function translateProjectCues(job) {
   const config = job.config ?? resolveAiConfig(undefined, job.opts?.provider);
   job.signal?.throwIfAborted();
