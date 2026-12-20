@@ -686,6 +686,13 @@ export function qaModelTier(provider, model) {
 export function qaBatchTimeoutMs(batchSize) {
   return Math.min(90000, 30000 + Math.max(1, batchSize) * 2000);
 }
+// Translation watchdog (1.8.56): same budget as QA. The old 75s+2.5s/line
+// (150s for 30) plus a plain-format retry meant one silent Gemini request
+// could look stuck for 5+ minutes. Past this: abort, ladder shrinks
+// 30->20->...->1, then next approved route, reason shown live.
+export function translationBatchTimeoutMs(batchSize) {
+  return Math.min(90000, 30000 + Math.max(1, batchSize) * 2000);
+}
 // Bump when the recommended default order changes, so untouched saved orders upgrade once.
 const ORDER_VERSION = 6; // 1.8.55: Alibaba Qwen Max routes + Gemma-4-31B free in quality order
 export const MAX_MODEL_ORDER = 40;
@@ -2422,7 +2429,7 @@ const QA_REVIEW_SCHEMA = {
 };
 function parseQaReview(raw, pairs) {
   const expected = new Set(pairs.map((p) => Number(p.i)));
-  const clean = String(raw || "").replace(/^<think>[\s\S]*?<\/think>\s*/i, "")
+  const clean = String(raw || "").replace(/<think>[\s\S]*?<\/think>/gi, "")
     .replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/i, "").trim();
   let parsed = null;
   for (const text of [clean, clean.slice(clean.indexOf("{"), clean.lastIndexOf("}") + 1)]) {
@@ -2531,7 +2538,7 @@ function buildSystemPrompt(opts = {}) {
 
 function extractJsonArray(rawText) {
   const clean = String(rawText || "").trim()
-    .replace(/^<think>[\s\S]*?<\/think>\s*/i, "")
+    .replace(/<think>[\s\S]*?<\/think>/gi, "")
     .replace(/^```(?:json)?\s*([\s\S]*?)\s*```$/i, "$1").trim();
   const tryParse = (text) => { try { const v = JSON.parse(text); return Array.isArray(v) ? v : Array.isArray(v?.translations) ? v.translations : null; } catch { return null; } };
   let parsed = tryParse(clean);
@@ -2561,7 +2568,7 @@ function extractJsonArray(rawText) {
 // of whatever the model sent - objects in any key order or field naming,
 // truncated objects, numbered lines, or plain Hebrew lines in order.
 export function salvageRows(rawText, subset) {
-  const clean = String(rawText || "").replace(/^<think>[\s\S]*?<\/think>\s*/i, "")
+  const clean = String(rawText || "").replace(/<think>[\s\S]*?<\/think>/gi, "")
     .replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/i, "").trim();
   const expected = new Map(subset.map((item, pos) => [Number(item.i), pos]));
   const rows = [], seen = new Set();
@@ -2900,16 +2907,20 @@ export async function translateCueBatch({ items, context = [], continuity = [], 
   };
   // Free models are slow: the wait scales with batch size instead of a flat
   // 60s that burned whole chains of approved models on 35-line batches.
-  const timeoutMs = Math.min(240000, 75000 + items.length * 2500);
+  const timeoutMs = translationBatchTimeoutMs(items.length);
   // Lenient parse: valid rows are kept, only missing/invalid ids are retried.
   // One bad line (no Hebrew, wrong index) never discards the whole batch.
-  const requestRows = async (subset, extraRule = "", plain = false) => {
+  const plainRouteKey = `${config.provider}:${config.model}`;
+  const plainRoutes = () => { try { return new Set(JSON.parse(localStorage.getItem("meir_substudio_plain_routes_v1") || "[]")); } catch { return new Set(); } };
+  const rememberPlainRoute = () => { try { const set = plainRoutes(); set.add(plainRouteKey);
+    localStorage.setItem("meir_substudio_plain_routes_v1", JSON.stringify([...set].slice(-60))); } catch {} };
+  const requestRows = async (subset, extraRule = "", plain = plainRoutes().has(plainRouteKey)) => {
     const single = subset.length === 1 && !plain
       ? `\nFor this one cue, return a JSON array with one object, exactly [{"i":${Number(subset[0].i)},"he":"תרגום"}], with the translated caption replacing the sample Hebrew text. Never return a bare caption or a JSON string.` : "";
     const plainRule = plain
       ? `\nFORMAT OVERRIDE: do NOT return JSON. Return exactly ${subset.length} lines, one per requested cue, in this exact form and nothing else:\n${subset.map((item) => `${Number(item.i)}. <Hebrew translation>`).join("\n")}` : "";
     const raw = await callFreeChat(sysPrompt + single + plainRule + (extraRule ? `\n${extraRule}` : ""),
-      payloadFor(subset), config, signal, { ...opts, timeoutMs });
+      payloadFor(subset), config, signal, { ...opts, timeoutMs: translationBatchTimeoutMs(subset.length) });
     let parsed = [];
     try { parsed = extractJsonArray(raw); } catch { parsed = []; }
     // Salvage any valid line from a malformed/partial reply before giving up.
@@ -2920,7 +2931,9 @@ export async function translateCueBatch({ items, context = [], continuity = [], 
     }
     if (!parsed.length && !plain && config.provider !== "classic") {
       // Simpler numbered-lines format for models that fail JSON.
-      try { return await requestRows(subset, extraRule, true); } catch { /* fall through */ }
+      try { const plainResult = await requestRows(subset, extraRule, true);
+        if (plainResult.rows.length) rememberPlainRoute();
+        return plainResult; } catch { /* fall through */ }
     }
     if (!parsed.length) throw new AiRequestError(`${label}: המודל לא החזיר JSON תקין. נסה אצווה קטנה יותר או מודל אחר.`, { kind: "bad_response", retryable: true });
     const expected = new Set(subset.map((item) => Number(item.i)));

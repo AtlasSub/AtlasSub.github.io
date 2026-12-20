@@ -6,7 +6,7 @@ import {
   analyzeSubtitlesQa, isAssSource, parseAssDocument, exportAssDocument, isHebrewDialogue, cueDisplayDirection, cueReadingMetrics, subtitleReadingLimit, countSubtitleChars,
   looksUntranslatedEnglish, isPreservedRomaji, findPreservedRomaji, findMissingAssDialogue, QA_LINE_LIMIT, QA_MIN_DURATION, QA_MAX_DURATION, QA_MAX_AUTO_OVERLAP, qaLineWrap
 } from "./subtitle-engine.js";
-import { loadAiSettings, saveAiSettings, resetRecommendedAiSettings, translateProjectCues as translateCueBatch, prepareTranslationScene, testAiConnection, checkOpenRouterQuota, describeOpenRouterQuota, validateAiConfig, AI_MODELS, AI_KEY_LINKS, AI_LABELS, checkFreeCloudConfig, legacyAiSettingsPresent, MODEL_NOTES, aiModelLabel, aiSelectionNotice, resolveAiConfig, buildTranslationPlan, buildRankedTranslationPlan, nextPlanStepIndex, fallbackFailureKind, sanitizeModelOrder, DEFAULT_MODEL_ORDER, MAX_MODEL_ORDER, fetchProviderModels, listAiCredentials, maskAiCredential, credentialRotationAllowed, isTabKeyProvider, setTabAiCredential, GEMINI_LOCAL_KEY, AI_CLOUD_PROVIDERS, DEFAULT_AI_CUSTOM_INSTRUCTIONS, migrateAiInstructions, CLASSIC_PROJECT_PAUSED, planStepBlockKind, deriveEstablishedNames, buildTranslationBible, bibleEstablishedNames, cleanTranslationBible, GROQ_LOCAL_KEY, sameModelRoutes, PROVIDER_QUOTA_INFO, PROVIDER_QUOTA_FACTS, getProviderStatus, getModelStatus, effectiveStatus, describeRouteStatus, describeQuotaLine, formatCountdown, refreshProviderQuotas, recordRouteFailure, providerCooldownUntil, modelTemporarilyUnavailable, providerCoolingDown, aiRouteLimit, qaCheckLine, qaAutoFixLine, inferAddresseeGender, reviewTranslationBatch, bibleVersion, QA_CATEGORIES, QA_MODEL_ORDER, qaModelRank, qaModelTier, qaBatchTimeoutMs } from "./translator-engine.js?v=1.8.55";
+import { loadAiSettings, saveAiSettings, resetRecommendedAiSettings, translateProjectCues as translateCueBatch, prepareTranslationScene, testAiConnection, checkOpenRouterQuota, describeOpenRouterQuota, validateAiConfig, AI_MODELS, AI_KEY_LINKS, AI_LABELS, checkFreeCloudConfig, legacyAiSettingsPresent, MODEL_NOTES, aiModelLabel, aiSelectionNotice, resolveAiConfig, buildTranslationPlan, buildRankedTranslationPlan, nextPlanStepIndex, fallbackFailureKind, sanitizeModelOrder, DEFAULT_MODEL_ORDER, MAX_MODEL_ORDER, fetchProviderModels, listAiCredentials, maskAiCredential, credentialRotationAllowed, isTabKeyProvider, setTabAiCredential, GEMINI_LOCAL_KEY, AI_CLOUD_PROVIDERS, DEFAULT_AI_CUSTOM_INSTRUCTIONS, migrateAiInstructions, CLASSIC_PROJECT_PAUSED, planStepBlockKind, deriveEstablishedNames, buildTranslationBible, bibleEstablishedNames, cleanTranslationBible, GROQ_LOCAL_KEY, sameModelRoutes, PROVIDER_QUOTA_INFO, PROVIDER_QUOTA_FACTS, getProviderStatus, getModelStatus, effectiveStatus, describeRouteStatus, describeQuotaLine, formatCountdown, refreshProviderQuotas, recordRouteFailure, providerCooldownUntil, modelTemporarilyUnavailable, providerCoolingDown, aiRouteLimit, qaCheckLine, qaAutoFixLine, inferAddresseeGender, reviewTranslationBatch, bibleVersion, QA_CATEGORIES, QA_MODEL_ORDER, qaModelRank, qaModelTier, qaBatchTimeoutMs, translationBatchTimeoutMs } from "./translator-engine.js?v=1.8.56";
 import {
   BROWSER_MUX_SAFE_LIMIT_BYTES, triggerBlobDownload,
   muxMkvInBrowser, exportUnlimitedMkvMuxBundle
@@ -4097,7 +4097,9 @@ async function runBatchAiTranslation({ resume = false, alt = null } = {}) {
   let config = resolveAiConfig({ ...settings, [`${runnable[0].provider}Model`]: runnable[0].model }, runnable[0].provider);
   updateAiRunIndicators({ running: true, modelLabel: aiModelLabel(config) });
   const updateProgress = () => {
-    const pct = Math.round(((doneCount + skippedCount) / targets.length) * 100);
+    // One truth (1.8.56): modal % = overall project % like bottom bar,
+    // not this-run targets (modal showed 0% while bottom showed 13%).
+    const pct = bottomProgressCounts().translatedPct;
     $("aiProgressPct").textContent = `${pct}%`;
     $("aiProgressFill").style.width = `${pct}%`;
     $("aiProgressLog").textContent = `✅ הושלמו ${doneCount} מתוך ${targets.length} שורות`;
@@ -4181,6 +4183,20 @@ async function runBatchAiTranslation({ resume = false, alt = null } = {}) {
             throw Object.assign(new Error("הגיבוי לנתיב הזה אינו מאושר עוד."), { kind: "route_revoked" });
           }
           refreshTranslationBible(opts);
+          const reqStartedAt = Date.now();
+          const watchdogSec = Math.round(translationBatchTimeoutMs(group.items.length) / 1000);
+          const runStartedAt = runRecord.startedAt ? Date.parse(runRecord.startedAt) : reqStartedAt;
+          const tickLive = () => {
+            const elapsedSec = Math.round((Date.now() - reqStartedAt) / 1000);
+            const rate = doneCount > 0 ? doneCount / Math.max(1, (Date.now() - runStartedAt) / 1000) : 0;
+            const remainingLines = Math.max(0, targets.length - doneCount - skippedCount);
+            const eta = rate > 0 && remainingLines > 0 ? ` · סיום תרגום משוער בעוד כ-${Math.ceil(remainingLines / rate)} שנ׳ (הערכה)` : "";
+            const warn = elapsedSec >= 45 ? " · ⚠️ אין תשובה עדיין — ה-watchdog יקטין אצווה ויעבור מודל" : "";
+            $("aiProgressLog").textContent = `⏳ ממתין ל-${aiModelLabel(config)} · שליחה של ${group.items.length} שורות · ${elapsedSec} שנ׳ בבקשה (watchdog ${watchdogSec} שנ׳) · הושלמו ${doneCount}/${targets.length} בהרצה${eta}${warn}`;
+          };
+          tickLive();
+          const liveTicker = setInterval(tickLive, 1000);
+          try {
           groupRows = await translateCueBatch({ ...scene, items: group.items, opts: { ...opts,
             onProviderPacing: (ms) => { $("aiProgressLog").textContent = `השהיה בין בקשות בהתאם לקצב של OVHcloud (${Math.ceil(ms / 1000)} שניות). אפשר לעצור.`; }, allowLocalDownload: runnable[0].provider === "local" && config.provider === "local" && start === 0,
             beforeCloudSend: (provider) => {
@@ -4197,6 +4213,7 @@ async function runBatchAiTranslation({ resume = false, alt = null } = {}) {
               noteBatchSize(config, stepDownRoute(config, group.items.length), "החזיר רק חלק מהשורות.");
             },
             onLocalProgress: (pct) => { $("aiProgressLog").textContent = `מוריד חבילת תרגום מקומית: ${pct}%`; } }, config, signal: state.aiAbortCtrl.signal });
+          } finally { clearInterval(liveTicker); }
         } catch (err) {
           if (state.aiAbortCtrl.signal.aborted) break;
           // Valid lines from a partially-invalid reply are saved at once;
@@ -4335,15 +4352,15 @@ async function runBatchAiTranslation({ resume = false, alt = null } = {}) {
             renderFallbackEvents(switchEvents);
           }
           stepIdx = nextPlanStepIndex(runnable, stepIdx, failure, (step) => opts.autoFallback && loadAiSettings().autoFallback && fallbackStillApproved(step), blockedProviders);
-          if (stepIdx >= runnable.length && softFailedSteps.size && runGroupCap > 5
+          if (stepIdx >= runnable.length && softFailedSteps.size && runGroupCap > 1 && group.items.length > 1
               && [...softFailedSteps].some((i) => !blockedProviders.has(runnable[i].provider) && fallbackStillApproved(runnable[i]))) {
-            // Second pass over soft-failed routes with much smaller groups
-            // before giving up: a timeout on 35 lines is not proof the
-            // route cannot do 5.
-            runGroupCap = 5;
+            // Second/third pass over soft-failed routes at 5 -> 3 -> 1
+            // before giving up (1.8.56: previously skipped when the ladder
+            // had already shrunk the cap, ending the run at 52% while
+            // soft-failed approved routes were still untried at size 1).
+            runGroupCap = runGroupCap > 5 ? 5 : runGroupCap > 3 ? 3 : 1;
             stepIdx = [...softFailedSteps].find((i) => !blockedProviders.has(runnable[i].provider) && fallbackStillApproved(runnable[i]));
-            softFailedSteps.clear();
-            switchEvents.push(`סבב שני במסלולים שנכשלו זמנית, בקבוצות קטנות של עד 5 שורות · ${runnable[stepIdx].label}`);
+            switchEvents.push(`סבב נוסף במסלולים שנכשלו זמנית, בקבוצות קטנות של עד ${runGroupCap} שורות · ${runnable[stepIdx].label}`);
             renderFallbackEvents(switchEvents);
             config = resolveAiConfig({ ...settings, [`${runnable[stepIdx].provider}Model`]: runnable[stepIdx].model }, runnable[stepIdx].provider);
             if (group.items.length > runGroupCap) {
@@ -4426,6 +4443,16 @@ async function runBatchAiTranslation({ resume = false, alt = null } = {}) {
       // commit; now the strongest approved model reviews this run's lines.
       // Stopping here only stops the review - translation stays saved and
       // unreviewed lines stay pending for the QA button.
+      // QA immediately at 100% (1.8.56): when no missing lines remain,
+      // review ALL translated lines (runQaReview skips already-checked),
+      // not only this run's, so completion means translation+QA 100%.
+      if (qaEnabled() && bottomProgressCounts().missing === 0) {
+        const seen = new Set(qaEntries.map((en) => en.idx));
+        state.cues.forEach((cue, idx) => {
+          if (!seen.has(idx) && cue.original && looksUntranslatedEnglish(cue.original) && isHebrewDialogue(cue.text))
+            qaEntries.push({ c: cue, cue, idx });
+        });
+      }
       let qaSummary = "", qaFinished = !qaEnabled() || !qaEntries.length, qaPending = 0;
       if (qaEnabled() && qaEntries.length) {
         $("aiProgressLabel").textContent = "🔍 ביקורת איכות AI · זכר/נקבה, פיסוק, שמות ונאמנות";
@@ -7457,7 +7484,7 @@ function bindEvents() {
         const {ai,ass} = prefs;
         const safeAi = Object.fromEntries(['provider','autoFallback','rankedMode','modelOrder','localLast',...AI_CLOUD_PROVIDERS.map(p => `${p}Model`)].map(k => [k,ai[k]]));
         const recovery = JSON.stringify(buildFullBackup({project:projectBackupObject(buildSessionSnapshot()),
-          archives, settings:{ai:safeAi,ass,player:mediaControls.soundPreferences(),export:exportOptions(),playbackRate:prefs.playbackRate}, previewFontsBase64:encodeBackupFonts(localAssFonts).data, sealedKeys:null, appVersion:"1.8.55"}));
+          archives, settings:{ai:safeAi,ass,player:mediaControls.soundPreferences(),export:exportOptions(),playbackRate:prefs.playbackRate}, previewFontsBase64:encodeBackupFonts(localAssFonts).data, sealedKeys:null, appVersion:"1.8.56"}));
         assertNoPlainSecrets(recovery, knownSecrets());
         if (archives.length > 60 || new Blob([recovery]).size > SITE_BACKUP_LIMIT) throw new Error('עותק הבטיחות המקומי גדול מדי. לא בוצע שחזור.');
         clearTimeout(saveTimer);
