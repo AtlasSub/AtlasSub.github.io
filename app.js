@@ -6,7 +6,7 @@ import {
   analyzeSubtitlesQa, isAssSource, parseAssDocument, exportAssDocument, isHebrewDialogue, cueDisplayDirection, cueReadingMetrics, subtitleReadingLimit, countSubtitleChars,
   looksUntranslatedEnglish, isPreservedRomaji, findPreservedRomaji, findMissingAssDialogue, QA_LINE_LIMIT, QA_MIN_DURATION, QA_MAX_DURATION, QA_MAX_AUTO_OVERLAP, qaLineWrap
 } from "./subtitle-engine.js";
-import { loadAiSettings, saveAiSettings, resetRecommendedAiSettings, translateProjectCues as translateCueBatch, prepareTranslationScene, testAiConnection, checkOpenRouterQuota, describeOpenRouterQuota, validateAiConfig, AI_MODELS, AI_KEY_LINKS, AI_LABELS, checkFreeCloudConfig, legacyAiSettingsPresent, MODEL_NOTES, aiModelLabel, aiSelectionNotice, resolveAiConfig, buildTranslationPlan, buildRankedTranslationPlan, nextPlanStepIndex, fallbackFailureKind, sanitizeModelOrder, DEFAULT_MODEL_ORDER, MAX_MODEL_ORDER, fetchProviderModels, listAiCredentials, maskAiCredential, credentialRotationAllowed, isTabKeyProvider, setTabAiCredential, GEMINI_LOCAL_KEY, AI_CLOUD_PROVIDERS, DEFAULT_AI_CUSTOM_INSTRUCTIONS, migrateAiInstructions, CLASSIC_PROJECT_PAUSED, planStepBlockKind, deriveEstablishedNames, buildTranslationBible, bibleEstablishedNames, cleanTranslationBible, GROQ_LOCAL_KEY, sameModelRoutes, PROVIDER_QUOTA_INFO, PROVIDER_QUOTA_FACTS, getProviderStatus, getModelStatus, effectiveStatus, describeRouteStatus, describeQuotaLine, formatCountdown, refreshProviderQuotas, recordRouteFailure, providerCooldownUntil, modelTemporarilyUnavailable, providerCoolingDown, aiRouteLimit, qaCheckLine, qaAutoFixLine, inferAddresseeGender, reviewTranslationBatch, bibleVersion, QA_CATEGORIES, QA_MODEL_ORDER, qaModelRank, qaModelTier, qaBatchTimeoutMs, translationBatchTimeoutMs } from "./translator-engine.js?v=1.8.56";
+import { loadAiSettings, saveAiSettings, resetRecommendedAiSettings, translateProjectCues as translateCueBatch, prepareTranslationScene, testAiConnection, checkOpenRouterQuota, describeOpenRouterQuota, validateAiConfig, AI_MODELS, AI_KEY_LINKS, AI_LABELS, checkFreeCloudConfig, legacyAiSettingsPresent, MODEL_NOTES, aiModelLabel, aiSelectionNotice, resolveAiConfig, buildTranslationPlan, buildRankedTranslationPlan, nextPlanStepIndex, fallbackFailureKind, sanitizeModelOrder, DEFAULT_MODEL_ORDER, MAX_MODEL_ORDER, fetchProviderModels, listAiCredentials, maskAiCredential, credentialRotationAllowed, isTabKeyProvider, setTabAiCredential, GEMINI_LOCAL_KEY, AI_CLOUD_PROVIDERS, DEFAULT_AI_CUSTOM_INSTRUCTIONS, migrateAiInstructions, CLASSIC_PROJECT_PAUSED, planStepBlockKind, deriveEstablishedNames, buildTranslationBible, bibleEstablishedNames, cleanTranslationBible, GROQ_LOCAL_KEY, sameModelRoutes, PROVIDER_QUOTA_INFO, PROVIDER_QUOTA_FACTS, getProviderStatus, getModelStatus, effectiveStatus, describeRouteStatus, describeQuotaLine, formatCountdown, refreshProviderQuotas, recordRouteFailure, providerCooldownUntil, modelTemporarilyUnavailable, providerCoolingDown, aiRouteLimit, qaCheckLine, qaAutoFixLine, inferAddresseeGender, reviewTranslationBatch, bibleVersion, QA_CATEGORIES, QA_MODEL_ORDER, qaModelRank, qaModelTier, qaBatchTimeoutMs, translationBatchTimeoutMs } from "./translator-engine.js?v=1.8.57";
 import {
   BROWSER_MUX_SAFE_LIMIT_BYTES, triggerBlobDownload,
   muxMkvInBrowser, exportUnlimitedMkvMuxBundle
@@ -1534,7 +1534,7 @@ function failureSolution(failure, provider) {
   const solutions = {
     auth: `הפתרון: בדוק שהמפתח של ${label} נכון ופעיל, או החלף אותו במפתח חינמי חדש. עד אז אשר ספק אחר כדי להמשיך עכשיו.`,
     billing: `הפתרון: החשבון ב-${label} דורש חיוב, והאתר חינם בלבד. אשר ספק חינמי אחר, או הוסף מפתח חינמי ל-Cohere, Gemini, OpenRouter או GroqCloud.`,
-    account_quota: `הפתרון: מכסת החשבון ב-${label} נוצלה. המתן לחידוש המכסה אצל הספק (אפשר להפעיל «המשך אוטומטית בחידוש» למטה), או אשר ספק אחר כדי להמשיך עכשיו מהשורות החסרות.`,
+    account_quota: `הפתרון: מכסת החשבון ב-${label} נוצלה. המתן לחידוש המכסה אצל הספק (ההמשך האוטומטי בחידוש כבר פעיל), או אשר ספק אחר כדי להמשיך עכשיו מהשורות החסרות.`,
     direct_quota: `הפתרון: המכסה החינמית ב-${label} נוצלה. המתן לחידוש, או אשר ספק אחר כדי להמשיך עכשיו מהשורות החסרות.`,
     free_key: `הפתרון: המפתח של ${label} אינו במסלול חינמי מאושר. החלף אותו במפתח חינמי, או אשר ספק אחר.`,
     catalog: `הפתרון: המודל אינו זמין עוד בקטלוג החינמי של ${label}. בחר מודל אחר של הספק או אשר ספק אחר; ההרצה כבר מנסה מודלים חינמיים נוספים של אותו ספק.`,
@@ -3665,8 +3665,10 @@ function focusApprovalPanel() {
   first?.focus({ preventScroll: true });
 }
 
-// Auto-resume at quota reset: armed explicitly by the user in the stop
-// panel, persisted so the next visit can prompt, timer only while tab open.
+// Auto-resume at quota reset: armed AUTOMATICALLY when a run stops with
+// missing lines and no ready approved route (1.8.57). Persisted; timer
+// while tab open, and on the next visit after renewal it resumes by
+// itself from the missing lines only, then QA runs at 100%.
 const AUTO_RESUME_KEY = "meir_substudio_auto_resume_v1";
 let autoResumeTimer = null;
 const fmtResetAt = (ms) => new Date(ms).toLocaleString("he-IL", { day: "numeric", month: "numeric", year: "numeric", hour: "2-digit", minute: "2-digit" });
@@ -3677,7 +3679,7 @@ function armAutoResume(at) {
   const fire = () => {
     if (state.projectId !== loadAutoResume()?.projectId || state.aiAbortCtrl) return;
     try { localStorage.removeItem(AUTO_RESUME_KEY); } catch {}
-    for (const [provider, failure] of providerFailures) if (failure.resetAtMs && failure.resetAtMs <= Date.now()) clearProviderFailure(provider);
+    for (const [provider, failure] of providerFailures) if (!failure.hard || (failure.resetAtMs && failure.resetAtMs <= Date.now())) clearProviderFailure(provider);
     renderChainPreview();
     if (missingAiCues().length) runBatchAiTranslation({ resume: true });
   };
@@ -3695,9 +3697,9 @@ function offerAutoResume() {
     if ($("aiBatchNotice")) $("aiBatchNotice").textContent = `המשך אוטומטי מתוכנן לחידוש המכסה ב-${fmtResetAt(saved.at)} (${remaining} שורות חסרות). השאר את הכרטיסייה פתוחה, או לחץ «המשך שורות חסרות» כדי לנסות עכשיו.`;
     armAutoResume(saved.at);
   } else {
-    if ($("aiBatchNotice")) $("aiBatchNotice").textContent = `מועד חידוש המכסה (${fmtResetAt(saved.at)}) חלף ויש ${remaining} שורות חסרות. לחץ «המשך שורות חסרות» כדי להמשיך מהן בלבד.`;
-    $("aiBgStatus")?.classList.remove("hidden");
-    $("aiBgStatusResume")?.classList.remove("hidden");
+    // Renewal already passed while away: resume automatically, no click.
+    if ($("aiBatchNotice")) $("aiBatchNotice").textContent = `מועד חידוש המכסה (${fmtResetAt(saved.at)}) חלף · ממשיך אוטומטית מ-${remaining} השורות החסרות.`;
+    armAutoResume(Date.now() + 1500);
   }
 }
 
@@ -3810,6 +3812,16 @@ function renderStopActions() {
         candidate.provider === "cohere"));
   }
   if (rowsBox.children.length) box.append(rowsBox);
+  // 1.8.57: never a dead end waiting for a click. If no ready approved
+  // route remains, arm auto-resume at the earliest known renewal; when no
+  // provider published a reset time (Gemini/Requesty daily), recheck in
+  // 15 minutes and keep rechecking until a route answers.
+  if (missing && !freshApproved.length) {
+    const existing = loadAutoResume();
+    const quotaish = failedCandidates.some((c) => ["account_quota","direct_quota","provider_cooldown","ratelimit","ovh_long_quota","server","timeout","bad_reply","network"].includes(c.failure.failure));
+    const at = resetCandidates.length ? Math.min(...resetCandidates) : quotaish ? Date.now() + 15 * 60 * 1000 : 0;
+    if (at && (!existing || existing.projectId !== state.projectId || existing.at > at)) armAutoResume(at);
+  }
   const armed = loadAutoResume();
   if (missing && armed?.projectId === state.projectId && armed.at > Date.now()) {
     const line = document.createElement("p");
@@ -4097,7 +4109,7 @@ async function runBatchAiTranslation({ resume = false, alt = null } = {}) {
   let config = resolveAiConfig({ ...settings, [`${runnable[0].provider}Model`]: runnable[0].model }, runnable[0].provider);
   updateAiRunIndicators({ running: true, modelLabel: aiModelLabel(config) });
   const updateProgress = () => {
-    // One truth (1.8.56): modal % = overall project % like bottom bar,
+    // One truth (1.8.57): modal % = overall project % like bottom bar,
     // not this-run targets (modal showed 0% while bottom showed 13%).
     const pct = bottomProgressCounts().translatedPct;
     $("aiProgressPct").textContent = `${pct}%`;
@@ -4355,7 +4367,7 @@ async function runBatchAiTranslation({ resume = false, alt = null } = {}) {
           if (stepIdx >= runnable.length && softFailedSteps.size && runGroupCap > 1 && group.items.length > 1
               && [...softFailedSteps].some((i) => !blockedProviders.has(runnable[i].provider) && fallbackStillApproved(runnable[i]))) {
             // Second/third pass over soft-failed routes at 5 -> 3 -> 1
-            // before giving up (1.8.56: previously skipped when the ladder
+            // before giving up (1.8.57: previously skipped when the ladder
             // had already shrunk the cap, ending the run at 52% while
             // soft-failed approved routes were still untried at size 1).
             runGroupCap = runGroupCap > 5 ? 5 : runGroupCap > 3 ? 3 : 1;
@@ -4443,7 +4455,7 @@ async function runBatchAiTranslation({ resume = false, alt = null } = {}) {
       // commit; now the strongest approved model reviews this run's lines.
       // Stopping here only stops the review - translation stays saved and
       // unreviewed lines stay pending for the QA button.
-      // QA immediately at 100% (1.8.56): when no missing lines remain,
+      // QA immediately at 100% (1.8.57): when no missing lines remain,
       // review ALL translated lines (runQaReview skips already-checked),
       // not only this run's, so completion means translation+QA 100%.
       if (qaEnabled() && bottomProgressCounts().missing === 0) {
@@ -7484,7 +7496,7 @@ function bindEvents() {
         const {ai,ass} = prefs;
         const safeAi = Object.fromEntries(['provider','autoFallback','rankedMode','modelOrder','localLast',...AI_CLOUD_PROVIDERS.map(p => `${p}Model`)].map(k => [k,ai[k]]));
         const recovery = JSON.stringify(buildFullBackup({project:projectBackupObject(buildSessionSnapshot()),
-          archives, settings:{ai:safeAi,ass,player:mediaControls.soundPreferences(),export:exportOptions(),playbackRate:prefs.playbackRate}, previewFontsBase64:encodeBackupFonts(localAssFonts).data, sealedKeys:null, appVersion:"1.8.56"}));
+          archives, settings:{ai:safeAi,ass,player:mediaControls.soundPreferences(),export:exportOptions(),playbackRate:prefs.playbackRate}, previewFontsBase64:encodeBackupFonts(localAssFonts).data, sealedKeys:null, appVersion:"1.8.57"}));
         assertNoPlainSecrets(recovery, knownSecrets());
         if (archives.length > 60 || new Blob([recovery]).size > SITE_BACKUP_LIMIT) throw new Error('עותק הבטיחות המקומי גדול מדי. לא בוצע שחזור.');
         clearTimeout(saveTimer);
