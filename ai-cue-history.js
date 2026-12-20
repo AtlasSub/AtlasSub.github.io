@@ -3,12 +3,18 @@ export function hasAiTranslation(cue) {
   return typeof cue.aiTranslation?.before === "string" && cue.aiTranslation.applied === cue.text;
 }
 
-export function applyAiTranslation(cue, translated) {
-  if (hasAiTranslation(cue) && cue.aiTranslation.applied !== translated) pushPreviousAi(cue, cue.aiTranslation.applied);
-  const before = hasAiTranslation(cue) ? cue.aiTranslation.before : (cue.text ?? "");
+export function applyAiTranslation(cue, translated, provenance = {}) {
+  const prev = hasAiTranslation(cue) ? cue.aiTranslation : null;
+  if (prev && prev.applied !== translated) pushPreviousAi(cue, prev.applied);
+  const before = prev ? prev.before : (cue.text ?? "");
   if (!cue.original) cue.original = cue.text || "";
   cue.text = translated;
-  if (translated !== before) cue.aiTranslation = { before, applied: translated };
+  if (translated !== before) cue.aiTranslation = { before, applied: translated,
+    // Provenance (1.8.55): who translated, who QA-fixed. A QA fix never
+    // erases the original translator; a retranslation replaces it.
+    translator: provenance.translator || prev?.translator || "",
+    translatorTier: provenance.translatorTier ?? prev?.translatorTier,
+    qaFixer: provenance.qaFixer || (provenance.translator ? "" : prev?.qaFixer || "") };
   else delete cue.aiTranslation;
 }
 

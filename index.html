@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net https://accounts.google.com/gsi/client https://apis.google.com 'wasm-unsafe-eval'; connect-src 'self' https://api-inference.modelscope.cn https://openrouter.ai https://generativelanguage.googleapis.com https://api.groq.com https://api.cohere.com https://gen.pollinations.ai https://text.pollinations.ai https://oai.endpoints.kepler.ai.cloud.ovh.net https://catalog.endpoints.ai.ovh.net https://cdn.jsdelivr.net https://accounts.google.com/gsi/ https://openidconnect.googleapis.com/v1/userinfo https://www.googleapis.com/drive/v3/ https://www.googleapis.com/upload/drive/v3/ https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firestore.googleapis.com; frame-src https://accounts.google.com/gsi/ https://meir-substudio.firebaseapp.com/__/auth/ https://atlassub-7ca3b.firebaseapp.com/__/auth/; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: blob: https://fonts.gstatic.com; img-src 'self' data: blob: https://*.googleusercontent.com; media-src 'self' blob:; worker-src 'self' blob:; base-uri 'none'; form-action 'none'; object-src 'none'" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net https://accounts.google.com/gsi/client https://apis.google.com 'wasm-unsafe-eval'; connect-src 'self' https://api-inference.modelscope.cn https://openrouter.ai https://generativelanguage.googleapis.com https://api.groq.com https://api.cohere.com https://dashscope-intl.aliyuncs.com https://router.requesty.ai https://gen.pollinations.ai https://text.pollinations.ai https://oai.endpoints.kepler.ai.cloud.ovh.net https://catalog.endpoints.ai.ovh.net https://cdn.jsdelivr.net https://accounts.google.com/gsi/ https://openidconnect.googleapis.com/v1/userinfo https://www.googleapis.com/drive/v3/ https://www.googleapis.com/upload/drive/v3/ https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firestore.googleapis.com; frame-src https://accounts.google.com/gsi/ https://meir-substudio.firebaseapp.com/__/auth/ https://atlassub-7ca3b.firebaseapp.com/__/auth/; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: blob: https://fonts.gstatic.com; img-src 'self' data: blob: https://*.googleusercontent.com; media-src 'self' blob:; worker-src 'self' blob:; base-uri 'none'; form-action 'none'; object-src 'none'" />
   <meta name="theme-color" content="#090d16" />
   <meta name="description" content="Meir SubStudio — סטודיו מקצועי לתרגום, עריכה, עיצוב ואיחוד כתוביות לסרטים וסדרות מאנגלית לעברית תקנית." />
   <meta name="author" content="מאיר חדד (Meir Hadad)" />
@@ -14,7 +14,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Assistant:wght@400;600;700;800&family=Heebo:wght@400;600;700;800;900&family=Rubik:ital,wght@0,400;0,600;0,800;1,400;1,700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=1.8.54" />
+  <link rel="stylesheet" href="./styles.css?v=1.8.55" />
 </head>
 <body>
   <!-- פס טעינה עליון -->
@@ -579,7 +579,7 @@
     <div class="modal-box glass modal-lg ai-workspace">
       <div class="modal-header ai-workspace-head">
         <div><h3 id="aiModalTitle">תרגום AI לעברית</h3><p class="small-note muted">אשר ספקים להרצה הזו, ואז התחל או המשך מהשורות החסרות.</p></div>
-        <span class="ai-free-pill" role="note">חינם בלבד · 1.8.54</span>
+        <span class="ai-free-pill" role="note">חינם בלבד · 1.8.55</span>
         <button type="button" class="icon-btn" aria-label="סגור חלון תרגום AI" data-close-modal="aiTranslateModal">✕</button>
       </div>
       <div id="aiWorkspaceBody" class="modal-body ai-workspace-body">
@@ -622,6 +622,7 @@
         </div>
         <p id="qaLiveDetail" class="small-note qa-live-detail hidden" role="status"></p>
         <p class="small-note muted">סדר מודלי בקרת איכות (החזק ביותר ראשון): Gemini 3.8 Flash ← Qwen3.5-397B ← GLM-5.3 ← GPT-Luna ← Mistral Large ← GLM-5.2 ← DeepSeek ← Kimi ← ואז השאר. מודל חלש בודק רק כשאין חזק זמין, ושורות שבדק מסומנות לבדיקה חוזרת במודל חזק.</p>
+        <div id="modelProvenance" class="small-note hidden" role="status"></div>
         <div id="aiQaReport" class="small-note ai-qa-report hidden" role="status"></div>
         <p id="aiBatchNotice" class="small-note" role="status"></p>
         <div id="aiStopActions" class="hidden" role="group" aria-label="פעולות אחרי עצירת תרגום"></div>
@@ -649,6 +650,8 @@
               <option value="groq">GroqCloud · ישיר, עם מפתח</option>
               <option value="openrouter">OpenRouter · מודלים בחינם בלבד</option>
               <option value="cohere">Cohere · Command A Translate חינמי</option>
+              <option value="alibaba">Alibaba Model Studio · Qwen Max, מכסה חינמית זמנית</option>
+              <option value="requesty">Requesty · מודלים חינמיים בלבד</option>
               <option value="local">תרגום מקומי בדפדפן · ללא מפתח</option>
             </select>
           </div>
@@ -702,6 +705,18 @@
                 <a class="api-key-link" href="https://dashboard.cohere.com/api-keys" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">צור מפתח חינמי ב-Cohere ↗</a></div>
               <input type="password" id="setCohereKey" autocomplete="off" data-1p-ignore data-lpignore="true" data-bwignore="true" spellcheck="false" autocapitalize="none" maxlength="512" class="input-glass" dir="ltr" placeholder="הדבק מפתח Cohere" />
               <p class="small-note muted">Command A Translate תומך בעברית וחינמי עד מגבלת הקצב של המפתח. צור מפתח ניסיון חינמי (Trial) בלי להפעיל חיוב.</p>
+            </div>
+            <div id="setAlibabaKeyGroup" class="form-group" hidden>
+              <div class="api-key-header"><label for="setAlibabaKey">Alibaba Model Studio API Key</label>
+                <a class="api-key-link" href="https://www.alibabacloud.com/help/en/model-studio/get-api-key" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">צור מפתח ב-Alibaba (Singapore) ↗</a></div>
+              <input type="password" id="setAlibabaKey" autocomplete="off" data-1p-ignore data-lpignore="true" data-bwignore="true" spellcheck="false" autocapitalize="none" maxlength="512" class="input-glass" dir="ltr" placeholder="הדבק מפתח Alibaba (Singapore)" />
+              <p class="small-note muted">Qwen4 Max ו-Qwen3.8 Max עם כמיליון טוקנים חינם לכל מודל ל־90 יום (Singapore בלבד). חובה להפעיל <b dir="ltr">Free Quota Only</b> בקונסול כדי שלא יתחיל חיוב כשהמכסה נגמרת.</p>
+            </div>
+            <div id="setRequestyKeyGroup" class="form-group" hidden>
+              <div class="api-key-header"><label for="setRequestyKey">Requesty API Key</label>
+                <a class="api-key-link" href="https://app.requesty.ai/api-keys" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">צור מפתח ב-Requesty ↗</a></div>
+              <input type="password" id="setRequestyKey" autocomplete="off" data-1p-ignore data-lpignore="true" data-bwignore="true" spellcheck="false" autocapitalize="none" maxlength="512" class="input-glass" dir="ltr" placeholder="הדבק מפתח Requesty" />
+              <p class="small-note muted">רק מודלים חינמיים (מחיר 0), בלי כרטיס ובלי יתרה, עד 200 בקשות ליום. מסלולי NVIDIA עשויים לשמור טקסט או להשתמש בו לאימון.</p>
             </div>
             <div id="setOvhKeyGroup" class="form-group" hidden>
               <div class="api-key-header"><label for="setOvhKey">OVHcloud API Key (אופציונלי)</label>
@@ -1229,6 +1244,6 @@
   <!-- התראות צפות -->
   <div id="toastContainer" class="toast-container"></div>
 
-  <script type="module" src="./app.js?v=1.8.54"></script>
+  <script type="module" src="./app.js?v=1.8.55"></script>
 </body>
 </html>

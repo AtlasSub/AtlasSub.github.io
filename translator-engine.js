@@ -18,8 +18,10 @@ const OPENROUTER_BASE = "https://openrouter.ai/api/v1";
 const GEMINI_BASE = "https://generativelanguage.googleapis.com/v1beta";
 const GROQ_BASE = "https://api.groq.com/openai/v1";
 const COHERE_BASE = "https://api.cohere.com/v2";
+const ALIBABA_BASE = "https://dashscope-intl.aliyuncs.com/compatible-mode/v1";
+const REQUESTY_BASE = "https://router.requesty.ai/v1";
 export const isTabKeyProvider = (p) => p === "gemini" || p === "groq";
-export const AI_CLOUD_PROVIDERS = Object.freeze(["modelscope", "pollinations", "ovh", "classic", "openrouter", "gemini", "groq", "cohere"]);
+export const AI_CLOUD_PROVIDERS = Object.freeze(["modelscope", "pollinations", "ovh", "classic", "openrouter", "gemini", "groq", "cohere", "alibaba", "requesty"]);
 const PROVIDERS = new Set([...AI_CLOUD_PROVIDERS, "local"]);
 // The paid external API-Provider path requires a suffix such as :DashScope.
 // ASCII owner/model IDs only; reject every suffix, escape, URL and extra segment.
@@ -41,7 +43,7 @@ const OVH_MODELS = Object.freeze([
   "gemma-4-26b-a4b", "gpt-oss-120b", "Qwen3.8-27B", "qwen3.6-35b-a3b", "laguna-xs-2.1"
 ]);
 const CLASSIC_MODELS = Object.freeze(["openai-fast"]);
-const OR_MODELS = Object.freeze(["z-ai/glm-5.3:free", "google/gemma-4-26b-a4b-it:free", "nvidia/nemotron-3.5-lightning:free", "meta/muse-ember-1.1:free"]);
+const OR_MODELS = Object.freeze(["z-ai/glm-5.3:free", "google/gemma-4-31b-it:free", "google/gemma-4-26b-a4b-it:free", "nvidia/nemotron-3.5-lightning:free", "meta/muse-ember-1.1:free"]);
 const GEMINI_MODELS = Object.freeze(["gemini-3.5-flash-lite", "gemini-3.8-flash", "gemini-3.1-flash-lite"]);
 const GROQ_MODELS = Object.freeze(["openai/gpt-oss-120b", "qwen/qwen3.8-27b", "openai/gpt-oss-20b"]);
 // Cohere Command A Translate: translation-specialized, Hebrew supported,
@@ -49,18 +51,28 @@ const GROQ_MODELS = Object.freeze(["openai/gpt-oss-120b", "qwen/qwen3.8-27b", "o
 // 2026-12-19). Trial keys are commonly capped (about 20 RPM / 1,000 calls a
 // month); exact limits are the account's, so the UI never promises a number.
 const COHERE_MODELS = Object.freeze(["command-a-translate-08-2025"]);
+// Alibaba Cloud Model Studio (Singapore): ~1M free tokens per model for 90
+// days (checked 2026-12-20). Temporary quota, not a permanent free tier;
+// the user must enable "Free Quota Only" in the console so usage stops
+// instead of billing when the quota ends. Browser CORS verified Oct 2026.
+const ALIBABA_MODELS = Object.freeze(["qwen4-max", "qwen3.8-max", "qwen3.8-flash", "glm-5.3", "deepseek-v4.1-flash"]);
+// Requesty free models only (checked 2026-12-20): $0 models work with zero
+// balance and no payment method, 200 req/day + 20/min per org, browser CORS
+// verified by preflight. Only these exact IDs are legal here so a paid
+// model can never be selected. NVIDIA routes may retain/train on prompts.
+const REQUESTY_MODELS = Object.freeze(["google/gemma-4-31b-it", "nvidia/nemotron-3-ultra-550b-a55b", "nvidia/nemotron-3.5-lightning-30b-a3b", "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning"]);
 const OPENROUTER_FREE_ID = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,95}\/[A-Za-z0-9][A-Za-z0-9_.-]{0,95}:free$/;
 const OPENROUTER_KEY = /^sk-or-v1-[A-Za-z0-9_-]{1,480}$/;
-export const AI_MODELS = Object.freeze({ modelscope: MS_MODELS, pollinations: P_MODELS, ovh: OVH_MODELS, classic: CLASSIC_MODELS, openrouter: OR_MODELS, gemini: GEMINI_MODELS, groq: GROQ_MODELS, cohere: COHERE_MODELS, local: Object.freeze([]) });
-export const AI_KEY_LINKS = Object.freeze({ modelscope: "https://modelscope.cn/my/myaccesstoken", pollinations: "https://enter.pollinations.ai/keys", openrouter: "https://openrouter.ai/keys", gemini: "https://aistudio.google.com/apikey", groq: "https://console.groq.com/keys", cohere: "https://dashboard.cohere.com/api-keys", ovh: "https://www.ovhcloud.com/en/public-cloud/ai-endpoints/" });
-export const AI_LABELS = Object.freeze({ modelscope: "ModelScope", pollinations: "Pollinations Quest", ovh: "OVHcloud", classic: "Pollinations Classic", openrouter: "OpenRouter", gemini: "Google Gemini", groq: "GroqCloud", cohere: "Cohere", local: "תרגום מקומי בדפדפן" });
+export const AI_MODELS = Object.freeze({ modelscope: MS_MODELS, pollinations: P_MODELS, ovh: OVH_MODELS, classic: CLASSIC_MODELS, openrouter: OR_MODELS, gemini: GEMINI_MODELS, groq: GROQ_MODELS, cohere: COHERE_MODELS, alibaba: ALIBABA_MODELS, requesty: REQUESTY_MODELS, local: Object.freeze([]) });
+export const AI_KEY_LINKS = Object.freeze({ modelscope: "https://modelscope.cn/my/myaccesstoken", pollinations: "https://enter.pollinations.ai/keys", openrouter: "https://openrouter.ai/keys", gemini: "https://aistudio.google.com/apikey", groq: "https://console.groq.com/keys", cohere: "https://dashboard.cohere.com/api-keys", alibaba: "https://www.alibabacloud.com/help/en/model-studio/get-api-key", requesty: "https://app.requesty.ai/api-keys", ovh: "https://www.ovhcloud.com/en/public-cloud/ai-endpoints/" });
+export const AI_LABELS = Object.freeze({ modelscope: "ModelScope", pollinations: "Pollinations Quest", ovh: "OVHcloud", classic: "Pollinations Classic", openrouter: "OpenRouter", gemini: "Google Gemini", groq: "GroqCloud", cohere: "Cohere", alibaba: "Alibaba Model Studio", requesty: "Requesty", local: "תרגום מקומי בדפדפן" });
 // Same model (or closest equivalent) on several providers. Failover tries
 // these next, before dropping to a different model, so names/gender/style
 // stay consistent and a quota on one provider does not lose the model.
 export const MODEL_EQUIVALENTS = Object.freeze([
-  [["ovh","DeepSeek-V4.1-Flash-1017"],["modelscope","deepseek-ai/DeepSeek-V4.1-Flash-1017"],["pollinations","deepseek/deepseek-v4.1-flash-1017"]],
-  [["openrouter","z-ai/glm-5.3:free"],["pollinations","z-ai/glm-5.3-flash"],["modelscope","ZhipuAI/GLM-5.2"]],
-  [["ovh","gemma-4-26b-a4b"],["openrouter","google/gemma-4-26b-a4b-it:free"]],
+  [["ovh","DeepSeek-V4.1-Flash-1017"],["modelscope","deepseek-ai/DeepSeek-V4.1-Flash-1017"],["pollinations","deepseek/deepseek-v4.1-flash-1017"],["alibaba","deepseek-v4.1-flash"]],
+  [["openrouter","z-ai/glm-5.3:free"],["pollinations","z-ai/glm-5.3-flash"],["modelscope","ZhipuAI/GLM-5.2"],["alibaba","glm-5.3"]],
+  [["ovh","gemma-4-26b-a4b"],["openrouter","google/gemma-4-26b-a4b-it:free"],["openrouter","google/gemma-4-31b-it:free"]],
   [["modelscope","Qwen/Qwen3.8-27B"],["ovh","Qwen3.8-27B"],["groq","qwen/qwen3.8-27b"]],
   [["ovh","gpt-oss-120b"],["groq","openai/gpt-oss-120b"]],
   [["modelscope","moonshotai/Kimi-K3.1-Pro"],["pollinations","moonshotai/kimi-k3.1-pro"]],
@@ -83,6 +95,8 @@ export const PROVIDER_QUOTA_FACTS = Object.freeze({
   modelscope: { published: "הספק לא מפרסם מכסה אחידה: טוקן אישי עם מכסות לפי מודל וחשבון Alibaba מקושר. שגיאת 403 היא בעיית גישה/קישור חשבון, לא מכסה.", renewal: "זמן חידוש מדויק לא מפורסם; נמדד מכותרות התשובה כשהספק שולח אותן.", checked: "19.12.2026" },
   groq: { published: "מסלול Free עם מגבלות לדקה וליום לכל מודל (בקשות וטוקנים); המספרים שונים בין מודלים. כל תשובה של Groq כוללת כותרות עם הנותר המדויק לחשבון שלך.", renewal: "טוקנים מתחדשים לדקה, בקשות ליום; זמן החידוש המדויק מגיע בכותרות כל תשובה.", checked: "19.12.2026" },
   cohere: { published: "מפורסם: מפתח ניסיון חינמי עד 20 בקשות לדקה ל־Command A Translate ועד 1,000 קריאות בחודש לכל הקריאות יחד.", renewal: "חלון הדקה מתחדש כל דקה (חלון נע); יום האיפוס החודשי לא מפורסם.", checked: "19.12.2026" },
+  alibaba: { published: "מכסה חינמית זמנית: כמיליון טוקנים לכל מודל ל־90 יום, באזור Singapore בלבד (נבדק 20.12.2026; הרשימה משתנה, הקונסול שלך קובע). חובה להפעיל Free Quota Only בקונסול, אחרת כשהמכסה נגמרת מתחיל חיוב.", renewal: "לא מתחדשת: אחרי 90 יום או מיצוי הטוקנים המסלול נגמר, והאתר עובר אוטומטית לספקים אחרים.", checked: "20.12.2026" },
+  requesty: { published: "מודלים חינמיים בלבד (מחיר 0) עובדים עם יתרה אפס ובלי אמצעי תשלום; מגבלה לארגון חדש 200 בקשות ליום ו־20 לדקה, משותף לכל המודלים החינמיים (נבדק 20.12.2026). האתר נועל רק את מזהי המודלים החינמיים. שים לב: מסלולי NVIDIA עשויים לשמור את הטקסט או להשתמש בו לאימון לפי תיעוד Requesty.", renewal: "המכסה היומית מתחדשת מדי יום; זמן איפוס מדויק לא פורסם.", checked: "20.12.2026" },
   classic: { published: "מסלול Legacy של Pollinations: מאז 15.12.2026 הספק עצמו דוחה כל בקשה (HTTP 400, Invalid model or alias: openai/gpt-6-luna:classic). זו תקלה בצד הספק, לא מכסה ולא מפתח.", renewal: "אין זמן חידוש כי זו לא מכסה; הספק לא פרסם מועד תיקון. מפתח לא יתקן את Classic — המפתח של Pollinations עובד במסלול Quest (gen.pollinations.ai), שהוא המסלול העובד.", checked: "19.12.2026" },
   local: { published: "תרגום מקומי בדפדפן, בלי מכסה ובלי שליחה החוצה.", renewal: "לא רלוונטי: אין מכסה.", checked: "19.12.2026" },
 });
@@ -281,6 +295,8 @@ const legalModel = (p, model) => p === "modelscope" ? isCommunityModel(model) : 
   : p === "pollinations" ? typeof model === "string" && CATALOG_ID.test(model) && model.includes("/") && !/^(?:community|agent)\//i.test(model) && !NON_CHAT.test(model)
   : p === "openrouter" ? typeof model === "string" && OPENROUTER_FREE_ID.test(model) && !NON_CHAT.test(model)
   : p === "cohere" ? COHERE_MODELS.includes(model)
+  : p === "alibaba" ? ALIBABA_MODELS.includes(model)
+  : p === "requesty" ? REQUESTY_MODELS.includes(model)
   : isTabKeyProvider(p) ? AI_MODELS[p].includes(model)
   : p === "ovh" ? typeof model === "string" && CATALOG_ID.test(model) && !model.includes("/") && !NON_CHAT.test(model) : false;
 export const MODEL_NOTES = Object.freeze({
@@ -321,8 +337,10 @@ export function aiSelectionNotice(config) {
     : config.provider === "openrouter" ? "הזן מזהה OpenRouter שמסתיים בדיוק ב-:free ומופיע בקטלוג החינמי."
     : "מותר רק מזהה רשמי ממסלול החינם הנבחר. אין גם סיומות, כתובות, סוכנים או מודלים קהילתיים של צד שלישי.";
   if (config.provider === "openrouter") return "רק מודלי :free עם מחיר אפס בקטלוג החי. אין מעבר למודל בתשלום.";
+  if (config.provider === "requesty") return "רק מודלים חינמיים (מחיר 0), בלי כרטיס ובלי יתרה. מסלולי NVIDIA עשויים לשמור טקסט או להשתמש בו לאימון.";
+  if (config.provider === "alibaba") return "מכסה חינמית זמנית (כמיליון טוקנים למודל, 90 יום, Singapore). הפעל Free Quota Only בקונסול Alibaba כדי שלא יתחיל חיוב כשהמכסה נגמרת.";
   if (config.provider === "cohere") return "Command A Translate חינמי עד מגבלת הקצב של המפתח. השתמש במפתח ניסיון חינמי; אל תפעיל חיוב.";
-  if (isTabKeyProvider(config.provider) || config.provider === "cohere") return "רשימת מודלים מובנית עם מסלול חינמי לפי תיעוד הספק. הזכאות והמכסה תלויות בחשבון שלך.";
+  if (isTabKeyProvider(config.provider) || config.provider === "cohere" || config.provider === "alibaba" || config.provider === "requesty") return "רשימת מודלים מובנית עם מסלול חינמי לפי תיעוד הספק. הזכאות והמכסה תלויות בחשבון שלך.";
   if (config.provider === "classic") return "מסלול ישן ללא מפתח. שירות הטקסט אינו אמין כרגע; אפשר לבצע בדיקה קצרה, אבל אל תסתמך עליו לתרגום מלא.";
   if (config.provider === "ovh") return "מסלול אנונימי ללא מפתח. בפועל חלק מהמודלים עשויים לאפשר רק בקשת ניסיון אחת לפני השהיה ארוכה. תשובת דוגמה אינה מבטיחה שאפשר לתרגם קובץ שלם.";
   return "";
@@ -587,12 +605,18 @@ export const STOCK_1848_MODEL_ORDER = Object.freeze([
   ["pollinations", "openai/gpt-6-luna"], ["pollinations", "mistralai/mistral-large-4"],
   ["modelscope", "ZhipuAI/GLM-5.2"], ["modelscope", "deepseek-ai/DeepSeek-V4.1-Flash-1017"],
   ["pollinations", "deepseek/deepseek-v4.1-flash-1017"], ["modelscope", "moonshotai/Kimi-K3.1-Pro"],
+  ["alibaba", "qwen3.8-flash"],
   ["gemini", "gemini-3.5-flash-lite"], ["groq", "qwen/qwen3.8-27b"],
-  ["openrouter", "google/gemma-4-26b-a4b-it:free"], ["groq", "openai/gpt-oss-120b"],
+  ["openrouter", "google/gemma-4-31b-it:free"],
+  ["openrouter", "google/gemma-4-26b-a4b-it:free"],
+  ["requesty", "google/gemma-4-31b-it"],
+  ["requesty", "nvidia/nemotron-3-ultra-550b-a55b"], ["groq", "openai/gpt-oss-120b"],
   ["ovh", "Mistral-Small-3.2-24B-Instruct-2506"], ["local", ""]
 ].map(([provider, model]) => Object.freeze({ provider, model })));
 export const DEFAULT_MODEL_ORDER = Object.freeze([
   ["gemini", "gemini-3.8-flash"],
+  ["alibaba", "qwen4-max"],
+  ["alibaba", "qwen3.8-max"],
   ["ovh", "Qwen3.5-397B-A17B"],
   ["openrouter", "z-ai/glm-5.3:free"],
   ["pollinations", "openai/gpt-6-luna"],
@@ -601,10 +625,14 @@ export const DEFAULT_MODEL_ORDER = Object.freeze([
   ["modelscope", "deepseek-ai/DeepSeek-V4.1-Flash-1017"],
   ["pollinations", "deepseek/deepseek-v4.1-flash-1017"],
   ["modelscope", "moonshotai/Kimi-K3.1-Pro"],
+  ["alibaba", "qwen3.8-flash"],
   ["gemini", "gemini-3.5-flash-lite"],
   ["gemini", "gemini-3.1-flash-lite"],
   ["groq", "qwen/qwen3.8-27b"],
+  ["openrouter", "google/gemma-4-31b-it:free"],
   ["openrouter", "google/gemma-4-26b-a4b-it:free"],
+  ["requesty", "google/gemma-4-31b-it"],
+  ["requesty", "nvidia/nemotron-3-ultra-550b-a55b"],
   ["groq", "openai/gpt-oss-120b"],
   ["ovh", "Mistral-Small-3.2-24B-Instruct-2506"],
   ["cohere", "command-a-translate-08-2025"],
@@ -617,6 +645,8 @@ export const DEFAULT_MODEL_ORDER = Object.freeze([
 // lines they check are marked for recheck by a stronger model.
 export const QA_MODEL_ORDER = Object.freeze([
   ["gemini", "gemini-3.8-flash"],
+  ["alibaba", "qwen4-max"],
+  ["alibaba", "qwen3.8-max"],
   ["ovh", "Qwen3.5-397B-A17B"],
   ["openrouter", "z-ai/glm-5.3:free"],
   ["pollinations", "openai/gpt-6-luna"],
@@ -625,10 +655,14 @@ export const QA_MODEL_ORDER = Object.freeze([
   ["modelscope", "deepseek-ai/DeepSeek-V4.1-Flash-1017"],
   ["pollinations", "deepseek/deepseek-v4.1-flash-1017"],
   ["modelscope", "moonshotai/Kimi-K3.1-Pro"],
+  ["alibaba", "qwen3.8-flash"],
   ["gemini", "gemini-3.5-flash-lite"],
   ["gemini", "gemini-3.1-flash-lite"],
   ["groq", "qwen/qwen3.8-27b"],
+  ["openrouter", "google/gemma-4-31b-it:free"],
   ["openrouter", "google/gemma-4-26b-a4b-it:free"],
+  ["requesty", "google/gemma-4-31b-it"],
+  ["requesty", "nvidia/nemotron-3-ultra-550b-a55b"],
   ["cohere", "command-a-translate-08-2025"],
   ["groq", "openai/gpt-oss-120b"],
   ["ovh", "Mistral-Small-3.2-24B-Instruct-2506"]
@@ -644,7 +678,7 @@ export function qaModelTier(provider, model) {
   // stronger route exists or will renew (1.8.53).
   if (/flash-lite|command-a-translate|gpt-oss|Mistral-Small|nemotron/i.test(String(model || ""))) return 3;
   const rank = qaModelRank(provider, model);
-  return rank < 6 ? 1 : rank < 12 ? 2 : 3;
+  return rank < 8 ? 1 : rank < 15 ? 2 : 3;
 }
 // Per-request QA watchdog budget, scaled to batch size (1.8.53). A QA
 // request must never sit silent for minutes: past this, abort, shrink the
@@ -653,7 +687,7 @@ export function qaBatchTimeoutMs(batchSize) {
   return Math.min(90000, 30000 + Math.max(1, batchSize) * 2000);
 }
 // Bump when the recommended default order changes, so untouched saved orders upgrade once.
-const ORDER_VERSION = 4;
+const ORDER_VERSION = 6; // 1.8.55: Alibaba Qwen Max routes + Gemma-4-31B free in quality order
 export const MAX_MODEL_ORDER = 40;
 const modelId = ({ provider, model }) => `${provider}:${model}`;
 export function sanitizeModelOrder(value) {
@@ -767,7 +801,11 @@ function migrateAiSettings(raw) {
     if (!Array.isArray(raw.modelOrder)) { raw.modelOrder = DEFAULT_MODEL_ORDER.map((row) => ({ ...row })); changed = true; }
     else {
       const saved = sanitizeModelOrder(raw.modelOrder);
-      if (sameOrder(saved, LEGACY_DEFAULT_MODEL_ORDER) || sameOrder(saved, PREVIOUS_DEFAULT_MODEL_ORDER) || sameOrder(saved, STOCK_1848_MODEL_ORDER)) { raw.modelOrder = DEFAULT_MODEL_ORDER.map((row) => ({ ...row })); changed = true; }
+      const rawRows = raw.modelOrder.map((r) => ({ provider: r?.provider, model: r?.model }));
+      const migratedLegacy = LEGACY_DEFAULT_MODEL_ORDER.map((r) => r.provider === "classic"
+        ? { provider: "pollinations", model: "openai/gpt-6-luna" } : r);
+      if (sameOrder(rawRows, LEGACY_DEFAULT_MODEL_ORDER) || sameOrder(saved, migratedLegacy)
+        || sameOrder(saved, PREVIOUS_DEFAULT_MODEL_ORDER) || sameOrder(saved, STOCK_1848_MODEL_ORDER)) { raw.modelOrder = DEFAULT_MODEL_ORDER.map((row) => ({ ...row })); changed = true; }
     }
     raw.orderVersion = ORDER_VERSION;
     changed = true;
@@ -968,7 +1006,7 @@ const CATALOGS = Object.freeze({
   openrouter: [`${OPENROUTER_BASE}/models`]
 });
 export async function fetchProviderModels(provider, signal, { force = false } = {}) {
-  if (isTabKeyProvider(provider) || provider === "cohere") {
+  if (isTabKeyProvider(provider) || provider === "cohere" || provider === "alibaba" || provider === "requesty") {
     signal?.throwIfAborted();
     return { models: AI_MODELS[provider].map(id => ({ id, label: id, free: true })), fetchedAt: Date.now(), aliases: null, curated: true };
   }
@@ -1077,7 +1115,7 @@ export async function checkFreeCloudConfig(config, signal) {
   validateAiConfig(config);
   if (config.provider === "local") return;
   requireFreeTabKey(config);
-  if (isTabKeyProvider(config.provider) || config.provider === "cohere") return; // Curated model; free until the key's rate limits (Cohere docs).
+  if (isTabKeyProvider(config.provider) || config.provider === "cohere" || config.provider === "alibaba" || config.provider === "requesty") return; // Curated model; free until the key's rate limits (Cohere docs).
   const catalog = await fetchProviderModels(config.provider, signal);
   if (!catalog.models.some((entry) => entry.id === config.model)) {
     throw new AiRequestError("המודל אינו מופיע כעת בקטלוג החינם של הספק. לא נשלחו אליו כתוביות.", { kind: "model_gone" });
@@ -1770,6 +1808,39 @@ export function buildTranslationBible({ pairs = [], glossary = "", customInstruc
     put({ source: "Maken-Ki", hebrew: "מאקן-קי", gender: "unknown", kind: "term", origin: "derived" }, true);
     put({ source: "Maken", hebrew: "מאקן", gender: "unknown", kind: "term", origin: "derived" }, false);
   }
+  // Full names are ONE person (1.8.55): "Himegami Kodama" gets a single
+  // bible entry הימאגאמי קודמא so no model splits her into two people
+  // with ו, and QA can enforce the full spelling. Derived from adjacent
+  // capitalized pairs whose Hebrew tokens match part by part, or by
+  // combining established single-part spellings.
+  for (const pair of pairs || []) {
+    for (const cand of sourceNameCandidates(pair.en || "")) {
+      const parts = cand.name.split(/\s+/).filter((w) => w.length >= 3 && !GENERIC_NAME_PARTS.has(w.toLowerCase()));
+      if (parts.length < 2) continue;
+      const full = `${parts[0]} ${parts[1]}`;
+      if (byKey.has(full.toLowerCase())) continue;
+      const toks = heTokensOf(pair.he || "");
+      let hebrew = "";
+      for (let a = 0; a + 1 < toks.length && !hebrew; a++) {
+        const second = toks[a + 1].startsWith("ו") ? toks[a + 1].slice(1) : toks[a + 1];
+        // Prefer the raw token: הימאגאמי must not lose its ה to prefix
+        // stripping; only strip when the raw form does not match.
+        const first = skeletonSimilarity(latinSkeleton(parts[0]), hebrewTokenSkeleton(toks[a])) >= 0.6
+          ? toks[a] : stripHePrefix(toks[a]);
+        if (skeletonSimilarity(latinSkeleton(parts[0]), hebrewTokenSkeleton(first)) >= 0.6
+            && skeletonSimilarity(latinSkeleton(parts[1]), hebrewTokenSkeleton(second)) >= 0.6)
+          hebrew = `${first} ${second}`;
+      }
+      if (!hebrew) {
+        const p1 = byKey.get(parts[0].toLowerCase()), p2 = byKey.get(parts[1].toLowerCase());
+        if (p1 && p2) hebrew = `${p1.hebrew} ${p2.hebrew}`;
+      }
+      if (hebrew) put({ source: full, hebrew,
+        gender: genderEvidence(pairs, full) !== "unknown" ? genderEvidence(pairs, full)
+          : (byKey.get(parts[0].toLowerCase())?.gender || byKey.get(parts[1].toLowerCase())?.gender || "unknown"),
+        kind: "person", origin: "derived" }, false);
+    }
+  }
   for (const entry of byKey.values())
     if (entry.gender === "unknown") entry.gender = genderEvidence(pairs, entry.source);
   return cleanTranslationBible({ entries: [...byKey.values()] });
@@ -1966,25 +2037,180 @@ export function inferAddresseeGender({ en = "", he = "", speaker = "", context =
   return "unknown";
 }
 
+
+// =========================================================================
+// Batch alignment verification (1.8.55): weak-model batch replies can be
+// shifted/truncated - a fluent Hebrew line that belongs to another cue, a
+// dropped full name, or a foreign name imported from context. Real cases:
+// "I'm Yamada Shiisuke." -> "הימאגאמי" and "We're the Himegami Kodama Fan
+// Club." -> one person split into two with ו. Every returned line is
+// validated against ITS source before saving; hard failures are rejected
+// and retranslated individually by the next/strongest route, never saved.
+const GENERIC_NAME_PARTS = new Set(("fan club school academy city town village island kingdom empire army team group class festival war battle gate house family company university hospital station bridge river mountain forest temple shrine church castle palace").split(" "));
+const KEY_CONTENT = [
+  [/\boutside\b/i, /בחוץ/, "outside"], [/\btogether\b/i, /יחד/, "together"],
+  [/\binside\b/i, /(בפנים|בתוך)/, "inside"], [/\btomorrow\b/i, /מחר/, "tomorrow"],
+  [/\byesterday\b/i, /אתמול/, "yesterday"], [/\btonight\b/i, /(הלילה|הערב)/, "tonight"],
+  [/\balways\b/i, /תמיד/, "always"], [/\bfocus|concentrate\b/i, /(התרכז|תתרכז|התמקד|תתמקד|ריכוז|מיקוד)/, "focus"],
+  [/\babandon\b/i, /(עזב|נטש|הנח|שחרר|ותר)/, "abandon"],
+  [/\bfollow\b/i, /(עקב|אחרי|אחריי|אחרינו|אחריו|אחריה)/, "follow"],
+  [/\bmeet\b/i, /(פגש|לפגוש|להיפגש|נפגש|נתראה|להתראות)/, "meet"],
+  [/\bliving together\b/i, /(גרים|גרות|חיים יחד|גר יחד|גרה יחד)/, "living together"]
+];
+const heTokensOf = (he) => String(he || "").match(/[א-ת][א-ת׳'"]*/g) || [];
+const stripHePrefix = (t) => /^[ובכלמשה]/.test(t) && t.length > 3 ? t.slice(1) : t;
+function namePartPreserved(part, he, knownSpellings) {
+  if (knownSpellings?.some((sp) => sp && he.includes(sp))) return true;
+  const target = latinSkeleton(part);
+  if (target.length < 2) return true;
+  const toks = heTokensOf(he);
+  const units = [];
+  for (const t of toks) { units.push(t); const bare = stripHePrefix(t); if (bare !== t) units.push(bare); }
+  for (let w = 2; w <= 3; w++) for (let a = 0; a + w <= toks.length; a++)
+    units.push(toks.slice(a, a + w).map(stripHePrefix).join(""));
+  return units.some((u) => skeletonSimilarity(target, hebrewTokenSkeleton(u)) >= 0.6);
+}
+export function alignmentProblems(en, he, { bible = null, glossary = "", customInstructions = "", establishedNames = null } = {}) {
+  const src = String(en || "").trim(), dst = String(he || "").trim();
+  const problems = [];
+  if (!src || !dst) return problems;
+  const entries = cleanTranslationBible(bible).entries;
+  const gl = glossaryNameMap(glossary, customInstructions);
+  const enLower = src.toLowerCase();
+  const knownFor = (name) => {
+    const out = [];
+    const e = entries.find((x) => x.source.toLowerCase() === name.toLowerCase());
+    if (e) out.push(e.hebrew);
+    const g = gl.get(name.toLowerCase()); if (g) out.push(...g.spellings);
+    const est = establishedNames?.get?.(name.toLowerCase()); if (est) out.push(...est.spellings);
+    return out;
+  };
+  // 1) Every proper-name part in the source must survive transliterated.
+  // Multi-word names are checked part by part (the old code skipped them,
+  // which is how "Yamada Shiisuke" vanished entirely).
+  for (const cand of sourceNameCandidates(src)) {
+    const fullKnown = knownFor(cand.name);
+    if (fullKnown.some((sp) => dst.includes(sp))) continue;
+    const parts = cand.name.split(/\s+/).filter((w) => w.length >= 3 && !GENERIC_NAME_PARTS.has(w.toLowerCase()));
+    for (const part of parts) {
+      if (!namePartPreserved(part, dst, knownFor(part)))
+        problems.push({ kind: "dropped_name", source: part,
+          ...(knownFor(part).length ? { expected: knownFor(part) } : {}),
+          detail: `השם "${part}" מהמקור לא נשמר בתרגום; חשד לתרגום של שורה אחרת או לשורה קטועה` });
+    }
+    // 2) A full name (one person) must not be split into two people with ו.
+    if (parts.length >= 2 && !/\band\b/i.test(src)) {
+      const toks = heTokensOf(dst);
+      for (let a = 0; a + 1 < toks.length; a++) {
+        const second = toks[a + 1];
+        if (!second.startsWith("ו") || second.length < 3) continue;
+        const firstOk = namePartPreserved(parts[0], toks[a], knownFor(parts[0]));
+        const secondOk = namePartPreserved(parts[1], second.slice(1), knownFor(parts[1]));
+        if (firstOk && secondOk)
+          problems.push({ kind: "name_split", source: `${parts[0]} ${parts[1]}`,
+            detail: `"${parts[0]} ${parts[1]}" הוא שם מלא של אדם אחד; אסור לפצל לשני אנשים עם ו החיבור` });
+      }
+    }
+  }
+  // 3) A bible name that is NOT in this source line must not appear
+  // (imported from context / shifted batch reply), checked at full-name
+  // and at part level ("הימאגאמי" alone is foreign when the source never
+  // mentions Himegami).
+  const toks = heTokensOf(dst);
+  for (const entry of entries) {
+    if (entry.hebrew.length < 4) continue;
+    const sourceParts = entry.source.toLowerCase().split(/\s+/);
+    const heParts = entry.hebrew.split(/\s+/);
+    heParts.forEach((hePart, pi) => {
+      if (hePart.length < 4 || !sourceParts[pi]) return;
+      const partPresent = dst.includes(hePart)
+        && toks.some((t) => t === hePart || stripHePrefix(t) === hePart || t.startsWith(hePart + "-"));
+      if (partPresent && !sourceMentions(enLower, sourceParts[pi]))
+        problems.push({ kind: "foreign_name", source: entry.source, found: hePart,
+          detail: `התרגום כולל את "${hePart}" (${entry.source}) אבל השם לא מופיע בשורת המקור; חשד להסטת אצווה` });
+    });
+  }
+  // 4) Truncation: far fewer Hebrew words than the source.
+  const enWords = src.split(/\s+/).filter(Boolean).length;
+  const heWordsN = dst.split(/\s+/).filter(Boolean).length;
+  const charRatio = dst.replace(/\s/g, "").length / Math.max(1, src.replace(/\s/g, "").length);
+  if ((enWords >= 3 && heWordsN / enWords < 0.34) || (src.length >= 18 && charRatio < 0.4))
+    problems.push({ kind: "truncated", detail: "התרגום קצר בהרבה מהמקור; חשד לשורה קטועה או לתרגום של שורה אחרת" });
+  // 5) Numbers must match exactly.
+  const srcNums = numbersOf(src), dstNums = numbersOf(dst);
+  for (const n of srcNums) if (!dstNums.includes(n))
+    problems.push({ kind: "number_mismatch", detail: `המספר ${n} מהמקור חסר או שונה בתרגום` });
+  // 6) Negation must not flip.
+  const srcNeg = /\b(not|no|never|don't|doesn't|didn't|can't|cannot|won't|isn't|aren't|without)\b/i.test(src);
+  const heNeg = /(לא|אין|אף פעם|מעולם|בלי|אל )/.test(dst);
+  if (srcNeg && !heNeg)
+    problems.push({ kind: "dropped_negation", detail: "במקור יש שלילה ובתרגום לא נמצאה שלילה; חשד להיפוך משמעות" });
+  if (!srcNeg && /שלא/.test(dst))
+    problems.push({ kind: "added_negation", detail: "נוספה שלילה (שלא) בתרגום שאינה במקור; חשד להיפוך משמעות" });
+  // 7) Key content words must be covered.
+  for (const [re, heRe, label] of KEY_CONTENT)
+    if (re.test(src) && !heRe.test(dst))
+      problems.push({ kind: "missing_keyword", source: label,
+        detail: `מילת תוכן מרכזית מהמקור (${label}) לא נשמרה בתרגום; חשד לאי־התאמת משמעות` });
+  return problems;
+}
+export function validateAlignment(items, rows, opts = {}) {
+  const byIndex = new Map(items.map((item) => [Number(item.i), item]));
+  const problems = [];
+  for (const row of rows) {
+    const item = byIndex.get(Number(row?.i));
+    if (!item || typeof row?.he !== "string") continue;
+    for (const prob of alignmentProblems(item.en, row.he, { bible: opts.translationBible, ...opts }))
+      problems.push({ i: Number(row.i), ...prob });
+  }
+  return problems;
+}
+// Hard alignment failures: the line is not this source's translation and
+// must never be saved as-is. Softer signals need two on one line.
+// dropped_name/truncated alone can be a legitimate short rendering
+// (סליחה for "I am so sorry", an unusual transliteration), so they are
+// hard only in combination (>=2 alignment problems on the line, as in
+// "I'm Yamada Shiisuke." -> "הימאגאמי": two dropped names + truncation).
+export const HARD_ALIGNMENT_KINDS = new Set(["foreign_name", "name_split"]);
+export function hardAlignmentIds(problems) {
+  const byId = new Map();
+  for (const prob of problems) {
+    if (!byId.has(prob.i)) byId.set(prob.i, []);
+    byId.get(prob.i).push(prob);
+  }
+  const ids = new Set();
+  // Only wrong-character contamination (foreign name / split full name)
+  // hard-drops a line for individual retranslation. Other alignment
+  // problems (truncated/number/negation/keyword) are QA-flagged and
+  // adjudicated instead: hard-dropping them requeues across paced routes
+  // and stalls the run (continuity regression, 1.8.55).
+  for (const [i, list] of byId)
+    if (list.some((p) => HARD_ALIGNMENT_KINDS.has(p.kind))) ids.add(i);
+  return ids;
+}
+
 export function qaCheckLine({ en = "", he = "", dur = 0, bible = null, speaker = "", addresseeGender = "", context = [] } = {}) {
   const issues = [];
   const add = (category, severity, detail) => issues.push({ category, severity, detail });
   const src = String(en || "").trim(), dst = String(he || "").trim();
   if (!dst) { add("faithfulness", "error", "התרגום ריק"); return issues; }
   if (!/[א-ת]/.test(dst)) add("naturalness", "error", "אין טקסט בעברית בתרגום");
-  // Semantic faithfulness heuristics (1.8.54): misalignment/hallucination
-  // must never pass silently. Length ratio + key content coverage.
+  // Alignment verification (1.8.55): dropped/foreign/split names,
+  // truncation, number/negation flips and missing key content are hard
+  // errors here too, so per-line QA can never say "אין הערות" on a
+  // shifted or truncated line.
+  for (const prob of alignmentProblems(src, dst, { bible }))
+    add(["dropped_name", "foreign_name", "name_split"].includes(prob.kind) ? "name" : "faithfulness",
+      "error", prob.detail);
   const enWords = src.split(/\s+/).filter(Boolean).length, heWordsN = dst.split(/\s+/).filter(Boolean).length;
-  if (enWords >= 6 && heWordsN / enWords < 0.45)
-    add("faithfulness", "error", "התרגום קצר בהרבה מהמקור; חשד להשמטה או לתרגום של שורה אחרת");
+  if (enWords >= 6 && heWordsN / enWords < 0.45 && heWordsN / enWords >= 0.34)
+    add("faithfulness", "uncertain", "התרגום קצר מהמקור; ייתכן שנשמט תוכן");
+  if (/fan club/i.test(src) && /המעריצות/.test(dst) && !/\b(she|her|girls|women|ladies)\b/i.test(src))
+    add("gender", "uncertain", "מועדון מעריצים בנקבה (המעריצות) בלי עדות במקור שהמדברות הן בנות; ברירת המחדל מעריצים");
   if (/\byou boys\b/i.test(src) && !/(בנים|אתם)/.test(dst))
     add("gender", "error", "המקור פונה ל\"you boys\"; צריך לשמר פנייה לבנים (אתם הבנים)");
   if (/\byou girls\b/i.test(src) && !/(בנות|אתן)/.test(dst))
     add("gender", "error", "המקור פונה ל\"you girls\"; צריך לשמר פנייה לבנות (אתן הבנות)");
-  if (/\b(focus|concentrate)\b/i.test(src) && !/(התרכז|תתרכז|התמקד|תתמקד|ריכוז|מיקוד)/.test(dst))
-    add("faithfulness", "error", "מילת מפתח מהמקור (focus) לא נשמרה בתרגום; חשד לאי־התאמת משמעות");
-  if (/\babandon\b/i.test(src) && !/(עזב|נטש|הנח|שחרר|ותר)/.test(dst))
-    add("faithfulness", "error", "מילת מפתח מהמקור (abandon) לא נשמרה בתרגום; חשד לאי־התאמת משמעות");
   // Gender: slash forms never allowed.
   if (/(?:את\/ה|הוא\/היא|אתה\/את|שלו\/שלה|לו\/לה|צריך\/ה|יכול\/ה)(?![א-ת])/.test(dst))
     add("gender", "error", "צורת מגדר עם לוכסן; צריך לבחור מגדר לפי ההקשר או לנסח בלי ציון מגדר");
@@ -2056,15 +2282,9 @@ export function qaCheckLine({ en = "", he = "", dur = 0, bible = null, speaker =
   if (/^\([^)]*[א-ת][^)]*$/.test(dst) || /^[א-ת][^()]*\)$/.test(dst))
     add("bidi", "uncertain", "סוגריים לא מאוזנים");
   // Faithfulness signals: numbers preserved, length outliers.
-  const srcNums = numbersOf(src), dstNums = numbersOf(dst);
-  for (const n of srcNums) if (!dstNums.includes(n))
-    add("faithfulness", "error", `המספר ${n} מהמקור חסר או שונה בתרגום`);
   const ratio = dst.replace(/\s/g, "").length / Math.max(1, src.replace(/\s/g, "").length);
   if (src.length >= 25 && ratio < 0.32) add("faithfulness", "uncertain", "התרגום קצר בהרבה מהמקור; ייתכן שנשמט תוכן");
   if (src.length >= 15 && ratio > 2.1) add("faithfulness", "uncertain", "התרגום ארוך בהרבה מהמקור; ייתכן שנוסף תוכן");
-  if (/\b(not|no|never|don't|doesn't|didn't|can't|cannot|won't|isn't|aren't)\b/i.test(src)
-      && !/(לא|אין|אף פעם|מעולם|בלי|אל )/.test(dst))
-    add("faithfulness", "uncertain", "במקור יש שלילה ובתרגום לא נמצאה שלילה");
   // Naturalness: English leftovers, repeated word.
   const latin = dst.match(/[A-Za-z]{3,}/g) || [];
   // Proper nouns (capitalized mid-sentence) and acronyms may stay Latin;
@@ -2157,6 +2377,16 @@ export function qaAutoFixLine({ en = "", he = "", bible = null, speaker = "", ad
       dst = dst.replace(variant, prefix + entry.hebrew);
     }
   }
+  // Unsplit a full name (1.8.55): הימאגאמי וקודמא -> הימאגאמי קודמא when
+  // the source has the two parts adjacent as one person's name.
+  if (alignmentProblems(src, dst, { bible }).some((x) => x.kind === "name_split")) {
+    for (const cand of sourceNameCandidates(src)) {
+      const parts = cand.name.split(/\s+/).filter((w) => w.length >= 3 && !GENERIC_NAME_PARTS.has(w.toLowerCase()));
+      if (parts.length < 2) continue;
+      dst = dst.replace(/([א-ת][א-ת׳'"]*)\s+ו([א-ת][א-ת׳'"]*)/g, (m, a, b) =>
+        namePartPreserved(parts[0], a, []) && namePartPreserved(parts[1], b, []) ? `${a} ${b}` : m);
+    }
+  }
   const resolvedAddressee = ["masculine", "feminine"].includes(addresseeGender)
     ? addresseeGender : inferAddresseeGender({ en: src, he: dst, speaker, context, bible });
   dst = fixSecondPersonGender(dst, resolvedAddressee);
@@ -2244,7 +2474,7 @@ export async function reviewTranslationBatch({ pairs, opts = {}, signal, config 
   const bibleEntries = cleanTranslationBible(opts.translationBible).entries;
   const system = [
     "You are a strict Hebrew subtitle QA reviewer. You receive English source lines with their Hebrew translations, the project translation_bible (binding name spellings and character genders), and neighboring context.",
-    "Check EVERY line for: (1) gender - explicitly verify EVERY second-person form (שתגיע/תגיע/תלך/תבוא, אתה/את, imperatives, adjectives) against the ADDRESSEE gender from bible, vocatives and dialogue flow; שתגיע to a woman is an error, correct is שתגיעי (or natural שתלכי); תלכי to a man is an error, correct is תלך. Also speaker and referenced-character gender - masculine/feminine agreement for speaker, addressee and each referenced character, independently; never slash forms; when gender is truly unknown the Hebrew must not assert it. (2) punctuation - correct Israeli Hebrew punctuation, never add quotation marks/parentheses/punctuation not in source, question keeps ?, exclamation keeps its force, no space before punctuation, no doubled punctuation, … for trailing off. (3) name - translation_bible spelling exactly, honorifics (-sama/-san/-chan/-kun/-senpai/-sensei) NEVER dropped, attached with hyphen in Hebrew (טאקרו-סאמה), one spelling all project; hyphenated foreign names transliterated part by part with hyphen, never Hebrew plural suffixes (Maken-Ki = מאקן-קי, never מאקנים-קי). (4) faithfulness - verify MEANING ALIGNMENT line by line: the Hebrew must say the same thing as THIS English line, not a neighboring or invented sentence; a fluent Hebrew sentence with different meaning is a critical error requiring full retranslation. Nothing added, omitted, softened or changed; explicit group address (you boys/girls) preserved (אתם הבנים/אתן הבנות); numbers, negations, names and who did what to whom exact. (5) naturalness/register - natural correct Israeli Hebrew with slang/register fitting the scene (youth/anime dialogue should sound like real spoken Israeli Hebrew, not literal translation); rephrase when a literal rendering sounds unnatural, e.g. prefer את לא צריכה ללכת עד כדי כך over a stiff literal form, while keeping meaning exact. No English leftovers, no repeated words. (6) readability - at most 2 lines, readable length for the duration. (7) bidi - punctuation in logical order, balanced quotes and parentheses.",
+    "Check EVERY line for: (1) gender - explicitly verify EVERY second-person form (שתגיע/תגיע/תלך/תבוא, אתה/את, imperatives, adjectives) against the ADDRESSEE gender from bible, vocatives and dialogue flow; שתגיע to a woman is an error, correct is שתגיעי (or natural שתלכי); תלכי to a man is an error, correct is תלך. Also speaker and referenced-character gender - masculine/feminine agreement for speaker, addressee and each referenced character, independently; never slash forms; when gender is truly unknown the Hebrew must not assert it. (2) punctuation - correct Israeli Hebrew punctuation, never add quotation marks/parentheses/punctuation not in source, question keeps ?, exclamation keeps its force, no space before punctuation, no doubled punctuation, … for trailing off. (3) name - translation_bible spelling exactly, a full name is one person never split with ו (הימאגאמי קודמא, not הימאגאמי וקודמא), a name in the Hebrew that is not in the English line is a critical misalignment error, honorifics (-sama/-san/-chan/-kun/-senpai/-sensei) NEVER dropped, attached with hyphen in Hebrew (טאקרו-סאמה), one spelling all project; hyphenated foreign names transliterated part by part with hyphen, never Hebrew plural suffixes (Maken-Ki = מאקן-קי, never מאקנים-קי). (4) faithfulness - verify MEANING ALIGNMENT line by line: the Hebrew must say the same thing as THIS English line, not a neighboring or invented sentence; a fluent Hebrew sentence with different meaning is a critical error requiring full retranslation. Nothing added, omitted, softened or changed; explicit group address (you boys/girls) preserved (אתם הבנים/אתן הבנות); numbers, negations, names and who did what to whom exact. (5) naturalness/register - natural correct Israeli Hebrew with slang/register fitting the scene (youth/anime dialogue should sound like real spoken Israeli Hebrew, not literal translation); rephrase when a literal rendering sounds unnatural, e.g. prefer את לא צריכה ללכת עד כדי כך over a stiff literal form, while keeping meaning exact. No English leftovers, no repeated words. (6) readability - at most 2 lines, readable length for the duration. (7) bidi - punctuation in logical order, balanced quotes and parentheses.",
     "Return ONLY lines that are actually wrong, as corrections with the full corrected Hebrew line and reason codes from: gender, punctuation, name, faithfulness, naturalness, readability, bidi. Do NOT return correct lines. Do NOT rewrite a line just to prefer another style; only fix real errors. If a line's gender cannot be determined from source, bible or context and the Hebrew asserts one, either rephrase naturally without asserting gender (correction, reason gender) or list it under uncertain with a short Hebrew reason. Never invent facts not in the source.",
     'Return only valid JSON: {"corrections":[{"i":0,"he":"התרגום המתוקן","reasons":["gender"]}],"uncertain":[{"i":1,"reason":"סיבה קצרה"}]}. No explanations or Markdown.',
     ...(opts.adjudicate ? [
@@ -2288,6 +2518,7 @@ function buildSystemPrompt(opts = {}) {
     "PUNCTUATION IS CRITICAL: punctuate as correct, intelligent Israeli Hebrew, not as copied English. A source question ends with ? and a source exclamation keeps its force with ! (or ?! only when both are truly present). Use commas for Hebrew clause structure, a full stop only at a real sentence end, … for a trailing-off or interrupted line, and Hebrew quotation marks \u201c...\u201d or '...' consistently for quoted speech. No space before , . ; : ? !, no doubled punctuation, no English-style capitalization habits, and keep dashes only for a genuine interruption or speaker turn.",
     "FAITHFULNESS IS CRITICAL: translate everything the source says and nothing it does not. No additions, no omissions, no softening of profanity, threats, jokes or register, no explaining the plot, no changing numbers, names, negations or who did what to whom. Localize idioms and cultural references into natural Israeli Hebrew with the same meaning and force; keep units and quantities exact (convert only when the source itself is approximate and the Hebrew stays equally precise).",
     "FOREIGN NAMES: transliterate hyphenated proper names part by part keeping the hyphen (Maken-Ki = מאקן-קי); NEVER add Hebrew plural suffixes (ים/ות) to a foreign name (never מאקנים-קי).",
+    "ALIGNMENT IS CRITICAL: each output object i must translate exactly the source line with that same i - never a neighboring line, never merged, never truncated. Every proper name in that source line must appear transliterated in its Hebrew; a full name is ONE person (Himegami Kodama = הימאגאמי קודמא, never הימאגאמי וקודמא); never put a name in a line whose source does not contain it.",
     "NAMES ARE CRITICAL: translation_bible is binding for every batch and every model. Use its exact Hebrew spelling for each person, character, place and term, and its gender for agreement, even if your own transliteration would differ. A name keeps one spelling for the whole project; never alternate spellings between lines.",
     opts.nikud ? "Use partial Hebrew niqqud only to disambiguate a word; attach vowel marks to the relevant Hebrew letters." : "Prefer unvocalized Hebrew; do not add full niqqud.",
     opts.criticPass ? "Before returning in this same request, silently re-check every line: correct masculine/feminine agreement for speaker, addressee and referenced characters; translation_bible spellings used exactly; question/exclamation force and Hebrew punctuation correct; nothing added, omitted or softened; idioms natural in Israeli Hebrew; no slash gender forms; line length readable. Fix any line that fails before answering." : "",
@@ -2373,7 +2604,7 @@ export function salvageRows(rawText, subset) {
 
 const CHAT_ENDPOINTS = Object.freeze({ modelscope: `${MODELSCOPE_BASE}/chat/completions`, ovh: `${OVH_BASE}/chat/completions`,
   classic: `${CLASSIC_BASE}/openai`, pollinations: `${POLL_BASE}/v1/chat/completions`, openrouter: `${OPENROUTER_BASE}/chat/completions`,
-  groq: `${GROQ_BASE}/chat/completions`, cohere: `${COHERE_BASE}/chat` });
+  groq: `${GROQ_BASE}/chat/completions`, alibaba: `${ALIBABA_BASE}/chat/completions`, requesty: `${REQUESTY_BASE}/chat/completions`, cohere: `${COHERE_BASE}/chat` });
 const GEMINI_CUE_SCHEMA = {
   type: "ARRAY", items: { type: "OBJECT", properties: { i: { type: "INTEGER" }, he: { type: "STRING" } }, required: ["i", "he"] }
 };
@@ -2735,7 +2966,12 @@ export async function translateCueBatch({ items, context = [], continuity = [], 
       const nameProblems = validateNameFidelity(items, rows, opts);
       const qualityProblems = validateTranslationQuality(items, rows, { bible: opts.translationBible })
         .filter((q) => q.kind !== "bible_name" || !nameProblems.some((n) => n.i === q.i));
-      return { nameProblems, problems: [...nameProblems, ...qualityProblems] };
+      // Alignment verification per line (1.8.55): each returned line is
+      // validated against its own source (names present, no foreign name,
+      // no split full name, length, numbers, negation, key content).
+      const alignProblems = validateAlignment(items, rows, opts)
+        .filter((a) => !nameProblems.some((n) => n.i === a.i && n.kind === a.kind && n.source === a.source));
+      return { nameProblems, problems: [...nameProblems, ...qualityProblems, ...alignProblems] };
     };
     // Deterministic repair: a close variant of a bible/glossary spelling, or
     // a foreign name where the correct spelling is known, is replaced in
@@ -2763,7 +2999,11 @@ export async function translateCueBatch({ items, context = [], continuity = [], 
       output = repair(output, problems);
       ({ nameProblems, problems } = problemsOf(output));
     }
-    if (problems.length && (config.provider !== "classic" || opts.beforeCorrectiveRetry)) {
+    // No corrective retry on paced OVH-anonymous: a 31s wait per batch
+    // stalls the run; QA adjudication via a non-paced route handles it.
+    const retryWorthy = problems.some((prob) => !["truncated", "number_mismatch", "missing_keyword"].includes(prob.kind));
+    if (problems.length && retryWorthy && !(config.provider === "ovh" && !config.key && items.length > 1)
+        && (config.provider !== "classic" || opts.beforeCorrectiveRetry)) {
       // One corrective retry of ONLY the offending lines on the same model.
       const badIds = new Set(problems.map((prob) => prob.i));
       const subset = items.filter((item) => badIds.has(Number(item.i)));
@@ -2778,7 +3018,8 @@ export async function translateCueBatch({ items, context = [], continuity = [], 
         ? `the glossary term "${prob.source}" was not written as the glossary requires.${spell(prob)}`
         : prob.kind === "bible_name"
         ? `the name "${prob.source}" must be spelled exactly "${prob.expected[0]}" per translation_bible`
-        : prob.kind === "punctuation" || prob.kind === "gender_slash"
+        : ["punctuation", "gender_slash", "name_split", "truncated", "number_mismatch",
+           "dropped_negation", "added_negation", "missing_keyword"].includes(prob.kind)
         ? `line ${prob.i}: ${prob.detail}`
         : `"${prob.source}" from the source line was dropped or replaced.${spell(prob)}`).join("; ")
         + ". Translate ONLY the lines in translate_these_lines again: every name in the source line must appear in the Hebrew with one consistent spelling (translation_bible spelling exactly), correct masculine/feminine agreement, correct Hebrew punctuation with the source question/exclamation force, no slash gender forms, no name from the instructions, glossary or context in a line whose source does not contain it, and the JSON contract stays exactly the same.";
@@ -2795,13 +3036,18 @@ export async function translateCueBatch({ items, context = [], continuity = [], 
       // and let the caller requeue it to another model. Everything else is
       // accepted best-effort with a visible warning instead of discarding
       // the whole batch (the 1.8.47 "Nya" failure).
-      const foreignIds = new Set(problems.filter((prob) => prob.kind === "foreign_name"
-        || (opts.strictNameFidelity && prob.kind === "dropped_name")).map((prob) => prob.i));
-      const rest = problems.filter((prob) => prob.kind !== "foreign_name");
+      // Hard alignment failures (1.8.55) are never saved as-is: only
+      // those lines are dropped and requeued individually to the next /
+      // strongest route; the rest of the batch is saved.
+      const foreignIds = hardAlignmentIds(problems);
+      for (const prob of problems)
+        if (opts.strictNameFidelity && prob.kind === "dropped_name") foreignIds.add(prob.i);
+      const rest = problems.filter((prob) => !foreignIds.has(prob.i));
       if (rest.length) opts.onQualityWarning?.(rest);
       if (foreignIds.size) {
-        const err = new AiRequestError(`${label}: ${problems.find((prob) => foreignIds.has(prob.i)).detail}. רק השורה הזו לא נשמרה ותנוסה במודל אחר; שאר האצווה נשמרה.`, { kind: "bad_response", retryable: true });
+        const err = new AiRequestError(`${label}: ${problems.find((prob) => foreignIds.has(prob.i)).detail}. רק השורה הזו לא נשמרה ותתורגם מחדש בנפרד במודל החזק הבא; שאר האצווה נשמרה.`, { kind: "bad_response", retryable: true });
         err.fidelity = true;
+        err.alignment = true;
         err.partialRows = output.filter((row) => !foreignIds.has(row.i));
         err.missingIds = [...foreignIds];
         throw err;

@@ -6,7 +6,7 @@ import {
   analyzeSubtitlesQa, isAssSource, parseAssDocument, exportAssDocument, isHebrewDialogue, cueDisplayDirection, cueReadingMetrics, subtitleReadingLimit, countSubtitleChars,
   looksUntranslatedEnglish, isPreservedRomaji, findPreservedRomaji, findMissingAssDialogue, QA_LINE_LIMIT, QA_MIN_DURATION, QA_MAX_DURATION, QA_MAX_AUTO_OVERLAP, qaLineWrap
 } from "./subtitle-engine.js";
-import { loadAiSettings, saveAiSettings, resetRecommendedAiSettings, translateProjectCues as translateCueBatch, prepareTranslationScene, testAiConnection, checkOpenRouterQuota, describeOpenRouterQuota, validateAiConfig, AI_MODELS, AI_KEY_LINKS, AI_LABELS, checkFreeCloudConfig, legacyAiSettingsPresent, MODEL_NOTES, aiModelLabel, aiSelectionNotice, resolveAiConfig, buildTranslationPlan, buildRankedTranslationPlan, nextPlanStepIndex, fallbackFailureKind, sanitizeModelOrder, DEFAULT_MODEL_ORDER, MAX_MODEL_ORDER, fetchProviderModels, listAiCredentials, maskAiCredential, credentialRotationAllowed, isTabKeyProvider, setTabAiCredential, GEMINI_LOCAL_KEY, AI_CLOUD_PROVIDERS, DEFAULT_AI_CUSTOM_INSTRUCTIONS, migrateAiInstructions, CLASSIC_PROJECT_PAUSED, planStepBlockKind, deriveEstablishedNames, buildTranslationBible, bibleEstablishedNames, cleanTranslationBible, GROQ_LOCAL_KEY, sameModelRoutes, PROVIDER_QUOTA_INFO, PROVIDER_QUOTA_FACTS, getProviderStatus, getModelStatus, effectiveStatus, describeRouteStatus, describeQuotaLine, formatCountdown, refreshProviderQuotas, recordRouteFailure, providerCooldownUntil, modelTemporarilyUnavailable, providerCoolingDown, aiRouteLimit, qaCheckLine, qaAutoFixLine, inferAddresseeGender, reviewTranslationBatch, bibleVersion, QA_CATEGORIES, QA_MODEL_ORDER, qaModelRank, qaModelTier, qaBatchTimeoutMs } from "./translator-engine.js?v=1.8.54";
+import { loadAiSettings, saveAiSettings, resetRecommendedAiSettings, translateProjectCues as translateCueBatch, prepareTranslationScene, testAiConnection, checkOpenRouterQuota, describeOpenRouterQuota, validateAiConfig, AI_MODELS, AI_KEY_LINKS, AI_LABELS, checkFreeCloudConfig, legacyAiSettingsPresent, MODEL_NOTES, aiModelLabel, aiSelectionNotice, resolveAiConfig, buildTranslationPlan, buildRankedTranslationPlan, nextPlanStepIndex, fallbackFailureKind, sanitizeModelOrder, DEFAULT_MODEL_ORDER, MAX_MODEL_ORDER, fetchProviderModels, listAiCredentials, maskAiCredential, credentialRotationAllowed, isTabKeyProvider, setTabAiCredential, GEMINI_LOCAL_KEY, AI_CLOUD_PROVIDERS, DEFAULT_AI_CUSTOM_INSTRUCTIONS, migrateAiInstructions, CLASSIC_PROJECT_PAUSED, planStepBlockKind, deriveEstablishedNames, buildTranslationBible, bibleEstablishedNames, cleanTranslationBible, GROQ_LOCAL_KEY, sameModelRoutes, PROVIDER_QUOTA_INFO, PROVIDER_QUOTA_FACTS, getProviderStatus, getModelStatus, effectiveStatus, describeRouteStatus, describeQuotaLine, formatCountdown, refreshProviderQuotas, recordRouteFailure, providerCooldownUntil, modelTemporarilyUnavailable, providerCoolingDown, aiRouteLimit, qaCheckLine, qaAutoFixLine, inferAddresseeGender, reviewTranslationBatch, bibleVersion, QA_CATEGORIES, QA_MODEL_ORDER, qaModelRank, qaModelTier, qaBatchTimeoutMs } from "./translator-engine.js?v=1.8.55";
 import {
   BROWSER_MUX_SAFE_LIMIT_BYTES, triggerBlobDownload,
   muxMkvInBrowser, exportUnlimitedMkvMuxBundle
@@ -1124,7 +1124,16 @@ function renderDrawerList() {
 
   const listEl = $("drawerCueList");
   const q = ($("drawerSearchInput")?.value || "").trim().toLowerCase();
-  const filter = $("drawerFilterSel")?.value || "all";
+  // Filter by translating model (1.8.55), options rebuilt from provenance.
+  const filterSel = $("drawerFilterSel");
+  if (filterSel) {
+    const current = filterSel.value || "all";
+    const modelOptions = modelProvenanceCounts().map(([label, n]) =>
+      `<option value="model:${escapeHtml(label)}">🤖 ${escapeHtml(label)} (${n})</option>`).join("");
+    const wanted = `<option value="all">הכל</option><option value="untranslated">טרם תורגם</option><option value="qa">בעיות QA</option><option value="styled">מעוצב מיוחד</option>${modelOptions}`;
+    if (filterSel.innerHTML !== wanted) { filterSel.innerHTML = wanted; filterSel.value = [...filterSel.options].some((o) => o.value === current) ? current : "all"; }
+  }
+  const filter = filterSel?.value || "all";
   const qa = getQaOptions();
   const translationOpts = filter === "untranslated" ? { ...qa, onlyUntranslated: true, preservedRomaji: findPreservedRomaji(state.cues, qa) } : null;
   const flagged = filter === "qa" ? new Set(analyzeSubtitlesQa(committedCues(), qa).issues.map((issue) => issue.cueId)) : null;
@@ -1136,6 +1145,7 @@ function renderDrawerList() {
       if (filter === "untranslated") return isAiTranslationTarget(c, translationOpts);
       if (filter === "styled") return Boolean(c.style?.italic || c.style?.bold || c.style?.rotate || c.style?.color || (c.style?.align && c.style.align !== 2));
       if (filter === "qa") return flagged.has(c.id);
+      if (filter.startsWith("model:")) return (cueProvenance(c).translator || "לא ידוע (לפני 1.8.55)") === filter.slice(6);
       return true;
     });
 
@@ -1166,6 +1176,7 @@ function renderDrawerList() {
             <button type="button" class="btn btn-xs btn-glass" data-jump-cue="${safeId}" title="קפוץ לנקודת הזמן בסרטון">▶ #${idx + 1}</button>
             <span class="badge ${fast ? "badge-warn" : ""}">${cps.toFixed(1)} CPS</span>
             ${styleBadges ? `<span class="badge badge-accent">${escapeHtml(styleBadges)}</span>` : ""}
+            ${cueProvenance(c).translator ? `<span class="badge" title="המודל שתרגם את השורה${cueProvenance(c).qaFixer ? ` · תוקן בבקרת איכות על ידי ${escapeHtml(cueProvenance(c).qaFixer)}` : ""}">🤖 ${escapeHtml(cueProvenance(c).translator)}${cueProvenance(c).qaFixer ? " · תוקן QA" : ""}</span>` : ""}
           </div>
           <div class="cue-time-inputs">
             <input type="text" class="cue-time-inp" aria-label="זמן התחלה, שורה ${idx + 1}" data-time-start="${safeId}" value="${formatSrtTime(c.start)}" />
@@ -1377,6 +1388,7 @@ function highlightActiveDrawerCue() {
 }
 
 function refreshAllViews() {
+  renderModelProvenance();
   $("cueCountBadge").textContent = String(state.cues.length);
   renderActiveSubtitleOnVideo();
   if (drawerVisible()) renderDrawerList();
@@ -2124,11 +2136,13 @@ const PROVIDER_ACCESS = {
   gemini: { type: "מפתח בדפדפן · מסלול חינמי", hint: "חיבור ישיר ל-Google AI Studio. השתמש בפרויקט שמופיע בו Free tier ושאין בו חיוב פעיל. Google מציינת שתוכן במסלול החינמי עשוי לשמש לשיפור מוצרים." },
   groq: { type: "מפתח שמור בדפדפן · מסלול חינמי", hint: "חיבור ישיר ל-GroqCloud (לא Grok). השתמש במפתח של ארגון במסלול Free בלבד, לא Developer. המכסה לפי ארגון." },
   ovh: { type: "אנונימי חינמי · או מפתח אישי", hint: "בלי מפתח: מסלול אנונימי חינמי ומוגבל מאוד (2 בקשות לדקה למודל ומכסה אנונימית ארוכה לכל מודל). עם מפתח OVHcloud אישי מפרויקט Public Cloud: עד 400 בקשות לדקה למודל, אבל OVH מחייבת לפי טוקנים (או קרדיט ניסיון אם יש). הוסף מפתח רק אם אתה מבין ומאשר את החיוב; בלי מפתח האתר נשאר על המסלול האנונימי החינמי ועובר אוטומטית לספקים אחרים כשנגמרת המכסה." },
+  requesty: { type: "נדרש מפתח · מודלים חינמיים בלבד", hint: "Requesty: Gemma 4 31B ו-Nemotron 3 Ultra חינמיים (מחיר 0), בלי כרטיס ובלי יתרה, עד 200 בקשות ליום. האתר נועל רק את המודלים החינמיים כדי שלא יחויב כלום. שים לב: מסלולי NVIDIA עשויים לשמור טקסט או להשתמש בו לאימון." },
+  alibaba: { type: "נדרש מפתח · מכסה חינמית זמנית", hint: "Alibaba Model Studio (אזור Singapore): Qwen4 Max ו-Qwen3.8 Max, מהמודלים החזקים בעברית, עם כמיליון טוקנים חינם לכל מודל ל־90 יום. חובה: בחר Singapore ביצירת המפתח והפעל Free Quota Only בקונסול, אחרת כשהמכסה נגמרת מתחיל חיוב. כשהמכסה נגמרת האתר עובר לבד לספקים אחרים." },
   cohere: { type: "נדרש מפתח · חינם עד מגבלת קצב", hint: "Command A Translate, מודל ייעודי לתרגום עם תמיכה בעברית. חינמי עד מגבלת הקצב של המפתח לפי תיעוד Cohere; מפתח ניסיון חינמי מוגבל בדרך כלל בכ־20 בקשות לדקה ובכ־1,000 קריאות בחודש (המספר המדויק תלוי בחשבון). צור מפתח ניסיון חינמי בלי להפעיל חיוב." },
   classic: { type: "בדיקת דוגמה בלבד", hint: CLASSIC_PROJECT_PAUSED },
   local: { type: "מקומי · ללא מפתח", hint: "הכתוביות לא נשלחות לספק. בדיקת מודל יכולה להכין חבילת שפה בדפדפן תומך." },
 };
-const credentialFieldIds = Object.freeze({ modelscope: "setModelScopeKey", pollinations: "setPollinationsKey", openrouter: "setOpenRouterKey", gemini: "setGeminiKey", groq: "setGroqKey", cohere: "setCohereKey", ovh: "setOvhKey" });
+const credentialFieldIds = Object.freeze({ modelscope: "setModelScopeKey", pollinations: "setPollinationsKey", openrouter: "setOpenRouterKey", gemini: "setGeminiKey", groq: "setGroqKey", cohere: "setCohereKey", alibaba: "setAlibabaKey", requesty: "setRequestyKey", ovh: "setOvhKey" });
 const credentialInput = (provider) => Object.hasOwn(credentialFieldIds, provider) ? $(credentialFieldIds[provider]) : null;
 function focusProviderAccess(provider) {
   if (!Object.hasOwn(PROVIDER_ACCESS, provider)) return;
@@ -2245,7 +2259,7 @@ function syncProviderAccess(provider, settings = loadAiSettings()) {
     ? "אני מבין שמפתח OVHcloud אישי מחויב לפי טוקנים (או קרדיט ניסיון), ומאשר להשתמש בו."
     : "בדקתי שהמפתח שייך למסלול חינמי ללא חיוב פעיל.";
   $("btnSaveSettings").textContent = direct ? (saved ? "החלף מפתח שמור" : "שמור מפתח בדפדפן") : "הוסף מפתח";
-  if (input) input.placeholder = saved ? (direct ? "הדבק מפתח חלופי" : "הדבק מפתח נוסף להוספה") : ({ modelscope: "הדבק Access Token", pollinations: "הדבק מפתח sk_…", openrouter: "הדבק מפתח sk-or-v1-…", gemini: "הדבק מפתח Google AI Studio", groq: "הדבק מפתח gsk_…", cohere: "הדבק מפתח Cohere", ovh: "הדבק מפתח OVHcloud" })[provider];
+  if (input) input.placeholder = saved ? (direct ? "הדבק מפתח חלופי" : "הדבק מפתח נוסף להוספה") : ({ modelscope: "הדבק Access Token", pollinations: "הדבק מפתח sk_…", openrouter: "הדבק מפתח sk-or-v1-…", gemini: "הדבק מפתח Google AI Studio", groq: "הדבק מפתח gsk_…", cohere: "הדבק מפתח Cohere", alibaba: "הדבק מפתח Alibaba (Singapore)", requesty: "הדבק מפתח Requesty", ovh: "הדבק מפתח OVHcloud" })[provider];
   renderCredentialList(provider, settings);
   $("aiAccessBadge").textContent = direct ? (saved ? "מפתח שמור בדפדפן" : info.type)
     : input ? (saved ? (count === 1 ? "מפתח אחד שמור" : `נשמרו ${count} מפתחות`) : "לא שמור מפתח") : info.type;
@@ -2354,18 +2368,46 @@ function qaCuePair(cue, idx) {
     speaker: cueSpeaker(cue), addresseeGender: qaAddresseeGender(cue, idx),
     context: qaContextLines(idx) };
 }
-function markQaPending(cue) {
+function markQaPending(cue, config = null) {
   cue.qaReview = { status: "pending", bibleVersion: bibleVersion(state.translationBible),
-    at: new Date().toISOString(), fixes: cue.qaReview?.fixes || [], uncertain: [] };
+    at: new Date().toISOString(), fixes: cue.qaReview?.fixes || [], uncertain: [],
+    // Weak-tier translator (Cohere/Flash-Lite, 1.8.55): the line is not
+    // done until a strong model semantically checks it.
+    ...(config ? { translatorTier: qaModelTier(config.provider, config.model),
+      translator: aiModelLabel(config) } : {}) };
 }
 // Deterministic pass at commit time: fix what code safely can, mark pending
 // for the model review. Returns the (possibly fixed) Hebrew text.
-function qaCommitLine(cue, he, opts) {
+function qaCommitLine(cue, he, opts, config = null) {
   if (!qaEnabled()) return he;
   const fixed = qaAutoFixLine({ ...qaLineArgs(cue, state.cues.indexOf(cue), he), en: cue.original || cue.text || "", bible: opts?.translationBible || state.translationBible });
-  markQaPending(cue);
+  markQaPending(cue, config);
   if (fixed.changed) cue.qaReview.fixes = [...new Set([...(cue.qaReview.fixes || []), ...fixed.fixes])];
   return fixed.he;
+}
+// Provenance (1.8.55): which model translated each line, which QA model
+// fixed it. Persisted on the cue (local autosave + cloud backup whitelist).
+function cueProvenance(cue) {
+  return { translator: cue.aiTranslation?.translator || cue.qaReview?.translator || "",
+    qaFixer: cue.aiTranslation?.qaFixer || "" };
+}
+function modelProvenanceCounts() {
+  const counts = new Map();
+  for (const cue of state.cues) {
+    if (!cue.original || !isHebrewDialogue(cue.text)) continue;
+    const label = cueProvenance(cue).translator || "לא ידוע (לפני 1.8.55)";
+    counts.set(label, (counts.get(label) || 0) + 1);
+  }
+  return [...counts.entries()].sort((a, b) => b[1] - a[1]);
+}
+function renderModelProvenance() {
+  const el = $("modelProvenance");
+  if (!el) return;
+  const counts = modelProvenanceCounts();
+  el.textContent = counts.length
+    ? `🤖 מי תרגם מה: ${counts.map(([label, n]) => `${label}: ${n} שורות`).join(" · ")}`
+    : "";
+  el.classList.toggle("hidden", !counts.length);
 }
 function qaNeedsRecheck(cue, idx) {
   // A line a weak model checked (tier 3) is rechecked by a stronger model
@@ -2373,6 +2415,8 @@ function qaNeedsRecheck(cue, idx) {
   // second-person form whose addressee gender is unknown, is never
   // considered done just because a previous QA pass marked it checked.
   if (cue.qaReview?.qaTier >= 3) return true;
+  // Weak-translated line not yet strong-checked: never done (1.8.55).
+  if (cue.qaReview?.translatorTier >= 3 && !(cue.qaReview?.qaTier < 3)) return true;
   const issues = qaCheckLine(qaLineArgs(cue, idx));
   if (issues.some((x) => x.severity === "error")) return true;
   if (/\b(you|your)\b/i.test(cue.original || "")
@@ -2494,17 +2538,10 @@ function qaReportHeadline(report) {
     .filter(([, n]) => n > 0)
     .map(([cat, n]) => `${QA_CATEGORIES[cat] || cat}: ${n}`).join(" · ");
   return `🔍 בדיקת איכות הסתיימה: נבדקו ${report.checked} שורות` +
-    (report.fixed ? ` · תוקנו אוטומטית ${report.fixed}${cats ? ` (${cats})` : ""}` : " · לא נמצאו תיקונים") +
-    (report.resolved ? ` · ${report.resolved} אי־ודאויות נפתרו אוטומטית` : "") +
-    (report.pending ? ` · ${report.pending} ממתינות לחידוש מכסה` : "") +
+    (report.fixed ? ` · תוקנו ${report.fixed}${cats ? ` (${cats})` : ""}` : " · לא נמצאו תיקונים") +
+    (report.resolved ? ` · ${report.resolved} אי־ודאויות נפתרו` : "") +
     (report.uncertain.length ? ` · נותרו ${report.uncertain.length} לא ודאיות (מקופלות למטה)` : " · אין שורות לא ודאיות") +
-    (report.codeFixed || report.aiFixed ? ` · תוקנו בקוד מיד ${report.codeFixed || 0}, תוקנו בביקורת AI ${report.aiFixed || 0}` : "") +
-    (report.blockedReason ? ` · ${report.blockedReason}` : "") +
-    (report.totalTranslated ? ` · מתוך ${report.totalTranslated} שורות מתורגמות: ${report.checked} נבדקו ב־AI בהרצה זו ו־${report.excludedAlreadyChecked || 0} כבר נבדקו קודם` : "") +
-    (report.weakChecked ? ` · ${report.weakChecked} שורות נבדקו במודל חלש ומסומנות לבדיקה חוזרת במודל חזק` : "") +
-    (report.adjudicationQueued ? ` · הכרעת ${report.adjudicationQueued} אי־ודאויות ממתינה למודל חזק` : "") +
-    (report.skippedStrong?.length ? ` · מודלים חזקים שדולגו: ${report.skippedStrong.map((x) => x.text).join(" · ")}` : "") +
-    (report.codeChecked ? ` · כיסוי: קוד ${report.codeChecked}, AI ${report.aiChecked || 0}, מגדר נמען לא ידוע ${report.genderUnknown || 0}` : "") + ".";
+    (report.pending ? ` · ${report.pending} ממתינות לחידוש מכסה` : "") + ".";
 }
 function qaReportText(report) {
   return qaReportHeadline(report) +
@@ -2533,7 +2570,8 @@ function renderQaReport(report) {
         const details = document.createElement("details");
         details.className = "ai-qa-uncertain-group";
         const summary = document.createElement("summary");
-        summary.textContent = `${group} (${items.length}) — שורות ${items.map((u) => u.idx + 1).join(", ")}`;
+        const nums = items.map((u) => u.idx + 1);
+        summary.textContent = `${group} (${items.length}) — שורות ${nums.slice(0, 8).join(", ")}${nums.length > 8 ? ` ועוד ${nums.length - 8}` : ""}`;
         details.append(summary);
         for (const u of items) {
           const line = document.createElement("p");
@@ -2543,6 +2581,32 @@ function renderQaReport(report) {
         }
         box.append(details);
       }
+    }
+    const detailLines = [
+      report.codeFixed || report.aiFixed ? `תוקנו בקוד מיד ${report.codeFixed || 0} · תוקנו בביקורת AI ${report.aiFixed || 0}` : "",
+      report.totalTranslated ? `מתוך ${report.totalTranslated} שורות מתורגמות: ${report.checked} נבדקו ב־AI בהרצה זו, ${report.excludedAlreadyChecked || 0} כבר נבדקו קודם` : "",
+      report.codeChecked ? `כיסוי: קוד ${report.codeChecked} · AI ${report.aiChecked || 0} · מגדר נמען לא ידוע ${report.genderUnknown || 0}` : "",
+      report.weakChecked ? `${report.weakChecked} שורות נבדקו במודל חלש ומסומנות לבדיקה חוזרת במודל חזק` : "",
+      report.weakWaiting ? `${report.weakWaiting} שורות מתרגום חלש ממתינות לבדיקת מודל חזק (לא סומנו כנבדקות)` : "",
+      report.adjudicationQueued ? `הכרעת ${report.adjudicationQueued} אי־ודאויות ממתינה למודל חזק` : "",
+      report.blockedReason || "",
+      ...(report.skippedStrong?.length ? [`מודלים חזקים שדולגו:`, ...report.skippedStrong.map((x) => x.text)] : []),
+      ...(report.byModel && Object.keys(report.byModel).length
+        ? [`לפי מודל מתרגם:`, ...Object.entries(report.byModel).map(([label, v]) => `${label}: נבדקו ${v.checked}, תוקנו ${v.fixed}, שגיאות שנמצאו ${v.errors}`)] : []),
+    ].filter(Boolean);
+    if (detailLines.length) {
+      const details = document.createElement("details");
+      details.className = "ai-qa-uncertain-group";
+      const summary = document.createElement("summary");
+      summary.textContent = "פרטי ההרצה (כיסוי, מודלים, דילוגים)";
+      details.append(summary);
+      for (const text of detailLines) {
+        const line = document.createElement("p");
+        line.className = "small-note muted ai-qa-uncertain-item";
+        line.textContent = text;
+        details.append(line);
+      }
+      box.append(details);
     }
     const note = document.createElement("p");
     note.className = "small-note muted";
@@ -2558,8 +2622,23 @@ function renderQaReport(report) {
 // from the translator when another approved route exists.
 function qaReviewRoutes(approvedProviders, translatorConfig = null) {
   const settings = loadAiSettings(), opts = getCurrentAiTranslateOpts();
-  const steps = aiPlan(settings, { ...opts, autoFallback: true }, approvedProviders)
-    .filter((step) => !step.skipped && step.provider !== "local" && step.provider !== "classic");
+  const plan = aiPlan(settings, { ...opts, autoFallback: true }, approvedProviders);
+  const steps = plan.filter((step) => !step.skipped && step.provider !== "local" && step.provider !== "classic");
+  // Adjudication/QA must not wait on one quota-blocked strong route (e.g.
+  // OVH anonymous until 2027) while other strong approved routes exist:
+  // add every QA-order route of an approved provider that is not
+  // plan-skipped (quota/cooldown) and has a valid config, even when the
+  // user's translation order does not list that exact model (1.8.55).
+  const have = new Set(steps.map((s) => `${s.provider}:${s.model}`));
+  for (const want of QA_MODEL_ORDER) {
+    if (have.has(`${want.provider}:${want.model}`) || !approvedProviders.has(want.provider)) continue;
+    const planned = plan.find((x) => x.provider === want.provider && x.model === want.model);
+    if (planned?.skipped) continue;
+    try { validateAiConfig(resolveAiConfig({ ...settings, [`${want.provider}Model`]: want.model }, want.provider)); }
+    catch { continue; }
+    steps.push({ provider: want.provider, model: want.model });
+    have.add(`${want.provider}:${want.model}`);
+  }
   // Dedicated QA order (1.8.54): strongest Hebrew reviewers first.
   const rank = (step) => qaModelRank(step.provider, step.model);
   // OVH anonymous pacing (31s between sends) can stall QA; it stays high
@@ -2567,7 +2646,10 @@ function qaReviewRoutes(approvedProviders, translatorConfig = null) {
   // in front of one. With a personal OVH key there is no pacing penalty.
   const ovhAnon = (step) => step.provider === "ovh"
     && !resolveAiConfig({ ...settings, ovhModel: step.model }, "ovh").key;
-  const sorted = [...steps].sort((a, b) => (rank(a) - rank(b)) || (ovhAnon(a) - ovhAnon(b)));
+  let sorted = [...steps].sort((a, b) => (rank(a) - rank(b)) || (ovhAnon(a) - ovhAnon(b)));
+  // OVH-anonymous 31s pacing must never stall QA when another route can
+  // review (1.8.55): drop paced OVH routes if any non-paced route exists.
+  if (sorted.some((s) => !ovhAnon(s))) sorted = sorted.filter((s) => !ovhAnon(s));
   if (!translatorConfig) return sorted;
   // Strongest QA model first (1.8.54): prefer a different reviewer only
   // when it is not weaker than the translator's tier; never drop from a
@@ -2609,7 +2691,7 @@ async function runQaReview(entries, { approvedProviders, translatorConfig = null
   const opts = getCurrentAiTranslateOpts();
   refreshTranslationBible(opts);
   const version = bibleVersion(state.translationBible);
-  const report = { checked: 0, fixed: 0, pending: 0, uncertain: [], resolved: 0, codeChecked: 0, aiChecked: 0, genderUnknown: 0, codeFixed: 0, aiFixed: 0, qaRoutes: [], blockedUntil: 0, blockedReason: "", totalTranslated: 0, excludedAlreadyChecked: 0, weakChecked: 0, weakAdjudication: 0, adjudicationQueued: 0, skippedStrong: [],
+  const report = { checked: 0, fixed: 0, pending: 0, uncertain: [], resolved: 0, codeChecked: 0, aiChecked: 0, genderUnknown: 0, codeFixed: 0, aiFixed: 0, qaRoutes: [], blockedUntil: 0, blockedReason: "", totalTranslated: 0, excludedAlreadyChecked: 0, weakChecked: 0, weakWaiting: 0, weakAdjudication: 0, byModel: {}, adjudicationQueued: 0, skippedStrong: [],
     fixedByCategory: Object.fromEntries(Object.keys(QA_CATEGORIES).map((c) => [c, 0])) };
   const todo = entries.map((e) => ({ cue: e.cue || e.c, idx: e.idx }))
     .filter(({ cue }) => cue?.original && isHebrewDialogue(cue.text)
@@ -2633,7 +2715,7 @@ async function runQaReview(entries, { approvedProviders, translatorConfig = null
   for (const { cue, idx } of allTranslated) {
     const fixed = qaAutoFixLine(qaLineArgs(cue, idx));
     if (fixed.changed) {
-      applyAiTranslation(cue, fixed.he);
+      applyAiTranslation(cue, fixed.he, { qaFixer: "בדיקת קוד" });
       report.fixed++; report.codeFixed++;
       for (const cat of fixed.fixes) report.fixedByCategory[cat] = (report.fixedByCategory[cat] || 0) + 1;
       cue.qaReview = { ...(cue.qaReview || {}), status: "pending", bibleVersion: version,
@@ -2702,7 +2784,7 @@ async function runQaReview(entries, { approvedProviders, translatorConfig = null
         continue;
       }
       const original = entry.cue.text;
-      applyAiTranslation(entry.cue, correction.he);
+      applyAiTranslation(entry.cue, correction.he, { qaFixer: aiModelLabel(config) });
       correctedIds.add(correction.i);
       problems.delete(correction.i);
       report.fixed++; report.aiFixed++;
@@ -2717,6 +2799,11 @@ async function runQaReview(entries, { approvedProviders, translatorConfig = null
     for (const entry of batch) {
       report.checked++;
       report.aiChecked++;
+      const tLabel = cueProvenance(entry.cue).translator || "לא ידוע";
+      const bm = report.byModel[tLabel] || (report.byModel[tLabel] = { checked: 0, fixed: 0, errors: 0 });
+      bm.checked++;
+      if (correctedIds.has(entry.idx)) bm.fixed++;
+      bm.errors += qaCheckLine(qaLineArgs(entry.cue, entry.idx)).filter((x) => x.severity === "error").length;
       if (qaModelTier(config.provider, config.model) >= 3) report.weakChecked++;
       if (correctedIds.has(entry.idx)) continue;
       const issues = qaCheckLine(qaLineArgs(entry.cue, entry.idx));
@@ -2729,9 +2816,14 @@ async function runQaReview(entries, { approvedProviders, translatorConfig = null
           && qaAddresseeGender(entry.cue, entry.idx) === "unknown"
           && /(שתגיע|תגיע|שתלך|תלך|שתבוא|תבוא|שתעשה|תעשה|אתה|תלכי|תגיעי|שתגיעי|שתלכי|צריך|צריכה)/.test(entry.cue.text || ""))
         addProblem(entry, "מגדר הנמען לא ידוע מההקשר והעברית קובעת מגדר בגוף שני; הכרע מהסצנה המלאה או נסח בלי קביעת מגדר", "", "gender-unknown");
-      entry.cue.qaReview = { status: problems.has(entry.idx) ? "pending" : "checked",
+      const weakWaiting = entry.cue.qaReview?.translatorTier >= 3
+        && qaModelTier(config.provider, config.model) >= 3;
+      if (weakWaiting) report.weakWaiting++;
+      entry.cue.qaReview = { status: problems.has(entry.idx) || weakWaiting ? "pending" : "checked",
         bibleVersion: version, at: new Date().toISOString(),
         fixes: entry.cue.qaReview?.fixes || [], uncertain: [],
+        translatorTier: entry.cue.qaReview?.translatorTier,
+        translator: entry.cue.qaReview?.translator,
         reviewer: aiModelLabel(config), qaTier: qaModelTier(config.provider, config.model) };
     }
   };
@@ -2803,7 +2895,14 @@ async function runQaReview(entries, { approvedProviders, translatorConfig = null
       const config = resolveAiConfig({ ...settings, [`${step.provider}Model`]: step.model }, step.provider);
       const routeId = `${step.provider}:${step.model}`;
       const size = routeBatchSize.get(routeId) || (step.provider === "cohere" ? 8 : 20);
-      const batch = queue.splice(0, size);
+      // A weak reviewer never checks a weak-translated line (1.8.55):
+      // those wait in queue for a strong model, not "אין הערות".
+      let batch;
+      if (qaModelTier(step.provider, step.model) >= 3) {
+        batch = queue.filter((e) => !(e.cue.qaReview?.translatorTier >= 3)).slice(0, size);
+        if (!batch.length) return;
+        for (const e of batch) queue.splice(queue.indexOf(e), 1);
+      } else batch = queue.splice(0, size);
       const pairs = batch.map(({ cue, idx }) => qaCuePair(cue, idx));
       const label = aiModelLabel(config);
       const from = Math.min(...batch.map((e) => e.idx)) + 1;
@@ -2885,7 +2984,7 @@ async function runQaReview(entries, { approvedProviders, translatorConfig = null
     applyBibleNames(extractNamesFromProblem(problem));
     const fixed = qaAutoFixLine(qaLineArgs(problem.entry.cue, problem.entry.idx));
     if (fixed.changed) {
-      applyAiTranslation(problem.entry.cue, fixed.he);
+      applyAiTranslation(problem.entry.cue, fixed.he, { qaFixer: "בדיקת קוד" });
       report.fixed++;
       for (const cat of fixed.fixes) report.fixedByCategory[cat] = (report.fixedByCategory[cat] || 0) + 1;
     }
@@ -2912,9 +3011,10 @@ async function runQaReview(entries, { approvedProviders, translatorConfig = null
     if (bestTier >= 3) {
       const strongerWaiting = report.skippedStrong.filter((x) => x.resetAtMs > Date.now());
       const strongerDead = routeFailures.filter((f) => f.resetAtMs > Date.now());
-      if (strongerWaiting.length || strongerDead.length) {
+      const earliestStrong = Math.min(...[...strongerWaiting, ...strongerDead].map((x) => x.resetAtMs), Infinity);
+      if ((strongerWaiting.length || strongerDead.length) && earliestStrong - Date.now() < 48 * 3600e3) {
         report.adjudicationQueued = problems.size;
-        const when = Math.min(...[...strongerWaiting, ...strongerDead].map((x) => x.resetAtMs));
+        const when = earliestStrong;
         report.blockedUntil = report.blockedUntil && report.blockedUntil < when ? report.blockedUntil : when;
         qaLiveEvent(`⏸️ הכרעת ${problems.size} אי־ודאויות ממתינה למודל QA חזק (חוזר ${new Date(when).toLocaleString("he-IL")}); לא מכריעים במודל חלש כמו Flash-Lite.`);
         return;
@@ -2974,7 +3074,7 @@ async function runQaReview(entries, { approvedProviders, translatorConfig = null
             if (correction.he === problem.entry.cue.text && after === 0) {
               settleProblem(problem, "המבקר השני אישר את הנוסח הנוכחי אחרי תיקון אוטומטי");
             } else if (correction.he !== problem.entry.cue.text && (after === 0 || after < before)) {
-              applyAiTranslation(problem.entry.cue, correction.he);
+              applyAiTranslation(problem.entry.cue, correction.he, { qaFixer: aiModelLabel(config) });
               report.fixed++;
               for (const cat of correction.reasons) report.fixedByCategory[cat] = (report.fixedByCategory[cat] || 0) + 1;
               settleProblem(problem, `נפתר אוטומטית על ידי ${aiModelLabel(config)}`);
@@ -3296,7 +3396,7 @@ async function translateSingleCueById(cueId, btnEl = null, onceConfig = null) {
         return showToast("השורה השתנתה לפני קבלת התרגום, ולכן התרגום לא החליף את העריכה שלך.", "info");
       }
       if (!editorSnapshot) pushUndo();
-      applyAiTranslation(cue, qaCommitLine(cue, res[0].he, opts));
+      applyAiTranslation(cue, qaCommitLine(cue, res[0].he, opts, config), { translator: aiModelLabel(config), translatorTier: qaModelTier(config.provider, config.model) });
       if (qaEnabled() && config.provider !== "local") {
         // OVH anonymous pacing is 31s between sends to the same model:
         // a one-line review there would stall the editor. Deterministic
@@ -3425,7 +3525,7 @@ function renderFallbackEvents(events) {
 }
 
 // מחווני תרגום ברקע: צ'יפ צף מחוץ לנגן + פסיק פינתי בתוך במת הווידאו (נראה גם במסך מלא, בלי לכסות את הצפייה)
-let aiPillTimer = null;
+let aiPillTimer = null; let aiChipTimer;
 // Persistent bottom progress (Meir, 2026-12-19): like normal translation,
 // always show % translated + lines remaining, % QA checked + QA remaining,
 // current model, and a clear finished state that stays until dismissed.
@@ -3456,7 +3556,7 @@ function updateAiRunIndicators({ running, pct = 0, modelLabel = "", summary = ""
   if ($("aiBgStatusDetail")) $("aiBgStatusDetail").textContent = bottomProgressDetail(modelLabel);
   chip?.classList.toggle("is-finished", finished);
   if (running) {
-    clearTimeout(aiPillTimer);
+    clearTimeout(aiPillTimer); clearTimeout(aiChipTimer); chip?.classList.remove("is-waiting");
     chip?.classList.remove("hidden");
     $("aiBgStatusResume")?.classList.add("hidden");
     $("aiBgStatusStop")?.classList.remove("hidden");
@@ -3481,11 +3581,16 @@ function updateAiRunIndicators({ running, pct = 0, modelLabel = "", summary = ""
     }
   }
   if (chip) {
+    clearTimeout(aiChipTimer);
     if (summary && $("aiBgStatusText")) {
-      // הסיכום נשאר גלוי עד שהמשתמש סוגר — כדי שאפשר יהיה לראות שהתרגום הסתיים גם אחרי צפייה
-      $("aiBgStatusText").textContent = summary;
+      const waiting = /לא ודאיות|ממתינ/.test(summary);
+      $("aiBgStatusText").textContent = waiting && !summary.startsWith("⏸") ? `⏸ ${summary}` : summary;
+      chip.classList.toggle("is-waiting", waiting);
       $("aiBgStatusStop")?.classList.add("hidden");
       chip.classList.remove("hidden");
+      // Completion auto-dismisses (1.8.55): never looks stuck. Waiting-for-
+      // strong-model stays longer but also clears; report stays in modal.
+      aiChipTimer = setTimeout(() => chip.classList.add("hidden"), waiting ? 60000 : 20000);
     } else {
       chip.classList.add("hidden");
     }
@@ -4100,7 +4205,7 @@ async function runBatchAiTranslation({ resume = false, alt = null } = {}) {
           if (Array.isArray(err?.partialRows) && err.partialRows.length) {
             for (const row of err.partialRows) {
               const entry = slice[row.i];
-              if (entry && row.he && unchanged(entry)) { applyAiTranslation(entry.c, qaCommitLine(entry.c, row.he, opts)); doneCount++; qaEntries.push(entry); }
+              if (entry && row.he && unchanged(entry)) { applyAiTranslation(entry.c, qaCommitLine(entry.c, row.he, opts, config), { translator: aiModelLabel(config), translatorTier: qaModelTier(config.provider, config.model) }); doneCount++; qaEntries.push(entry); }
             }
             const missingIds = new Set(err.missingIds || []);
             const attempted = err.partialRows.length + missingIds.size;
@@ -4274,7 +4379,7 @@ async function runBatchAiTranslation({ resume = false, alt = null } = {}) {
           groupRows.forEach((row) => {
             const entry = slice[row.i];
             if (entry && row.he && unchanged(entry)) {
-              applyAiTranslation(entry.c, qaCommitLine(entry.c, row.he, opts));
+              applyAiTranslation(entry.c, qaCommitLine(entry.c, row.he, opts, config), { translator: aiModelLabel(config), translatorTier: qaModelTier(config.provider, config.model) });
               doneCount++; qaEntries.push(entry);
             } else skippedCount++;
           });
@@ -4344,6 +4449,7 @@ async function runBatchAiTranslation({ resume = false, alt = null } = {}) {
       showToast(summary, "success");
       $("aiProgressLog").textContent = qaSummary ? `${summary}\n${qaSummary}` : summary;
       $("aiProgressLabel").textContent = `התרגום הסתיים · ${aiModelLabel(config)}`;
+      $("aiProgressPct").textContent = "100%"; $("aiProgressFill").style.width = "100%";
       batchFeedback(summary);
       const counts = bottomProgressCounts();
       const allDone = counts.missing === 0 && qaFinished;
@@ -4406,10 +4512,12 @@ const qaKinds = {
   untranslated: ['חשד שלא תורגמה', 'הטקסט נראה אנגלי, או נשאר כמו המקור האנגלי. השווה למקור ותרגם אם מדובר בדיאלוג. אם זו כתובית מקור שנשארה בכוונה, אין צורך לתקן.'],
   mixed: ['לטינית לצד עברית', 'נמצאו אותיות לטיניות בטקסט השמור בעברית. בדוק אם מדובר במילה שלא תורגמה, בשם שצריך לתעתק או בכתיב מכוון שאפשר להשאיר.'],
   glossary: ['בדיקת מילון', 'מונח מהמילון נמצא במקור, אבל לא נמצא האיות העברי הצפוי בתרגום. השווה למקור ולהקשר. תקן את השם בשורה או עדכן את ערך המילון אם הוא לא מתאים.'],
+  faithfulness: ['נאמנות למקור', 'התרגום לא תואם את שורת המקור: שם חסר/זר/מפוצל, שורה קטועה, מספר או שלילה הפוכים, או תוכן מרכזי חסר. בקרת איכות AI במודל חזק תתרגם מחדש; אל תשאיר ככה.'],
   gender: ['זכר/נקבה', 'צורת גוף שני או הסכמת מגדר לא מתאימה למגדר הנמען/הדמות לפי ספר השמות וההקשר. התיקון האוטומטי משנה רק את צורת המגדר.'],
   empty: ['טקסט ריק', 'אין טקסט שמור לכתובית. שורה טכנית בלי טקסט מקור אפשר למחוק בתיקון המומלץ. אם נשמר טקסט מקור, תרגם את השורה עם AI או מלא ידנית. שורה עיצובית ריקה בכוונה לא חייבת מילוי.']
 };
 const qaSpecs = {
+  faithfulness: ['בדיקת נאמנות', 'השורה לא תואמת את המקור. לחץ בקרת איכות AI כדי שמודל חזק יתרגם מחדש, או תקן ידנית מול המקור.'],
   overlap: ['חפיפות קצרות', `רק חפיפות של עד ${QA_MAX_AUTO_OVERLAP} שניות שבהן קיצור הכתובית המוקדמת משאיר זמן קריאה מספיק. תחילת הכתובית והטקסט נשארים כמו שהם.`],
   punctuation: ['פיסוק ורווחים', 'רק תיקוני סימנים ורווחים בטקסט עברי פשוט. הטקסט המלא מוצג להשוואה והזמנים נשארים כמו שהם.'],
   width: ['שבירת שורה', `רק כשאפשר להחליף רווח במעבר שורה ולקבל שתי שורות של עד ${QA_LINE_LIMIT} תווים. אין שינוי במילים, בסימנים או בזמנים.`],
@@ -4457,7 +4565,8 @@ const qaSuggestedActions = {
   width: ['text', 'ערוך את מעברי השורה'], lines: ['text', 'ערוך את חלוקת השורות'],
   punctuation: ['text', 'בדוק וערוך את הפיסוק'], untranslated: ['text', 'השווה למקור וערוך תרגום'],
   mixed: ['text', 'בדוק וערוך את המילים בלטינית'], glossary: ['text', 'השווה למקור ותקן את האיות'],
-  empty: ['text', 'פתח את שדה הכתובית למילוי']
+  empty: ['text', 'פתח את שדה הכתובית למילוי'],
+  faithfulness: ['text', 'השווה למקור ותקן או הרץ בקרת איכות AI'], gender: ['text', 'תקן את צורת המגדר']
 };
 function qaManualAction(f, cueId = null) {
   const [target, label] = qaSuggestedActions[f.kind];
@@ -4593,9 +4702,13 @@ function renderOveQa({ resetTimes = false, openForWidth = false } = {}) {
   // Per-line QA must never say "אין הערות" on a wrong-gender second-person
   // form (Meir's שתגיע to a female addressee): run the same gender checks.
   const cueIdx = state.cues.indexOf(cue);
-  for (const issue of qaCheckLine(qaLineArgs(cue, cueIdx)).filter((x) => x.category === "gender"))
+  for (const issue of qaCheckLine(qaLineArgs(cue, cueIdx)).filter((x) => x.severity === "error"))
     if (!findings.some((f) => f.label === issue.detail))
-      findings.push({ kind: 'gender', label: issue.detail });
+      findings.push({ kind: issue.category === "gender" ? 'gender' : 'faithfulness', label: issue.detail });
+  if (cue.qaReview?.translatorTier >= 3 && !(cue.qaReview?.qaTier < 3)
+      && cue.qaReview?.status !== "fixed")
+    findings.push({ kind: 'faithfulness',
+      label: `תורגם במודל חלש (${cue.qaReview.translator || "Cohere/Flash-Lite"}) וממתין לבדיקת משמעות במודל חזק; לא סומן כנבדק` });
   const owned = proposals.filter((p) => p.cueId === cue.id && p.kind !== 'empty');
   const width = owned.find((p) => p.kind === 'width');
   if (width && openForWidth) $('oveQa').open = true;
@@ -7344,7 +7457,7 @@ function bindEvents() {
         const {ai,ass} = prefs;
         const safeAi = Object.fromEntries(['provider','autoFallback','rankedMode','modelOrder','localLast',...AI_CLOUD_PROVIDERS.map(p => `${p}Model`)].map(k => [k,ai[k]]));
         const recovery = JSON.stringify(buildFullBackup({project:projectBackupObject(buildSessionSnapshot()),
-          archives, settings:{ai:safeAi,ass,player:mediaControls.soundPreferences(),export:exportOptions(),playbackRate:prefs.playbackRate}, previewFontsBase64:encodeBackupFonts(localAssFonts).data, sealedKeys:null, appVersion:"1.8.54"}));
+          archives, settings:{ai:safeAi,ass,player:mediaControls.soundPreferences(),export:exportOptions(),playbackRate:prefs.playbackRate}, previewFontsBase64:encodeBackupFonts(localAssFonts).data, sealedKeys:null, appVersion:"1.8.55"}));
         assertNoPlainSecrets(recovery, knownSecrets());
         if (archives.length > 60 || new Blob([recovery]).size > SITE_BACKUP_LIMIT) throw new Error('עותק הבטיחות המקומי גדול מדי. לא בוצע שחזור.');
         clearTimeout(saveTimer);

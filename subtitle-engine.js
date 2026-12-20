@@ -1019,6 +1019,12 @@ export function fixHebrewTypography(text = "") {
     // Maqaf U+05BE and exotic punctuation render as tofu in subtitle fonts:
     // normalize to safe equivalents (בעל־פה -> בעל-פה).
     l = l.replace(/\u05BE/g, "-").replace(/\u05F3/g, "'").replace(/\u05F4/g, '"').replace(/[\u2010-\u2015]/g, "-");
+    // Tofu audit (1.8.55): strip chars subtitle fonts cannot render —
+    // control, zero-width, replacement/box glyphs, private-use, exotic
+    // spaces — so names never show □□□ in overlay or export.
+    l = l.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F\u00AD\u200B-\u200F\u202A-\u202E\u2060-\u2064\uFEFF\uFFFD\u25A1\uE000-\uF8FF]/g, "")
+      .replace(/[\u00A0\u1680\u2000-\u200A\u202F\u205F\u3000]/g, " ")
+      .replace(/[\u2018\u2019]/g, "'").replace(/[\u201C\u201D]/g, '"').replace(/\u2026/g, "...");
     // Only fix an unambiguous leading sentence end placed before Hebrew text.
     // Leave leading ellipsis (interrupted speech), standalone symbols, and already punctuated lines alone.
     l = l.replace(/^(-\s+)?(\.(?!\.)|[!?]{1,3})[ \t]*([\u05D0-\u05EA][\s\S]*?)(["״'»”\])}]+)?$/u,

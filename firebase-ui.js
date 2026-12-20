@@ -72,8 +72,12 @@ export function bindFirebaseUi({providers, capture, canConnect, canReplace, appl
         if (account.photo && /^https:\/\/[a-z0-9.-]+\.googleusercontent\.com\//.test(account.photo)) {
           if (av.dataset.src !== account.photo) {
             av.dataset.src = account.photo;
-            av.replaceChildren(Object.assign(document.createElement('img'), {src:account.photo, alt:'', referrerPolicy:'no-referrer',
-              onerror:()=>{ av.dataset.src=''; av.textContent = initials; }}));
+            const img = Object.assign(document.createElement('img'), {src:account.photo, alt:'', referrerPolicy:'no-referrer'});
+            img.onerror = () => { // retry once with default referrer, then initials
+              if (!img.dataset.retried) { img.dataset.retried = '1'; img.removeAttribute('referrerpolicy'); img.src = account.photo; }
+              else { av.dataset.src=''; av.textContent = initials; }
+            };
+            av.replaceChildren(img);
           }
         } else { av.dataset.src=''; av.textContent = initials; }
         headerAccount.title = `${account.email} · ${status}`;

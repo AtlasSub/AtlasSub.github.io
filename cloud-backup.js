@@ -5,7 +5,7 @@ const rateChoices = new Set([.5,.75,1,1.25,1.5,2]);
 const text = (s, max) => typeof s === 'string' ? s.slice(0,max) : '';
 const cleanTrack = (t) => t === 'original' ? t : Number.isInteger(t?.number) && t.number >= 0 ? {number:t.number, lang:text(t.lang,40),name:text(t.name,255)} : null;
 const record = (x) => x && typeof x === 'object' && !Array.isArray(x);
-const PROVIDER_IDS = ['modelscope','pollinations','ovh','classic','openrouter','gemini','groq','cohere','local'];
+const PROVIDER_IDS = ['modelscope','pollinations','ovh','classic','openrouter','gemini','groq','cohere','alibaba','requesty','local'];
 export function cleanCloudUi(ui) {
   const approvals = {};
   if (record(ui?.approvals)) for (const id of PROVIDER_IDS)
@@ -31,7 +31,7 @@ function allowPrefs(settings, providers) {
   delete prefs.ai.crossCloudV182;
   return {...prefs, playbackRate:rateChoices.has(settings?.playbackRate) ? settings.playbackRate : 1};
 }
-const KEY_PROVIDERS = ["modelscope", "pollinations", "openrouter", "gemini", "groq", "ovh", "cohere"];
+const KEY_PROVIDERS = ["modelscope", "pollinations", "openrouter", "gemini", "groq", "ovh", "cohere", "alibaba", "requesty"];
 export function cleanCloudKeys(raw) {
   const out = {};
   if (!record(raw)) return out;

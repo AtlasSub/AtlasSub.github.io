@@ -139,9 +139,21 @@ export function readProjectBackup(p) {
       out.background = c.background.mode === 'box' ? { mode: 'box', color: hex(c.background.color) } : { mode: 'off' };
     }
     if (isRecord(c.aiTranslation) && typeof c.aiTranslation.before === "string" && c.aiTranslation.applied === out.text) {
-      out.aiTranslation = { before: text(c.aiTranslation.before, 32768, "טקסט לפני תרגום AI"), applied: out.text };
+      out.aiTranslation = { before: text(c.aiTranslation.before, 32768, "טקסט לפני תרגום AI"), applied: out.text,
+        ...(typeof c.aiTranslation.translator === "string" && c.aiTranslation.translator ? { translator: text(c.aiTranslation.translator, 160, "מודל מתרגם") } : {}),
+        ...(typeof c.aiTranslation.qaFixer === "string" && c.aiTranslation.qaFixer ? { qaFixer: text(c.aiTranslation.qaFixer, 160, "מודל מתקן QA") } : {}),
+        ...(Number.isInteger(c.aiTranslation.translatorTier) ? { translatorTier: Math.max(1, Math.min(3, c.aiTranslation.translatorTier)) } : {}) };
     }
     if (Array.isArray(c.aiPrevious) && c.aiPrevious.length <= 6 && c.aiPrevious.every(x => typeof x === "string" && x.length <= 32768 && !x.includes("\0"))) out.aiPrevious = [...c.aiPrevious];
+    if (isRecord(c.qaReview) && ["pending", "checked", "fixed", "uncertain"].includes(c.qaReview.status)) {
+      out.qaReview = { status: c.qaReview.status,
+        ...(typeof c.qaReview.translator === "string" && c.qaReview.translator ? { translator: text(c.qaReview.translator, 160, "מודל מתרגם") } : {}),
+        ...(typeof c.qaReview.reviewer === "string" && c.qaReview.reviewer ? { reviewer: text(c.qaReview.reviewer, 160, "מודל בודק") } : {}),
+        ...(Number.isInteger(c.qaReview.translatorTier) ? { translatorTier: Math.max(1, Math.min(3, c.qaReview.translatorTier)) } : {}),
+        ...(Number.isInteger(c.qaReview.qaTier) ? { qaTier: Math.max(1, Math.min(3, c.qaReview.qaTier)) } : {}),
+        fixes: Array.isArray(c.qaReview.fixes) ? c.qaReview.fixes.filter((x) => typeof x === "string").slice(0, 12) : [],
+        uncertain: Array.isArray(c.qaReview.uncertain) ? c.qaReview.uncertain.filter((x) => typeof x === "string").slice(0, 12).map((x) => x.slice(0, 300)) : [] };
+    }
     const marks = qaRestoreMarks(c.qaRestore);
     if (marks) out.qaRestore = marks;
     return out;
