@@ -62,6 +62,10 @@ a { color: #818cf8; }
   border: 1px solid #66506c; display: grid; place-items: center;
 }
 .brand-icon { width: 100%; height: 100%; object-fit: cover; border-radius: inherit; display: block; }
+/* 1.8.63: site picture (icon.svg) beside player file label and similar headings */
+.site-icon { width:34px; height:34px; flex:0 0 auto; object-fit:cover; border-radius:10px; border:1px solid #66506c; display:block; }
+.modal-header > h3, .modal-header > .modal-title-body, .fs-editor-header > h3 { flex:1; min-width:0; }
+.drop-site-icon { width:76px; height:76px; border-radius:20px; margin-inline:auto; }
 .brand-meta { display: flex; flex-direction: column; min-width: 0; gap: 3px; }
 .brand-title {
   font-size: clamp(1rem, 1.4vw, 1.24rem); font-weight: 900; letter-spacing: .08em;
@@ -951,7 +955,7 @@ button.qa-stat:hover { background: rgba(99,102,241,.30); }
 
 /* Dedicated, readable filename. Never use the subtitle name as a video label. */
 .playing-file { display:flex; align-items:flex-start; gap:11px; flex:0 0 auto; min-width:0; padding:8px 12px; border:1px solid #35415d; border-inline-start:3px solid #f2b655; border-radius:13px; background:linear-gradient(130deg,#212641,#151d2d 76%); }
-.playing-file-icon { display:grid; width:33px; height:33px; place-items:center; flex:0 0 auto; margin-block-start:3px; color:#ffd98f; border:1px solid #5e4d3e; border-radius:9px; background:#353044; }
+.playing-file-icon { width:40px; height:40px; flex:0 0 auto; margin-block-start:1px; border-radius:11px; }
 .playing-file-body { display:flex; flex:1; flex-direction:column; min-width:0; gap:2px; }
 .playing-file-kicker { color:#f6cb83; font-weight:700; font-size:.73rem; line-height:1.22; }
 .playing-file-name { color:#f5f7ff; font-size:clamp(.92rem,1.7vw,1.16rem); font-weight:800; line-height:1.24; align-self:flex-start; max-width:100%; overflow-wrap:anywhere; text-align:start; unicode-bidi:isolate; }
