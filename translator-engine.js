@@ -694,12 +694,24 @@ export function qaModelRank(provider, model) {
 }
 // Tier 1 = strongest reviewers, 2 = mid, 3 = weak/fast last resort.
 export function qaModelTier(provider, model) {
+  const m = String(model || "");
   // Flash-Lite / translate-only / small models are weak reviewers (tier 3)
-  // even when they sit mid-list: they must never adjudicate while a
-  // stronger route exists or will renew (1.8.53).
-  if (/flash-lite|command-a-translate|gpt-oss|Mistral-Small|nemotron-3\.5|nemotron-3-nano|glm-4\.[57]-flash/i.test(String(model || ""))) return 3;
+  // even when they sit mid-list: they must never adjudicate (1.8.53/72).
+  if (/flash-lite|command-a-translate|gpt-oss|Mistral-Small|nemotron-3\.5|nemotron-3-nano|glm-4\.[57]-flash/i.test(m)) return 3;
+  // Tier is a property of the MODEL, not the route (1.8.72): the same
+  // strong model via another provider (e.g. Nemotron 3 Ultra via
+  // Requesty) is still a strong decision model, and a mid model does
+  // not become strong by sitting high in one provider's list.
+  if (/gemini-helium|gemini-4-hydrogen|gemini-3\.[68]-flash|qwen4-max|qwen3\.8-max|Qwen3\.5-397B|glm-5\.3|nemotron-3-ultra|gpt-6-luna|mistral-large-4/i.test(m)) return 1;
+  if (/GLM-5\.2|DeepSeek-V4|Kimi-K3|qwen3\.8-flash|qwen3\.8-27b|gemma-4-31b/i.test(m)) return 2;
   const rank = qaModelRank(provider, model);
-  return rank < 11 ? 1 : rank < 19 ? 2 : 3; // 1.8.62: Helium/Hydrogen/3.6/Ultra added above
+  return rank < 11 ? 1 : rank < 19 ? 2 : 3;
+}
+// 1.8.72 (Meir): QA corrections and decisions are made ONLY by the
+// strongest tier-1 models. Anything weaker may only pre-screen
+// provisionally - flag/propose, never apply, never close a line.
+export function isStrongQaDecisionModel(provider, model) {
+  return qaModelTier(provider, model) === 1;
 }
 // Per-request QA watchdog budget, scaled to batch size (1.8.53). A QA
 // request must never sit silent for minutes: past this, abort, shrink the

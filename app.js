@@ -6,7 +6,7 @@ import {
   analyzeSubtitlesQa, isAssSource, parseAssDocument, exportAssDocument, isHebrewDialogue, cueDisplayDirection, cueReadingMetrics, subtitleReadingLimit, countSubtitleChars,
   looksUntranslatedEnglish, isPreservedRomaji, findPreservedRomaji, findMissingAssDialogue, QA_LINE_LIMIT, QA_MIN_DURATION, QA_MAX_DURATION, QA_MAX_AUTO_OVERLAP, qaLineWrap
 } from "./subtitle-engine.js";
-import { loadAiSettings, saveAiSettings, resetRecommendedAiSettings, translateProjectCues as translateCueBatch, prepareTranslationScene, testAiConnection, checkOpenRouterQuota, describeOpenRouterQuota, validateAiConfig, AI_MODELS, AI_KEY_LINKS, AI_LABELS, checkFreeCloudConfig, legacyAiSettingsPresent, MODEL_NOTES, aiModelLabel, aiSelectionNotice, resolveAiConfig, buildTranslationPlan, buildRankedTranslationPlan, nextPlanStepIndex, fallbackFailureKind, sanitizeModelOrder, DEFAULT_MODEL_ORDER, MAX_MODEL_ORDER, fetchProviderModels, listAiCredentials, maskAiCredential, credentialRotationAllowed, isTabKeyProvider, setTabAiCredential, GEMINI_LOCAL_KEY, AI_CLOUD_PROVIDERS, DEFAULT_AI_CUSTOM_INSTRUCTIONS, migrateAiInstructions, CLASSIC_PROJECT_PAUSED, planStepBlockKind, deriveEstablishedNames, buildTranslationBible, bibleEstablishedNames, cleanTranslationBible, GROQ_LOCAL_KEY, sameModelRoutes, PROVIDER_QUOTA_INFO, PROVIDER_QUOTA_FACTS, getProviderStatus, getModelStatus, effectiveStatus, describeRouteStatus, describeQuotaLine, formatCountdown, refreshProviderQuotas, recordRouteFailure, providerCooldownUntil, modelTemporarilyUnavailable, providerCoolingDown, aiRouteLimit, qaCheckLine, qaAutoFixLine, inferAddresseeGender, reviewTranslationBatch, bibleVersion, QA_CATEGORIES, QA_MODEL_ORDER, qaModelRank, qaModelTier, qaBatchTimeoutMs, translationBatchTimeoutMs } from "./translator-engine.js?v=1.8.71";
+import { loadAiSettings, saveAiSettings, resetRecommendedAiSettings, translateProjectCues as translateCueBatch, prepareTranslationScene, testAiConnection, checkOpenRouterQuota, describeOpenRouterQuota, validateAiConfig, AI_MODELS, AI_KEY_LINKS, AI_LABELS, checkFreeCloudConfig, legacyAiSettingsPresent, MODEL_NOTES, aiModelLabel, aiSelectionNotice, resolveAiConfig, buildTranslationPlan, buildRankedTranslationPlan, nextPlanStepIndex, fallbackFailureKind, sanitizeModelOrder, DEFAULT_MODEL_ORDER, MAX_MODEL_ORDER, fetchProviderModels, listAiCredentials, maskAiCredential, credentialRotationAllowed, isTabKeyProvider, setTabAiCredential, GEMINI_LOCAL_KEY, AI_CLOUD_PROVIDERS, DEFAULT_AI_CUSTOM_INSTRUCTIONS, migrateAiInstructions, CLASSIC_PROJECT_PAUSED, planStepBlockKind, deriveEstablishedNames, buildTranslationBible, bibleEstablishedNames, cleanTranslationBible, GROQ_LOCAL_KEY, sameModelRoutes, PROVIDER_QUOTA_INFO, PROVIDER_QUOTA_FACTS, getProviderStatus, getModelStatus, effectiveStatus, describeRouteStatus, describeQuotaLine, formatCountdown, refreshProviderQuotas, recordRouteFailure, providerCooldownUntil, modelTemporarilyUnavailable, providerCoolingDown, aiRouteLimit, qaCheckLine, qaAutoFixLine, inferAddresseeGender, reviewTranslationBatch, bibleVersion, QA_CATEGORIES, QA_MODEL_ORDER, qaModelRank, qaModelTier, isStrongQaDecisionModel, qaBatchTimeoutMs, translationBatchTimeoutMs } from "./translator-engine.js?v=1.8.72";
 import {
   BROWSER_MUX_SAFE_LIMIT_BYTES, triggerBlobDownload,
   muxMkvInBrowser, exportUnlimitedMkvMuxBundle
@@ -2417,9 +2417,11 @@ function qaNeedsRecheck(cue, idx) {
   // when one is available; a line with a deterministic error, or a
   // second-person form whose addressee gender is unknown, is never
   // considered done just because a previous QA pass marked it checked.
-  if (cue.qaReview?.qaTier >= 3) return true;
+  // 1.8.72: only a tier-1 decision closes a line. A provisional
+  // (tier 2/3) pass always needs a strong recheck.
+  if (cue.qaReview?.qaTier > 1 || cue.qaReview?.provisional) return true;
   // Weak-translated line not yet strong-checked: never done (1.8.55).
-  if (cue.qaReview?.translatorTier >= 3 && !(cue.qaReview?.qaTier < 3)) return true;
+  if (cue.qaReview?.translatorTier >= 3 && cue.qaReview?.qaTier !== 1) return true;
   const issues = qaCheckLine(qaLineArgs(cue, idx));
   if (issues.some((x) => x.severity === "error")) return true;
   if (/\b(you|your)\b/i.test(cue.original || "")
@@ -2449,7 +2451,7 @@ const qaLive = { active: false, startedAt: 0, total: 0, checkedAtStart: 0,
   aiTotal: 0, aiDone: 0, adjTotal: 0, adjDone: 0, overallPct: 0,
   finishedAt: 0, finalText: "", skippedStrong: [], blockedReason: "", blockedUntil: 0, overallTotal: 0 };
 function qaOverallPct() {
-  // 1.8.71 single monotonic progress: the QA percent IS the checked
+  // 1.8.72 single monotonic progress: the QA percent IS the checked
   // counts shown beside it (qaChecked/qaTotal), latched so it never
   // goes backwards within a run. The old weighted formula granted a
   // phantom 20% for adjudication before it started (headline 33%
@@ -2469,7 +2471,7 @@ function qaOverallPct() {
   qaLive.overallPct = pct;
   return pct;
 }
-// 1.8.71: ONE writer for every progress bar (floating widget, QA
+// 1.8.72: ONE writer for every progress bar (floating widget, QA
 // review bar, translation modal). Before, three renderers alternated
 // writing translatedPct (100%) and the QA percent (~33%) into the
 // same fill every second, so the bar jumped short/long constantly.
@@ -2592,7 +2594,8 @@ function qaReportHeadline(report) {
     (report.fixed ? ` · תוקנו ${report.fixed}${cats ? ` (${cats})` : ""}` : " · לא נמצאו תיקונים") +
     (report.resolved ? ` · ${report.resolved} אי־ודאויות נפתרו` : "") +
     (report.uncertain.length ? ` · נותרו ${report.uncertain.length} לא ודאיות (מקופלות למטה)` : " · אין שורות לא ודאיות") +
-    (report.pending ? ` · ${report.pending} ממתינות לחידוש מכסה` : "") + ".";
+    (report.provisionalChecked ? ` · ${report.provisionalChecked} נבדקו זמנית בלבד במודל לא־חזק (בלי תיקונים)` : "") +
+    (report.pending ? ` · ${report.pending} ממתינות למודל QA חזק` : "") + ".";
 }
 function qaReportText(report) {
   return qaReportHeadline(report) +
@@ -2637,7 +2640,7 @@ function renderQaReport(report) {
       report.codeFixed || report.aiFixed ? `תוקנו בקוד מיד ${report.codeFixed || 0} · תוקנו בביקורת AI ${report.aiFixed || 0}` : "",
       report.totalTranslated ? `מתוך ${report.totalTranslated} שורות מתורגמות: ${report.checked} נבדקו ב־AI בהרצה זו, ${report.excludedAlreadyChecked || 0} כבר נבדקו קודם` : "",
       report.codeChecked ? `כיסוי: קוד ${report.codeChecked} · AI ${report.aiChecked || 0} · מגדר נמען לא ידוע ${report.genderUnknown || 0}` : "",
-      report.weakChecked ? `${report.weakChecked} שורות נבדקו במודל חלש ומסומנות לבדיקה חוזרת במודל חזק` : "",
+      report.provisionalChecked ? `${report.provisionalChecked} שורות נבדקו זמנית במודל לא־חזק (סימון בלבד, ${report.provisionalProposals || 0} הצעות לא יושמו) וממתינות לבדיקה חוזרת והכרעה של מודל חזק` : "",
       report.weakWaiting ? `${report.weakWaiting} שורות מתרגום חלש ממתינות לבדיקת מודל חזק (לא סומנו כנבדקות)` : "",
       report.adjudicationQueued ? `הכרעת ${report.adjudicationQueued} אי־ודאויות ממתינה למודל חזק` : "",
       report.blockedReason || "",
@@ -2742,7 +2745,7 @@ async function runQaReview(entries, { approvedProviders, translatorConfig = null
   const opts = getCurrentAiTranslateOpts();
   refreshTranslationBible(opts);
   const version = bibleVersion(state.translationBible);
-  const report = { checked: 0, fixed: 0, pending: 0, uncertain: [], resolved: 0, codeChecked: 0, aiChecked: 0, genderUnknown: 0, codeFixed: 0, aiFixed: 0, qaRoutes: [], blockedUntil: 0, blockedReason: "", totalTranslated: 0, excludedAlreadyChecked: 0, weakChecked: 0, weakWaiting: 0, weakAdjudication: 0, byModel: {}, adjudicationQueued: 0, skippedStrong: [],
+  const report = { checked: 0, fixed: 0, pending: 0, uncertain: [], resolved: 0, codeChecked: 0, aiChecked: 0, genderUnknown: 0, codeFixed: 0, aiFixed: 0, qaRoutes: [], blockedUntil: 0, blockedReason: "", totalTranslated: 0, excludedAlreadyChecked: 0, weakChecked: 0, weakWaiting: 0, weakAdjudication: 0, provisionalChecked: 0, provisionalProposals: 0, byModel: {}, adjudicationQueued: 0, skippedStrong: [],
     fixedByCategory: Object.fromEntries(Object.keys(QA_CATEGORIES).map((c) => [c, 0])) };
   const todo = entries.map((e) => ({ cue: e.cue || e.c, idx: e.idx }))
     .filter(({ cue }) => cue?.original && isHebrewDialogue(cue.text)
@@ -2800,7 +2803,7 @@ async function runQaReview(entries, { approvedProviders, translatorConfig = null
   qaLiveStart(todo.length, report);
   qaLive.totalAll = report.totalTranslated; qaLive.excluded = report.excludedAlreadyChecked;
   qaLive.codeTotal = report.codeChecked; qaLive.codeDone = report.codeChecked;
-  qaLiveEvent(`🔍 בקרת איכות התחילה: ${todo.length} שורות לבדיקת AI · בדיקת קוד על ${report.codeChecked} שורות תיקנה ${report.codeFixed} מיד · סדר מודלי QA: ${report.qaRoutes.slice(0, 5).join(" ← ") || "אין מסלול מאושר"}`);
+  qaLiveEvent(`🔍 בקרת איכות התחילה: ${todo.length} שורות לבדיקת AI · בדיקת קוד על ${report.codeChecked} שורות תיקנה ${report.codeFixed} מיד · תיקונים והכרעות רק במודלי QA החזקים ביותר; מודל חלש רק מסמן זמנית · סדר מודלי QA: ${report.qaRoutes.slice(0, 5).join(" ← ") || "אין מסלול מאושר"}`);
   const queue = [...todo];
   const inFlight = new Set();
   // Problems are NOT dumped on the user: rejected corrections, reviewer
@@ -2815,8 +2818,52 @@ async function runQaReview(entries, { approvedProviders, translatorConfig = null
     problems.set(entry.idx, cur);
   };
   const firstReviewers = new Set();
+  const provisionalIdx = new Set();
   const applyBatchResult = (batch, pairs, config, { corrections, uncertain, names }) => {
     firstReviewers.add(config.provider);
+    const strongDecision = isStrongQaDecisionModel(config.provider, config.model);
+    // 1.8.72: a non-strong model never decides. Its corrections and
+    // name spellings are proposals only - not applied, not learned
+    // into the bible - and every line it touched stays pending for a
+    // tier-1 recheck. It may only flag what looks wrong.
+    if (!strongDecision) {
+      const byIdx = new Map(batch.map((entry) => [entry.idx, entry]));
+      const proposals = new Map();
+      for (const correction of corrections || []) {
+        const entry = byIdx.get(correction.i);
+        if (!entry || correction.he === entry.cue.text) continue;
+        proposals.set(entry.idx, correction);
+        report.provisionalProposals++;
+        addProblem(entry,
+          `הצעת תיקון זמנית מ־${aiModelLabel(config)} (לא מודל החלטה חזק) ממתינה לאישור מודל QA חזק; לא יושמה`,
+          correction.he, "provisional");
+      }
+      for (const u of uncertain || [])
+        if (byIdx.has(u.i)) addProblem(byIdx.get(u.i), u.reason, "", "provisional");
+      for (const entry of batch) {
+        report.provisionalChecked++;
+        report.weakChecked++;
+        provisionalIdx.add(entry.idx);
+        for (const issue of qaCheckLine(qaLineArgs(entry.cue, entry.idx)).filter((x) => x.severity !== "fixable"))
+          addProblem(entry, issue.detail, "", "deterministic");
+        if (/\b(you|your)\b/i.test(entry.cue.original || "")
+            && qaAddresseeGender(entry.cue, entry.idx) === "unknown"
+            && /(שתגיע|תגיע|שתלך|תלך|שתבוא|תבוא|שתעשה|תעשה|אתה|תלכי|תגיעי|שתגיעי|שתלכי|צריך|צריכה)/.test(entry.cue.text || ""))
+          addProblem(entry, "מגדר הנמען לא ידוע מההקשר והעברית קובעת מגדר בגוף שני; הכרע מהסצנה המלאה או נסח בלי קביעת מגדר", "", "gender-unknown");
+        const proposal = proposals.get(entry.idx);
+        entry.cue.qaReview = { status: "pending", bibleVersion: version,
+          at: new Date().toISOString(), fixes: entry.cue.qaReview?.fixes || [],
+          uncertain: [], translatorTier: entry.cue.qaReview?.translatorTier,
+          translator: entry.cue.qaReview?.translator,
+          reviewer: aiModelLabel(config), qaTier: qaModelTier(config.provider, config.model),
+          provisional: { reviewer: aiModelLabel(config),
+            qaTier: qaModelTier(config.provider, config.model),
+            proposed: proposal?.he || "", reasons: proposal?.reasons || [],
+            names: names?.length ? names : undefined } };
+      }
+      qaLiveEvent(`🔎 ${aiModelLabel(config)} בדק זמנית ${batch.length} שורות (סימון בלבד, בלי תיקונים ובלי החלטות); כולן ממתינות לבדיקה חוזרת והכרעה של מודל QA חזק.`);
+      return;
+    }
     if (names?.length) applyBibleNames(names);
     const byIdx = new Map(batch.map((entry) => [entry.idx, entry]));
     const correctedIds = new Set();
@@ -2938,9 +2985,14 @@ async function runQaReview(entries, { approvedProviders, translatorConfig = null
       // is not weaker than tier 2 while a stronger route is busy, so weak
       // models never dilute QA quality just for parallelism.
       const busyProviders = new Set([...qaLive.current.values()].map((c) => c.provider));
-      const step = alive.find((r) => !busyProviders.has(r.provider)
-          && (workerId === 0 || qaModelTier(r.provider, r.model) <= 2))
-        || (workerId === 0 ? alive[0] : null);
+      // 1.8.72: while any tier-1 decision route is alive, ONLY it
+      // reviews (second worker = another strong provider, never a
+      // weaker model for parallelism). Weaker routes pre-screen
+      // provisionally only after every strong route has failed.
+      const strongAlive = alive.filter((r) => isStrongQaDecisionModel(r.provider, r.model));
+      const pool = strongAlive.length ? strongAlive : alive;
+      const step = pool.find((r) => !busyProviders.has(r.provider))
+        || (workerId === 0 && !strongAlive.length ? pool[0] : null);
       if (!step) return;
       const settings = loadAiSettings();
       const config = resolveAiConfig({ ...settings, [`${step.provider}Model`]: step.model }, step.provider);
@@ -2949,7 +3001,7 @@ async function runQaReview(entries, { approvedProviders, translatorConfig = null
       // A weak reviewer never checks a weak-translated line (1.8.55):
       // those wait in queue for a strong model, not "אין הערות".
       let batch;
-      if (qaModelTier(step.provider, step.model) >= 3) {
+      if (!isStrongQaDecisionModel(step.provider, step.model)) {
         batch = queue.filter((e) => !(e.cue.qaReview?.translatorTier >= 3)).slice(0, size);
         if (!batch.length) return;
         for (const e of batch) queue.splice(queue.indexOf(e), 1);
@@ -3029,7 +3081,7 @@ async function runQaReview(entries, { approvedProviders, translatorConfig = null
     report.resolved++;
     problem.entry.cue.qaReview = { status: "fixed", bibleVersion: bibleVersion(state.translationBible),
       at: new Date().toISOString(), fixes: problem.entry.cue.qaReview?.fixes || [],
-      uncertain: [], resolution: action };
+      uncertain: [], resolution: action, qaTier: 1 };
   };
   for (const problem of [...problems.values()]) {
     applyBibleNames(extractNamesFromProblem(problem));
@@ -3051,26 +3103,25 @@ async function runQaReview(entries, { approvedProviders, translatorConfig = null
     // Strongest adjudicator first (1.8.54): a different provider only
     // breaks ties within the same tier; Flash-Lite never beats a strong
     // route just for being a different provider.
-    let ordered = [...alive].sort((a, b) =>
-      (qaModelTier(a.provider, a.model) - qaModelTier(b.provider, b.model))
-      || (qaModelRank(a.provider, a.model) - qaModelRank(b.provider, b.model))
-      || ((firstReviewers.has(a.provider) ? 1 : 0) - (firstReviewers.has(b.provider) ? 1 : 0)));
-    // Weak adjudication gate: if only tier-3 routes are alive but a
-    // stronger route exists and will renew (skipped/dead with reset, or
-    // quota-blocked), queue adjudication for the strong model instead.
-    const bestTier = ordered.length ? qaModelTier(ordered[0].provider, ordered[0].model) : 3;
-    if (bestTier >= 3) {
+    // 1.8.72: adjudication is a decision - tier-1 models only, ever.
+    // No weak adjudication after 48h, no Flash-Lite/Cohere verdict:
+    // if no strong route is alive the problems queue for renewal.
+    let ordered = alive.filter((r) => isStrongQaDecisionModel(r.provider, r.model))
+      .sort((a, b) => (qaModelRank(a.provider, a.model) - qaModelRank(b.provider, b.model))
+        || ((firstReviewers.has(a.provider) ? 1 : 0) - (firstReviewers.has(b.provider) ? 1 : 0)));
+    if (!ordered.length) {
       const strongerWaiting = report.skippedStrong.filter((x) => x.resetAtMs > Date.now());
       const strongerDead = routeFailures.filter((f) => f.resetAtMs > Date.now());
       const earliestStrong = Math.min(...[...strongerWaiting, ...strongerDead].map((x) => x.resetAtMs), Infinity);
-      if ((strongerWaiting.length || strongerDead.length) && earliestStrong - Date.now() < 48 * 3600e3) {
-        report.adjudicationQueued = problems.size;
-        const when = earliestStrong;
-        report.blockedUntil = report.blockedUntil && report.blockedUntil < when ? report.blockedUntil : when;
-        qaLiveEvent(`⏸️ הכרעת ${problems.size} אי־ודאויות ממתינה למודל QA חזק (חוזר ${new Date(when).toLocaleString("he-IL")}); לא מכריעים במודל חלש כמו Flash-Lite.`);
-        return;
+      report.adjudicationQueued = problems.size;
+      if (Number.isFinite(earliestStrong)) {
+        report.blockedUntil = report.blockedUntil && report.blockedUntil < earliestStrong
+          ? report.blockedUntil : earliestStrong;
+        qaLiveEvent(`⏸️ הכרעת ${problems.size} אי־ודאויות ממתינה למודל QA חזק (חוזר ${new Date(earliestStrong).toLocaleString("he-IL")}); לא מכריעים במודל חלש.`);
+      } else {
+        qaLiveEvent(`⏸️ הכרעת ${problems.size} אי־ודאויות ממתינה למודל QA חזק; הספקים לא פרסמו זמן חידוש, והתור ימשיך אוטומטית בבדיקה החוזרת.`);
       }
-      report.weakAdjudication = problems.size;
+      return;
     }
     // OVH anonymous pacing (31s/send) must never stall adjudication:
     // prefer any other route; if only OVH-anonymous remains, leave the
@@ -3159,7 +3210,9 @@ async function runQaReview(entries, { approvedProviders, translatorConfig = null
       action: report.adjudicationQueued ? "ההכרעה ממתינה למודל QA חזק שיחזור מהמכסה; לא הוכרעה במודל חלש. לחץ בקרת איכות אחרי החידוש." : "האתר ניסה פתרון אוטומטי (קוד, ספר שמות ומבקר שני) ולא הצליח להכריע בלי סיכון; השורה נשארה כפי שהיא. לחיצה נוספת על בקרת איכות אחרי חידוש מכסה תנסה שוב." });
   }
   problems.clear();
-  report.pending = queue.length;
+  const unresolvedProvisional = [...provisionalIdx].filter((idx) =>
+    ["pending", "uncertain"].includes(state.cues[idx]?.qaReview?.status)).length;
+  report.pending = queue.length + unresolvedProvisional;
   for (const { cue } of queue)
     cue.qaReview = { ...(cue.qaReview || {}), status: "pending", bibleVersion: version, uncertain: cue.qaReview?.uncertain || [] };
   try {
@@ -3172,7 +3225,7 @@ async function runQaReview(entries, { approvedProviders, translatorConfig = null
     const future = routeFailures.map((f) => f.resetAtMs).filter((t) => t > Date.now());
     report.blockedUntil = future.length ? Math.min(...future) : 0;
     const reasons = routeFailures.map((f) => `${f.label}: ${f.reason}`).join(" · ");
-    report.blockedReason = `בקרת האיכות ממתינה: ${report.pending} שורות בתור${reasons ? ` (${reasons})` : ""}` +
+    report.blockedReason = `בקרת האיכות ממתינה למודל QA חזק: ${report.pending} שורות בתור לבדיקה חוזרת/הכרעה${report.provisionalChecked ? ` (${report.provisionalChecked} נבדקו זמנית במודל לא־חזק, בלי תיקונים)` : ""}${reasons ? ` (${reasons})` : ""}` +
       (report.blockedUntil
         ? `. חידוש מוקדם ביותר ${new Date(report.blockedUntil).toLocaleString("he-IL")} (בעוד ${qaFmtDur(report.blockedUntil - Date.now())}); לחץ בקרת איכות אחרי החידוש והיא תמשיך מהתור.`
         : ". הספקים לא פרסמו זמן חידוש מדויק; התור נשמר וימשיך בלחיצה הבאה על בקרת איכות.");
@@ -3595,7 +3648,7 @@ function bottomProgressCounts() {
     qaPct: translatedCues.length ? Math.round(qaChecked / translatedCues.length * 100) : 100 };
 }
 
-// 1.8.71 exact live status: not just "בקרת איכות" - exactly what is
+// 1.8.72 exact live status: not just "בקרת איכות" - exactly what is
 // happening now, which model it waits for, which lines, how long, how
 // far along, and when waiting on quota: for whom, until when, countdown,
 // and what happens then. One fixed-height line, updated text-if-changed.
@@ -5007,7 +5060,7 @@ function renderOveQa({ resetTimes = false, openForWidth = false } = {}) {
   for (const issue of qaCheckLine(qaLineArgs(cue, cueIdx)).filter((x) => x.severity === "error"))
     if (!findings.some((f) => f.label === issue.detail))
       findings.push({ kind: issue.category === "gender" ? 'gender' : 'faithfulness', label: issue.detail });
-  if (cue.qaReview?.translatorTier >= 3 && !(cue.qaReview?.qaTier < 3)
+  if (cue.qaReview?.translatorTier >= 3 && cue.qaReview?.qaTier !== 1
       && cue.qaReview?.status !== "fixed")
     findings.push({ kind: 'faithfulness',
       label: `תורגם במודל חלש (${cue.qaReview.translator || "Cohere/Flash-Lite"}) וממתין לבדיקת משמעות במודל חזק; לא סומן כנבדק` });
@@ -7759,7 +7812,7 @@ function bindEvents() {
         const {ai,ass} = prefs;
         const safeAi = Object.fromEntries(['provider','autoFallback','rankedMode','modelOrder','localLast','stickyRoute',...AI_CLOUD_PROVIDERS.map(p => `${p}Model`)].map(k => [k,ai[k]]));
         const recovery = JSON.stringify(buildFullBackup({project:projectBackupObject(buildSessionSnapshot()),
-          archives, settings:{ai:safeAi,ass,player:mediaControls.soundPreferences(),export:exportOptions(),playbackRate:prefs.playbackRate}, previewFontsBase64:encodeBackupFonts(localAssFonts).data, sealedKeys:null, appVersion:"1.8.71"}));
+          archives, settings:{ai:safeAi,ass,player:mediaControls.soundPreferences(),export:exportOptions(),playbackRate:prefs.playbackRate}, previewFontsBase64:encodeBackupFonts(localAssFonts).data, sealedKeys:null, appVersion:"1.8.72"}));
         assertNoPlainSecrets(recovery, knownSecrets());
         if (archives.length > 60 || new Blob([recovery]).size > SITE_BACKUP_LIMIT) throw new Error('עותק הבטיחות המקומי גדול מדי. לא בוצע שחזור.');
         clearTimeout(saveTimer);
