@@ -1570,22 +1570,28 @@ const HONORIFIC_SUFFIX = new Set(["san", "sama", "kun", "chan", "chin", "tan", "
 // Honorifics attach with a hyphen in the app's convention, so checking the
 // hyphenated form keeps short suffixes like -נא from matching ordinary words.
 const HEBREW_HONORIFIC = ["סאמה", "סאן", "קון", "צ'אן", "צ׳אן", "טאן", "דונו", "סנסיי", "סנפאי", "נא", "ני"];
-const SENTENCE_OPENER = new Set(("maybe perhaps actually anyway anyhow suddenly finally eventually immediately quickly slowly carefully quietly loudly gently softly hardly barely nearly almost quite rather indeed hopefully luckily sadly happily clearly obviously apparently certainly definitely surely truly really basically honestly frankly seriously literally technically mainly mostly partly especially generally normally usually originally previously recently currently today tomorrow yesterday tonight dear darling honey buddy pal ladies gentlemen everyone everybody somebody anybody nobody someone anyone please sorry thanks welcome goodbye hello okay sure").split(" "));
+const SENTENCE_OPENER = new Set(("yeah hey whoa wow ugh damn also however good before impressive master president vice episode next preview element concentrate spark flash maybe perhaps actually anyway anyhow suddenly finally eventually immediately quickly slowly carefully quietly loudly gently softly hardly barely nearly almost quite rather indeed hopefully luckily sadly happily clearly obviously apparently certainly definitely surely truly really basically honestly frankly seriously literally technically mainly mostly partly especially generally normally usually originally previously recently currently today tomorrow yesterday tonight dear darling honey buddy pal ladies gentlemen everyone everybody somebody anybody nobody someone anyone please sorry thanks welcome goodbye hello okay sure").split(" "));
 
 const nameToken = (raw) => String(raw || "").replace(/['’].*$/, "");
 const capWord = (raw) => /^[A-Z][a-z]/.test(nameToken(raw));
 const CALENDAR_WORDS = new Set(("january february march april may june july august september october november december monday tuesday wednesday thursday friday saturday sunday god").split(" "));
 const DETERMINERS = new Set(["the", "a", "an"]);
+// Common English words that appear capitalized only because a dish, sign,
+// technique or episode title is Title-Cased in the source ("Hand-Painted
+// Love Omelet Rice", "Love Carbonara", "Soul Blood Pointer"). Translating
+// them into Hebrew is correct; demanding a transliteration flagged correct
+// lines as dropped names and burned QA/retranslation quota (real ASS audit).
+const COMMON_TITLE_WORDS = new Set(("love rice omelet omelette painted hand carbonara mansion macaron maid cafe café teddy bear lover soul blood pointer blade snake movement map strongest four three two one first second third final preview fan club great little big new old young heart dream star moon sun sky world enemy friend friends school city town").split(" "));
 const skipNameWord = (word) => {
   const lw = word.toLowerCase();
-  return CONTINUITY_STOP.has(lw) || GENDER_EVIDENCE.test(lw) || SENTENCE_OPENER.has(lw) || CALENDAR_WORDS.has(lw);
+  return CONTINUITY_STOP.has(lw) || GENDER_EVIDENCE.test(lw) || SENTENCE_OPENER.has(lw) || CALENDAR_WORDS.has(lw) || COMMON_TITLE_WORDS.has(lw);
 };
 
 // Name candidates in one source line: honorific-bearing tokens anywhere, and
 // capitalized words or capitalized phrases that are not sentence-initial.
 export function sourceNameCandidates(en) {
   const text = String(en || "");
-  const toks = [...text.matchAll(/[A-Za-z][A-Za-z0-9]*(?:[-'][A-Za-z0-9]+)*/g)].map((m) => ({ raw: m[0], at: m.index }));
+  const toks = [...text.matchAll(/[A-Za-zÀ-ÖØ-öø-ÿ][A-Za-zÀ-ÖØ-öø-ÿ0-9]*(?:[-'][A-Za-zÀ-ÖØ-öø-ÿ0-9]+)*/g)].map((m) => ({ raw: m[0], at: m.index }));
   const afterBreak = (i) => i > 0 && /[.!?……]["'”’)\]]*\s*$/.test(text.slice(0, toks[i].at));
   const byName = new Map();
   const add = (name, honorific) => {
@@ -2196,6 +2202,12 @@ export function alignmentProblems(en, he, { bible = null, glossary = "", customI
     problems.push({ kind: "dropped_negation", detail: "במקור יש שלילה ובתרגום לא נמצאה שלילה; חשד להיפוך משמעות" });
   if (!srcNeg && /שלא/.test(dst))
     problems.push({ kind: "added_negation", detail: "נוספה שלילה (שלא) בתרגום שאינה במקור; חשד להיפוך משמעות" });
+  // Prohibitive flip: affirmative source ("Be sure to follow me.") rendered
+  // as a prohibition ("אל תעקבו אחריי") passed QA before 1.8.64 because only
+  // שלא was checked. אל + verb is a negation the source never had, unless
+  // the source itself forbids (stop/avoid/refrain/never mind...).
+  if (!srcNeg && /(^|\s)אל\s+[א-ת]/.test(dst) && !/\b(stop|avoid|refrain|quit|leave|let go|forget)\b/i.test(src))
+    problems.push({ kind: "added_negation", detail: "נוספה שלילת ציווי (אל …) בתרגום שאינה במקור; חשד להיפוך משמעות" });
   // 7) Key content words must be covered.
   for (const [re, heRe, label] of KEY_CONTENT)
     if (re.test(src) && !heRe.test(dst))
@@ -2256,9 +2268,9 @@ export function qaCheckLine({ en = "", he = "", dur = 0, bible = null, speaker =
     add("faithfulness", "uncertain", "התרגום קצר מהמקור; ייתכן שנשמט תוכן");
   if (/fan club/i.test(src) && /המעריצות/.test(dst) && !/\b(she|her|girls|women|ladies)\b/i.test(src))
     add("gender", "uncertain", "מועדון מעריצים בנקבה (המעריצות) בלי עדות במקור שהמדברות הן בנות; ברירת המחדל מעריצים");
-  if (/\byou boys\b/i.test(src) && !/(בנים|אתם)/.test(dst))
+  if (/\byou boys\b/i.test(src) && !/(בנים|בחורים)/.test(dst))
     add("gender", "error", "המקור פונה ל\"you boys\"; צריך לשמר פנייה לבנים (אתם הבנים)");
-  if (/\byou girls\b/i.test(src) && !/(בנות|אתן)/.test(dst))
+  if (/\byou girls\b/i.test(src) && !/(בנות|בחורות)/.test(dst))
     add("gender", "error", "המקור פונה ל\"you girls\"; צריך לשמר פנייה לבנות (אתן הבנות)");
   // Gender: slash forms never allowed.
   if (/(?:את\/ה|הוא\/היא|אתה\/את|שלו\/שלה|לו\/לה|צריך\/ה|יכול\/ה)(?![א-ת])/.test(dst))
@@ -2387,8 +2399,10 @@ export function qaAutoFixLine({ en = "", he = "", bible = null, speaker = "", ad
   const before = String(he || "");
   let dst = before.replace(/[\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]/g, "").trim();
   dst = fixHebrewTypography(dst);
+  const srcTrail = /(?:\.\.\.|…)["'”’)]*\s*$/.test(String(en || ""));
   dst = dst.replace(/\s+([,.;:!?…])/g, "$1").replace(/,,+/g, ",").replace(/;;+/g, ";")
-    .replace(/(?<!\.)\.\.(?!\.)/g, ".").replace(/\.\.\./g, "…").replace(/!{3,}/g, "!");
+    .replace(/(?<!\.)\.\.(?!\.)/g, srcTrail ? "…" : ".").replace(/\.\.\./g, "…").replace(/!{3,}/g, "!");
+  if (srcTrail && /\.$/.test(dst)) dst = dst.replace(/\.+$/, "…");
   dst = dst.replace(/([א-ת]{3,})\s+\1(?![א-ת])/g, (m, w) => ["לא", "כן"].includes(w) ? m : w);
   const src = String(en || "").trim();
   if (/\?["'”’)\]]*$/.test(src) && !/\?/.test(dst)) dst = dst.replace(/[.。…]*\s*$/, "?");
