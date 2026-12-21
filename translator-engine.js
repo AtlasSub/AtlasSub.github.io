@@ -1033,7 +1033,10 @@ export function fallbackFailureKind(err, { exhausted = false } = {}) {
 export function nextPlanStepIndex(runnable, index, kind, isApproved, blockedProviders = new Set()) {
   // ovh_long_quota is per anonymous model, so another free OVH model may
   // still work; account/auth/billing/cooldown failures block the provider.
-  if (["auth", "billing", "account_quota", "catalog", "classic_model", "classic_unavailable", "provider_cooldown", "direct_quota", "free_key", "route_revoked", "network"].includes(kind)) blockedProviders.add(runnable[index].provider);
+  // 1.8.67: catalog/model_gone (one model 404, e.g. Requesty nemotron-ultra)
+  // and network (one route no-connection, e.g. Z.AI glm-4.7) are ROUTE-only:
+  // sibling models of the same provider must still be tried.
+  if (["auth", "billing", "account_quota", "classic_model", "classic_unavailable", "provider_cooldown", "direct_quota", "free_key", "route_revoked"].includes(kind)) blockedProviders.add(runnable[index].provider);
   for (let i = index + 1; i < runnable.length; i++) {
     if (!blockedProviders.has(runnable[i].provider) && isApproved(runnable[i])) return i;
   }
@@ -2266,8 +2269,16 @@ export function hardAlignmentIds(problems) {
   // problems (truncated/number/negation/keyword) are QA-flagged and
   // adjudicated instead: hard-dropping them requeues across paced routes
   // and stalls the run (continuity regression, 1.8.55).
-  for (const [i, list] of byId)
-    if (list.some((p) => HARD_ALIGNMENT_KINDS.has(p.kind))) ids.add(i);
+  for (const [i, list] of byId) {
+    // 1.8.67: foreign_name ALONE is soft. Models legitimately name the
+    // addressee from context ("הימאגאמי-סאן" vocative) - hard-dropping it
+    // burned every route on one line and stopped the run at 56/498.
+    // It stays a QA error (adjudicated/repaired), and is hard only with a
+    // second signal (dropped name/truncation/keyword = real batch shift,
+    // e.g. "I'm Yamada Shiisuke." -> "הימאגאמי").
+    const kinds = new Set(list.map((p) => p.kind));
+    if (kinds.has("name_split") || (kinds.has("foreign_name") && kinds.size >= 2)) ids.add(i);
+  }
   return ids;
 }
 
@@ -2786,7 +2797,7 @@ function guardProviderCooldown(provider) {
 }
 const ovhLastSend = new Map();
 const ovhPacedModels = new Set(OVH_MODELS); // Conservative short pacing only; runtime limits can be far stricter.
-async function callFreeChat(systemPrompt, userPrompt, config, signal, { beforeCloudSend, onProviderPacing, pinnedModel, timeoutMs, responseSchema } = {}) {
+async function callFreeChat(systemPrompt, userPrompt, config, signal, { beforeCloudSend, onProviderPacing, pinnedModel, timeoutMs, responseSchema, outputTokens } = {}) {
   const { model, key, provider } = config;
   const id = `${provider}:${model}`;
   const guardOvhQuota = () => {
@@ -2844,7 +2855,7 @@ async function callFreeChat(systemPrompt, userPrompt, config, signal, { beforeCl
       body: JSON.stringify(gemini ? {
         systemInstruction: { parts: [{ text: systemPrompt }] },
         contents: [{ role: "user", parts: [{ text: userPrompt }] }],
-        generationConfig: { responseMimeType: "application/json", responseSchema: responseSchema || GEMINI_CUE_SCHEMA, maxOutputTokens: 8192 }
+        generationConfig: { responseMimeType: "application/json", responseSchema: responseSchema || GEMINI_CUE_SCHEMA, maxOutputTokens: outputTokens || 16384 } // 1.8.67: 8192 truncated 30-line batches on thinking Gemini models (helium/hydrogen) -> ladder burn + 503 cascade
       } : { model: modelId, stream: false, ...(provider === "classic" ? { max_tokens: 1500 } : {}),
         ...(provider === "cohere" ? { max_tokens: 4096 } : {}),
         ...(provider === "groq" ? { max_completion_tokens: 4096, reasoning_effort: modelId.startsWith("openai/gpt-oss-") ? "low" : "none" } : {}),
@@ -3007,7 +3018,7 @@ export async function translateCueBatch({ items, context = [], continuity = [], 
     const plainRule = plain
       ? `\nFORMAT OVERRIDE: do NOT return JSON. Return exactly ${subset.length} lines, one per requested cue, in this exact form and nothing else:\n${subset.map((item) => `${Number(item.i)}. <Hebrew translation>`).join("\n")}` : "";
     const raw = await callFreeChat(sysPrompt + single + plainRule + (extraRule ? `\n${extraRule}` : ""),
-      payloadFor(subset), config, signal, { ...opts, timeoutMs: translationBatchTimeoutMs(subset.length) });
+      payloadFor(subset), config, signal, { ...opts, timeoutMs: translationBatchTimeoutMs(subset.length), outputTokens: Math.min(32768, 8192 + subset.length * 640) });
     let parsed = [];
     try { parsed = extractJsonArray(raw); } catch { parsed = []; }
     // Salvage any valid line from a malformed/partial reply before giving up.

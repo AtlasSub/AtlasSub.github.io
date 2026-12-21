@@ -6,7 +6,7 @@ import {
   analyzeSubtitlesQa, isAssSource, parseAssDocument, exportAssDocument, isHebrewDialogue, cueDisplayDirection, cueReadingMetrics, subtitleReadingLimit, countSubtitleChars,
   looksUntranslatedEnglish, isPreservedRomaji, findPreservedRomaji, findMissingAssDialogue, QA_LINE_LIMIT, QA_MIN_DURATION, QA_MAX_DURATION, QA_MAX_AUTO_OVERLAP, qaLineWrap
 } from "./subtitle-engine.js";
-import { loadAiSettings, saveAiSettings, resetRecommendedAiSettings, translateProjectCues as translateCueBatch, prepareTranslationScene, testAiConnection, checkOpenRouterQuota, describeOpenRouterQuota, validateAiConfig, AI_MODELS, AI_KEY_LINKS, AI_LABELS, checkFreeCloudConfig, legacyAiSettingsPresent, MODEL_NOTES, aiModelLabel, aiSelectionNotice, resolveAiConfig, buildTranslationPlan, buildRankedTranslationPlan, nextPlanStepIndex, fallbackFailureKind, sanitizeModelOrder, DEFAULT_MODEL_ORDER, MAX_MODEL_ORDER, fetchProviderModels, listAiCredentials, maskAiCredential, credentialRotationAllowed, isTabKeyProvider, setTabAiCredential, GEMINI_LOCAL_KEY, AI_CLOUD_PROVIDERS, DEFAULT_AI_CUSTOM_INSTRUCTIONS, migrateAiInstructions, CLASSIC_PROJECT_PAUSED, planStepBlockKind, deriveEstablishedNames, buildTranslationBible, bibleEstablishedNames, cleanTranslationBible, GROQ_LOCAL_KEY, sameModelRoutes, PROVIDER_QUOTA_INFO, PROVIDER_QUOTA_FACTS, getProviderStatus, getModelStatus, effectiveStatus, describeRouteStatus, describeQuotaLine, formatCountdown, refreshProviderQuotas, recordRouteFailure, providerCooldownUntil, modelTemporarilyUnavailable, providerCoolingDown, aiRouteLimit, qaCheckLine, qaAutoFixLine, inferAddresseeGender, reviewTranslationBatch, bibleVersion, QA_CATEGORIES, QA_MODEL_ORDER, qaModelRank, qaModelTier, qaBatchTimeoutMs, translationBatchTimeoutMs } from "./translator-engine.js?v=1.8.66";
+import { loadAiSettings, saveAiSettings, resetRecommendedAiSettings, translateProjectCues as translateCueBatch, prepareTranslationScene, testAiConnection, checkOpenRouterQuota, describeOpenRouterQuota, validateAiConfig, AI_MODELS, AI_KEY_LINKS, AI_LABELS, checkFreeCloudConfig, legacyAiSettingsPresent, MODEL_NOTES, aiModelLabel, aiSelectionNotice, resolveAiConfig, buildTranslationPlan, buildRankedTranslationPlan, nextPlanStepIndex, fallbackFailureKind, sanitizeModelOrder, DEFAULT_MODEL_ORDER, MAX_MODEL_ORDER, fetchProviderModels, listAiCredentials, maskAiCredential, credentialRotationAllowed, isTabKeyProvider, setTabAiCredential, GEMINI_LOCAL_KEY, AI_CLOUD_PROVIDERS, DEFAULT_AI_CUSTOM_INSTRUCTIONS, migrateAiInstructions, CLASSIC_PROJECT_PAUSED, planStepBlockKind, deriveEstablishedNames, buildTranslationBible, bibleEstablishedNames, cleanTranslationBible, GROQ_LOCAL_KEY, sameModelRoutes, PROVIDER_QUOTA_INFO, PROVIDER_QUOTA_FACTS, getProviderStatus, getModelStatus, effectiveStatus, describeRouteStatus, describeQuotaLine, formatCountdown, refreshProviderQuotas, recordRouteFailure, providerCooldownUntil, modelTemporarilyUnavailable, providerCoolingDown, aiRouteLimit, qaCheckLine, qaAutoFixLine, inferAddresseeGender, reviewTranslationBatch, bibleVersion, QA_CATEGORIES, QA_MODEL_ORDER, qaModelRank, qaModelTier, qaBatchTimeoutMs, translationBatchTimeoutMs } from "./translator-engine.js?v=1.8.67";
 import {
   BROWSER_MUX_SAFE_LIMIT_BYTES, triggerBlobDownload,
   muxMkvInBrowser, exportUnlimitedMkvMuxBundle
@@ -3611,7 +3611,7 @@ function updateAiRunIndicators({ running, pct = 0, modelLabel = "", summary = ""
     }
     return;
   }
-  // Always-on corner status (1.8.66): never auto-hide, even when finished.
+  // Always-on corner status (1.8.67): never auto-hide, even when finished.
   // A run summary is shown as the headline; the detail line underneath and
   // the video-corner pill always carry the exact current counts, and the
   // next refresh re-derives the exact state (finished included).
@@ -4123,6 +4123,10 @@ async function runBatchAiTranslation({ resume = false, alt = null } = {}) {
   let runGroupCap = 30;
   let ovhQuotaFailures = 0;
   const softFailedSteps = new Set();
+  // 1.8.67: one stubborn line must never stop the whole run. A lone line
+  // failing bad_response/alignment on 4 routes is deferred (stays missing,
+  // continue/QA handle it) and the rest of the file keeps translating.
+  const lineRouteFailures = new Map(); const deferredLines = []; let waitCycles = 0;
   // רשומת ריצה מתמשכת: ספירות בלבד (בלי תוכן), לנקודת המשך אחרי רענון או הופעלה מחדש.
   const runRecord = { projectId: state.projectId, subFileName: state.subFileName || "", total: targets.length, doneCount: 0, skippedCount: 0, status: "running", startedAt: new Date().toISOString() };
   let storageWarned = false;
@@ -4280,6 +4284,16 @@ async function runBatchAiTranslation({ resume = false, alt = null } = {}) {
             refreshAllViews();
             if (!group.items.length) { groupRows = []; break; }
           }
+          if (group.items.length === 1 && err?.kind === "bad_response") {
+            const key = String(group.items[0].en || group.items[0].i);
+            const n = (lineRouteFailures.get(key) || 0) + 1; lineRouteFailures.set(key, n);
+            if (n >= 4) {
+              deferredLines.push(group.items[0]);
+              const msg = `⏭ שורה אחת נכשלה ב-${n} מסלולים (${shortFailReason(err)}), נדחית לסוף ולא עוצרת את התרגום. שאר השורות ממשיכות; היא תישאר חסרה להמשך/בקרת איכות.`;
+              switchEvents.push(msg); renderFallbackEvents(switchEvents); $("aiProgressLog").textContent = msg;
+              groupRows = []; break;
+            }
+          }
           // Only an explicit invalid/expired-credential response on HTTP 401
           // may try another saved credential of the same provider and model.
           // A generic or ambiguous 401, Quest attestation failures, quota,
@@ -4385,7 +4399,7 @@ async function runBatchAiTranslation({ resume = false, alt = null } = {}) {
           if (["provider_cooldown", "direct_quota", "auth", "billing", "account_quota", "free_key", "route_revoked", "catalog", "classic_model", "classic_unavailable", "ovh_long_quota"].includes(failure)) failedProviders.add(failedStep.provider);
           else failedRoutes.add(`${failedStep.provider}:${failedStep.model}`);
           recordProviderFailure(failedStep.provider, failure, `${failedLabel}: ${why}`, { resetAtMs: err?.resetAtMs || (err?.retryAfterFromHeader && err.retryAfterMs > 3600000 ? Date.now() + err.retryAfterMs : 0), status: err?.status || 0, model: failedStep.model });
-          if (["timeout", "bad_response", "network", "server"].includes(failure)) softFailedSteps.add(failedStepIdx);
+          if (["timeout", "bad_response", "network", "server", "ratelimit"].includes(failure)) softFailedSteps.add(failedStepIdx);
           if (failure === "ovh_long_quota" && ++ovhQuotaFailures >= 2) {
             // Two OVH models reporting the annual anonymous quota means the
             // anonymous OVH route is exhausted for this session; cycling the
@@ -4395,7 +4409,7 @@ async function runBatchAiTranslation({ resume = false, alt = null } = {}) {
             renderFallbackEvents(switchEvents);
           }
           stepIdx = nextPlanStepIndex(runnable, stepIdx, failure, (step) => opts.autoFallback && loadAiSettings().autoFallback && fallbackStillApproved(step), blockedProviders);
-          if (stepIdx >= runnable.length && softFailedSteps.size && runGroupCap > 1 && group.items.length > 1
+          if (stepIdx >= runnable.length && softFailedSteps.size && runGroupCap > 1
               && [...softFailedSteps].some((i) => !blockedProviders.has(runnable[i].provider) && fallbackStillApproved(runnable[i]))) {
             // Second/third pass over soft-failed routes at 5 -> 3 -> 1
             // before giving up (1.8.57: previously skipped when the ladder
@@ -4411,6 +4425,27 @@ async function runBatchAiTranslation({ resume = false, alt = null } = {}) {
               group.items = group.items.slice(0, runGroupCap);
               groups.unshift({ items: rest, depth: group.depth, loneTried: false });
             }
+            continue;
+          }
+          if (stepIdx >= runnable.length && softFailedSteps.size && waitCycles < 2
+              && [...softFailedSteps].some((i) => !blockedProviders.has(runnable[i].provider) && fallbackStillApproved(runnable[i]))) {
+            // 1.8.67: transient 503/429/network/invalid-JSON on every route is
+            // not a stop: wait visibly and retry soft routes at size 1, twice,
+            // before auto-resume-at-renewal takes over.
+            waitCycles++; runGroupCap = 1;
+            for (let left = 30; left > 0; left--) {
+              if (state.aiAbortCtrl.signal.aborted) break;
+              $("aiProgressLog").textContent = `⏳ כל המסלולים נכשלו זמנית (503/429/רשת/JSON). לא עוצר: מנסה שוב בעוד ${left} שניות, סבב ${waitCycles} מתוך 2, בקבוצות של שורה אחת. נשמרו ${doneCount} שורות.`;
+              batchFeedback(`ממתין ומנסה שוב · ${left} שניות`, "running");
+              await waitForAiRetry(1000, state.aiAbortCtrl.signal);
+            }
+            if (state.aiAbortCtrl.signal.aborted) break;
+            transientRetries.clear();
+            stepIdx = [...softFailedSteps].find((i) => !blockedProviders.has(runnable[i].provider) && fallbackStillApproved(runnable[i]));
+            config = resolveAiConfig({ ...settings, [`${runnable[stepIdx].provider}Model`]: runnable[stepIdx].model }, runnable[stepIdx].provider);
+            switchEvents.push(`סבב המתנה ${waitCycles} הסתיים, חוזר למסלולים הזמניים · ${runnable[stepIdx].label}`);
+            renderFallbackEvents(switchEvents);
+            if (group.items.length > 1) { const rest = group.items.slice(1); group.items = group.items.slice(0, 1); groups.unshift({ items: rest, depth: group.depth, loneTried: false }); }
             continue;
           }
           if (stepIdx >= runnable.length) {
@@ -4515,11 +4550,12 @@ async function runBatchAiTranslation({ resume = false, alt = null } = {}) {
         await checkpointRun();
       }
       if (!state.aiAbortCtrl.signal.aborted) {
-      const summary = `🎉 תורגמו ${doneCount} שורות${skippedCount ? `. ${skippedCount} שורות שהשתנו או שנערכו לא הוחלפו` : ""}${romajiSkipped ? `. דולגו ${romajiSkipped} שורות רומאג'י` : ""}.`;
+      const summary = `🎉 תורגמו ${doneCount} שורות${deferredLines.length ? `. ${deferredLines.length} שורות עקשניות נדחו ולא עצרו את הריצה; לחץ המשך שורות חסרות או בקרת איכות` : ""}${skippedCount ? `. ${skippedCount} שורות שהשתנו או שנערכו לא הוחלפו` : ""}${romajiSkipped ? `. דולגו ${romajiSkipped} שורות רומאג'י` : ""}.`;
+      if (deferredLines.length) lastStop = { projectId: state.projectId, scope: targetScope, reason: `${deferredLines.length} שורות נדחו אחרי כשל במסלולים רבים` };
       showToast(summary, "success");
       $("aiProgressLog").textContent = qaSummary ? `${summary}\n${qaSummary}` : summary;
       $("aiProgressLabel").textContent = `התרגום הסתיים · ${aiModelLabel(config)}`;
-      $("aiProgressPct").textContent = "100%"; $("aiProgressFill").style.width = "100%";
+      const _pct = bottomProgressCounts().translatedPct; $("aiProgressPct").textContent = `${_pct}%`; $("aiProgressFill").style.width = `${_pct}%`;
       batchFeedback(summary);
       const counts = bottomProgressCounts();
       const allDone = counts.missing === 0 && qaFinished;
@@ -7526,7 +7562,7 @@ function bindEvents() {
         const {ai,ass} = prefs;
         const safeAi = Object.fromEntries(['provider','autoFallback','rankedMode','modelOrder','localLast','stickyRoute',...AI_CLOUD_PROVIDERS.map(p => `${p}Model`)].map(k => [k,ai[k]]));
         const recovery = JSON.stringify(buildFullBackup({project:projectBackupObject(buildSessionSnapshot()),
-          archives, settings:{ai:safeAi,ass,player:mediaControls.soundPreferences(),export:exportOptions(),playbackRate:prefs.playbackRate}, previewFontsBase64:encodeBackupFonts(localAssFonts).data, sealedKeys:null, appVersion:"1.8.66"}));
+          archives, settings:{ai:safeAi,ass,player:mediaControls.soundPreferences(),export:exportOptions(),playbackRate:prefs.playbackRate}, previewFontsBase64:encodeBackupFonts(localAssFonts).data, sealedKeys:null, appVersion:"1.8.67"}));
         assertNoPlainSecrets(recovery, knownSecrets());
         if (archives.length > 60 || new Blob([recovery]).size > SITE_BACKUP_LIMIT) throw new Error('עותק הבטיחות המקומי גדול מדי. לא בוצע שחזור.');
         clearTimeout(saveTimer);
