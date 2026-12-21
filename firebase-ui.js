@@ -261,17 +261,17 @@ export function bindFirebaseUi({providers, capture, canConnect, canReplace, appl
         if (held) end('גיבוי Firebase לא מחובר.');
       }
       await explainFailure(error);
-    } finally { busy = false; render(); }
+    } finally { busy = false; render(); if (enabled && account) schedule(NOW); }
   }
   function schedule(delay) {
     if (!enabled || !account || controller.signal.aborted) return;
     pending = true;
     if (delay <= NOW) priorityPending = true;
-    if (!online || busy) return;
+    if (!online) return;
     const at = Math.max(Date.now() + (priorityPending ? NOW : delay), backoff);
     if (scheduledAt && scheduledAt <= at) return;
     clearTimeout(timer); scheduledAt = at;
-    timer = setTimeout(() => { scheduledAt = 0; void flush(); }, Math.max(0,at-Date.now()));
+    timer = setTimeout(() => { scheduledAt = 0; if (busy) { schedule(priorityPending ? NOW : NORMAL); return; } void flush(); }, Math.max(0,at-Date.now()));
   }
   async function reconcile(service) {
     const current = await service.head();
