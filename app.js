@@ -6,7 +6,7 @@ import {
   analyzeSubtitlesQa, isAssSource, parseAssDocument, exportAssDocument, isHebrewDialogue, cueDisplayDirection, cueReadingMetrics, subtitleReadingLimit, countSubtitleChars,
   looksUntranslatedEnglish, isPreservedRomaji, findPreservedRomaji, findMissingAssDialogue, QA_LINE_LIMIT, QA_MIN_DURATION, QA_MAX_DURATION, QA_MAX_AUTO_OVERLAP, qaLineWrap
 } from "./subtitle-engine.js";
-import { loadAiSettings, saveAiSettings, resetRecommendedAiSettings, translateProjectCues as translateCueBatch, prepareTranslationScene, testAiConnection, checkOpenRouterQuota, describeOpenRouterQuota, validateAiConfig, AI_MODELS, AI_KEY_LINKS, AI_LABELS, checkFreeCloudConfig, legacyAiSettingsPresent, MODEL_NOTES, aiModelLabel, aiSelectionNotice, resolveAiConfig, buildTranslationPlan, buildRankedTranslationPlan, nextPlanStepIndex, fallbackFailureKind, sanitizeModelOrder, DEFAULT_MODEL_ORDER, MAX_MODEL_ORDER, fetchProviderModels, listAiCredentials, maskAiCredential, credentialRotationAllowed, isTabKeyProvider, setTabAiCredential, GEMINI_LOCAL_KEY, AI_CLOUD_PROVIDERS, DEFAULT_AI_CUSTOM_INSTRUCTIONS, migrateAiInstructions, CLASSIC_PROJECT_PAUSED, planStepBlockKind, deriveEstablishedNames, buildTranslationBible, bibleEstablishedNames, cleanTranslationBible, GROQ_LOCAL_KEY, sameModelRoutes, PROVIDER_QUOTA_INFO, PROVIDER_QUOTA_FACTS, getProviderStatus, getModelStatus, effectiveStatus, describeRouteStatus, describeQuotaLine, formatCountdown, refreshProviderQuotas, recordRouteFailure, providerCooldownUntil, modelTemporarilyUnavailable, providerCoolingDown, aiRouteLimit, qaCheckLine, qaAutoFixLine, inferAddresseeGender, reviewTranslationBatch, bibleVersion, QA_CATEGORIES, QA_MODEL_ORDER, qaModelRank, qaModelTier, qaBatchTimeoutMs, translationBatchTimeoutMs } from "./translator-engine.js?v=1.8.69";
+import { loadAiSettings, saveAiSettings, resetRecommendedAiSettings, translateProjectCues as translateCueBatch, prepareTranslationScene, testAiConnection, checkOpenRouterQuota, describeOpenRouterQuota, validateAiConfig, AI_MODELS, AI_KEY_LINKS, AI_LABELS, checkFreeCloudConfig, legacyAiSettingsPresent, MODEL_NOTES, aiModelLabel, aiSelectionNotice, resolveAiConfig, buildTranslationPlan, buildRankedTranslationPlan, nextPlanStepIndex, fallbackFailureKind, sanitizeModelOrder, DEFAULT_MODEL_ORDER, MAX_MODEL_ORDER, fetchProviderModels, listAiCredentials, maskAiCredential, credentialRotationAllowed, isTabKeyProvider, setTabAiCredential, GEMINI_LOCAL_KEY, AI_CLOUD_PROVIDERS, DEFAULT_AI_CUSTOM_INSTRUCTIONS, migrateAiInstructions, CLASSIC_PROJECT_PAUSED, planStepBlockKind, deriveEstablishedNames, buildTranslationBible, bibleEstablishedNames, cleanTranslationBible, GROQ_LOCAL_KEY, sameModelRoutes, PROVIDER_QUOTA_INFO, PROVIDER_QUOTA_FACTS, getProviderStatus, getModelStatus, effectiveStatus, describeRouteStatus, describeQuotaLine, formatCountdown, refreshProviderQuotas, recordRouteFailure, providerCooldownUntil, modelTemporarilyUnavailable, providerCoolingDown, aiRouteLimit, qaCheckLine, qaAutoFixLine, inferAddresseeGender, reviewTranslationBatch, bibleVersion, QA_CATEGORIES, QA_MODEL_ORDER, qaModelRank, qaModelTier, qaBatchTimeoutMs, translationBatchTimeoutMs } from "./translator-engine.js?v=1.8.70";
 import {
   BROWSER_MUX_SAFE_LIMIT_BYTES, triggerBlobDownload,
   muxMkvInBrowser, exportUnlimitedMkvMuxBundle
@@ -2449,13 +2449,48 @@ const qaLive = { active: false, startedAt: 0, total: 0, checkedAtStart: 0,
   aiTotal: 0, aiDone: 0, adjTotal: 0, adjDone: 0, overallPct: 0,
   finishedAt: 0, finalText: "", skippedStrong: [] };
 function qaOverallPct() {
-  if (qaLive.phase === "done") return 100;
-  const code = qaLive.codeTotal ? qaLive.codeDone / qaLive.codeTotal : 1;
-  const ai = qaLive.aiTotal ? Math.min(1, qaLive.aiDone / qaLive.aiTotal) : 1;
-  const adj = qaLive.adjTotal ? Math.min(1, qaLive.adjDone / qaLive.adjTotal) : (qaLive.phase === "adjudicate" ? 0 : 1);
-  const pct = Math.round((code * 0.1 + ai * 0.7 + adj * 0.2) * 100);
-  qaLive.overallPct = Math.max(qaLive.overallPct || 0, Math.min(99, pct));
-  return qaLive.overallPct;
+  // 1.8.70 single monotonic progress: the QA percent IS the checked
+  // counts shown beside it (qaChecked/qaTotal), latched so it never
+  // goes backwards within a run. The old weighted formula granted a
+  // phantom 20% for adjudication before it started (headline 33%
+  // while only 32/498 = 6% were checked) and dropped when the
+  // adjudication phase began, so the bar jumped short/long.
+  const c = bottomProgressCounts();
+  if (!c.qaTotal) { qaLive.overallPct = 0; return 0; }
+  if (qaLive.phase === "done" && c.qaRemaining === 0) { qaLive.overallPct = 100; return 100; }
+  const pct = c.qaRemaining > 0 ? Math.min(99, c.qaPct) : c.qaPct;
+  // Latch only within a live/waiting QA run; outside one the percent
+  // is exactly the current counts (no stale 100% from a prior run).
+  if (qaLive.active || qaLive.phase === "waiting") {
+    qaLive.overallPct = Math.max(qaLive.overallPct || 0, pct);
+    return qaLive.overallPct;
+  }
+  qaLive.overallPct = pct;
+  return pct;
+}
+// 1.8.70: ONE writer for every progress bar (floating widget, QA
+// review bar, translation modal). Before, three renderers alternated
+// writing translatedPct (100%) and the QA percent (~33%) into the
+// same fill every second, so the bar jumped short/long constantly.
+function stableStageProgress(c = bottomProgressCounts()) {
+  if (!c.total) return { stage: "translate", pct: 0 };
+  const qaStage = qaLive.active || qaLive.phase === "waiting"
+    || (c.total > 0 && c.missing === 0 && c.qaRemaining > 0);
+  return qaStage ? { stage: "qa", pct: qaOverallPct() }
+    : { stage: "translate", pct: c.translatedPct };
+}
+function renderProgressBars() {
+  const { pct } = stableStageProgress();
+  const w = `${pct}%`;
+  for (const id of ["aiBgStatusFill", "aiProgressFill"]) {
+    const el = $(id);
+    if (el && el.style.width !== w) el.style.width = w;
+  }
+  // The QA review bar always carries the same QA percent; during the
+  // QA stage that equals the stage percent above, so all bars agree.
+  const qf = $("qaReviewFill"); const qw = `${qaOverallPct()}%`;
+  if (qf && qf.style.width !== qw) qf.style.width = qw;
+  return pct;
 }
 const QA_PHASE_LABEL = { code: "בדיקת קוד", ai: "ביקורת AI", adjudicate: "הכרעת אי־ודאויות", done: "הסתיימה", idle: "" };
 function qaFmtDur(ms) {
@@ -2479,10 +2514,10 @@ function qaLiveText() {
   const last = "";
   const stuck = qaLive.lastProgressAt && now - qaLive.lastProgressAt > 45000
     ? ` · ⚠️ אין התקדמות ${qaFmtDur(now - qaLive.lastProgressAt)}, מקטין אצווה ועובר מודל` : "";
-  const phases = `שלב: ${QA_PHASE_LABEL[qaLive.phase] || qaLive.phase} · קוד ${qaLive.codeDone}/${qaLive.codeTotal} · AI ${checked}/${qaLive.aiTotal || qaLive.total}` +
+  const counts = bottomProgressCounts();
+  const phases = `שלב: ${QA_PHASE_LABEL[qaLive.phase] || qaLive.phase} · נבדקו ${counts.qaChecked}/${counts.qaTotal} (${qaOverallPct()}%)` +
     (qaLive.adjTotal ? ` · הכרעה ${qaLive.adjDone}/${qaLive.adjTotal}` : "") +
-    (qaLive.excluded ? ` · ${qaLive.excluded} כבר נבדקו קודם מתוך ${qaLive.totalAll}` : "") +
-    ` · כולל ${qaOverallPct()}%`;
+    (qaLive.excluded ? ` · ${qaLive.excluded} כבר נבדקו קודם מתוך ${qaLive.totalAll}` : "");
   const skipped = ""; // full skipped list lives in the QA report, not the live line
   return `🔍 ${phases} · נותרו ${remaining}${cur ? ` · עכשיו: ${cur}` : ""}${eta}${stuck}`;
 }
@@ -2499,11 +2534,8 @@ function renderQaLive() {
     // widget into a wall of text that covered half the screen and made the
     // whole page jump/flicker as elapsed/ETA text changed length.
     setTextIfChanged($("aiBgStatusDetail"), bottomProgressDetail());
-    const pct = `${bottomProgressCounts().translatedPct}%`;
-    const fill = $("aiBgStatusFill"); if (fill && fill.style.width !== pct) fill.style.width = pct;
+    renderProgressBars();
     if (qaLive.active) setTextIfChanged($("aiBgStatusText"), `🔍 בקרת איכות: ${qaOverallPct()}% · ${QA_PHASE_LABEL[qaLive.phase] || ""}`);
-    const qf = $("qaReviewFill"); const qp = `${qaOverallPct()}%`;
-    if (qf && qf.style.width !== qp) qf.style.width = qp;
     const log = $("aiProgressLog");
     if (log && !$("aiTranslateModal")?.classList.contains("hidden")) setTextIfChanged(log, text);
     const status = $("qaReviewStatus");
@@ -2518,7 +2550,7 @@ function qaLiveEvent(text) {
 function qaLiveStart(total, report) {
   qaLive.active = true; qaLive.startedAt = Date.now(); qaLive.total = total;
   qaLive.phase = "ai"; qaLive.aiTotal = total; qaLive.aiDone = 0;
-  qaLive.adjTotal = 0; qaLive.adjDone = 0; qaLive.overallPct = 0;
+  qaLive.adjTotal = 0; qaLive.adjDone = 0; qaLive.overallPct = bottomProgressCounts().qaPct;
   qaLive.finishedAt = 0; qaLive.finalText = "";
   qaLive.lastProgressAt = Date.now(); qaLive.lastBatchAt = 0;
   qaLive.current.clear(); qaLive.report = report;
@@ -3169,12 +3201,8 @@ async function runQaButton() {
       box.classList.remove("hidden");
       $("aiProgressLabel").textContent = "🔍 בקרת איכות AI · זכר/נקבה ופיסוק";
       $("aiProgressLog").textContent = msg;
-      if (total) { const pct = qaLive.active ? qaOverallPct() : Math.round(done / total * 100);
-        $("aiProgressPct").textContent = `${pct}%`;
-        $("aiProgressFill").style.width = `${pct}%`; }
-    }
-    const bar = $("qaReviewFill");
-    if (bar && total) bar.style.width = `${qaLive.active ? qaOverallPct() : Math.round(done / total * 100)}%`;
+      if (total) $("aiProgressPct").textContent = `${renderProgressBars()}%`;
+    } else if (total) renderProgressBars();
     updateAiRunIndicators({ running: true, phase: "qa" });
   };
   if (!translated.length) {
@@ -3604,8 +3632,7 @@ function renderCornerSubtitleStatus() {
       chip.classList.toggle("is-waiting", c.missing > 0 || c.qaRemaining > 0 || c.qaUncertain > 0);
       if (!running) setTextIfChanged($("aiBgStatusText"), text);
       setTextIfChanged($("aiBgStatusDetail"), bottomProgressDetail());
-      const fillEl = $("aiBgStatusFill"); const w = `${c.translatedPct}%`;
-      if (fillEl && fillEl.style.width !== w) fillEl.style.width = w;
+      renderProgressBars();
       $("aiBgStatusStop")?.classList.toggle("hidden", !running);
       const resumeBtn = $("aiBgStatusResume");
       if (resumeBtn) {
@@ -3623,9 +3650,7 @@ function renderCornerSubtitleStatus() {
 function updateAiRunIndicators({ running, pct = 0, modelLabel = "", summary = "", phase = "translate", finished = false }) {
   const chip = $("aiBgStatus"), pill = $("aiVideoStatus");
   const c = bottomProgressCounts();
-  const barPct = phase === "qa" ? (qaLive.active || qaLive.phase === "done" ? qaOverallPct() : c.qaPct) : (running ? Math.max(pct, c.translatedPct) : c.translatedPct);
-  const fillEl2 = $("aiBgStatusFill"); const w2 = `${finished ? 100 : barPct}%`;
-  if (fillEl2 && fillEl2.style.width !== w2) fillEl2.style.width = w2;
+  renderProgressBars();
   setTextIfChanged($("aiBgStatusDetail"), bottomProgressDetail(modelLabel));
   chip?.classList.toggle("is-finished", finished);
   if (running) {
@@ -4055,8 +4080,7 @@ async function runBatchAiTranslation({ resume = false, alt = null } = {}) {
     $("aiBatchNotice").textContent = `${note} לא נשלחו כתוביות בהרצה זו.`;
     $("aiProgressBox").classList.remove("hidden");
     $("aiProgressLabel").textContent = "התרגום לא התחיל";
-    $("aiProgressPct").textContent = "0%";
-    $("aiProgressFill").style.width = "0%";
+    $("aiProgressPct").textContent = `${renderProgressBars()}%`;
     $("aiProgressLog").textContent = `${targets.length} שורות מתאימות לתרגום. לא נמצא מסלול שאפשר להתחיל בו.`;
     $("aiProgressLog").classList.add("ai-stop-diagnosis");
     renderFallbackEvents(steps.map((step) => `לא נוסה · ${step.label}: ${step.skipped}`));
@@ -4101,8 +4125,7 @@ async function runBatchAiTranslation({ resume = false, alt = null } = {}) {
   $("aiProgressBox").classList.remove("hidden");
   $("aiProgressLabel").textContent = `מכין תרגום · ${runnable[0].label}`;
   $("aiProgressBox").scrollIntoView({ block: "start", behavior: "instant" });
-  $("aiProgressPct").textContent = "0%";
-  $("aiProgressFill").style.width = "0%";
+  $("aiProgressPct").textContent = `${renderProgressBars()}%`;
   renderFallbackEvents(switchEvents);
   const skippedNote = plan.filter((s) => s.skipped).map((s) => `${s.label} (${s.skipped})`);
   $("aiProgressLog").classList.remove("ai-stop-diagnosis");
@@ -4198,9 +4221,7 @@ async function runBatchAiTranslation({ resume = false, alt = null } = {}) {
   const updateProgress = () => {
     // One truth (1.8.57): modal % = overall project % like bottom bar,
     // not this-run targets (modal showed 0% while bottom showed 13%).
-    const pct = bottomProgressCounts().translatedPct;
-    $("aiProgressPct").textContent = `${pct}%`;
-    $("aiProgressFill").style.width = `${pct}%`;
+    $("aiProgressPct").textContent = `${renderProgressBars()}%`;
     $("aiProgressLog").textContent = `✅ הושלמו ${doneCount} מתוך ${targets.length} שורות`;
     updateAiRunIndicators({ running: true, pct, modelLabel: aiModelLabel(config) });
     batchFeedback(`מתרגם · ${pct}% · ${aiModelLabel(config)}`, "running");
@@ -4592,9 +4613,7 @@ async function runBatchAiTranslation({ resume = false, alt = null } = {}) {
           onProgress: (msg, done, total) => {
             updateAiRunIndicators({ running: true, phase: "qa" });
             $("aiProgressLog").textContent = msg;
-            if (total) { const pct = Math.round(done / total * 100);
-              $("aiProgressPct").textContent = `${pct}%`;
-              $("aiProgressFill").style.width = `${pct}%`; }
+            if (total) $("aiProgressPct").textContent = `${renderProgressBars()}%`;
           } });
         qaSummary = renderQaReport(qaReport);
         qaPending = qaReport.pending;
@@ -4610,7 +4629,7 @@ async function runBatchAiTranslation({ resume = false, alt = null } = {}) {
       $("aiProgressLabel").textContent = bottomProgressCounts().missing > 0
         ? `⏸ ההרצה נעצרה חלקית · נותרו ${bottomProgressCounts().missing} שורות · ${aiModelLabel(config)}`
         : `התרגום הסתיים · ${aiModelLabel(config)}`;
-      const _pct = bottomProgressCounts().translatedPct; $("aiProgressPct").textContent = `${_pct}%`; $("aiProgressFill").style.width = `${_pct}%`;
+      $("aiProgressPct").textContent = `${renderProgressBars()}%`;
       batchFeedback(summary);
       const counts = bottomProgressCounts();
       const allDone = counts.missing === 0 && qaFinished && counts.qaRemaining === 0;
@@ -7630,7 +7649,7 @@ function bindEvents() {
         const {ai,ass} = prefs;
         const safeAi = Object.fromEntries(['provider','autoFallback','rankedMode','modelOrder','localLast','stickyRoute',...AI_CLOUD_PROVIDERS.map(p => `${p}Model`)].map(k => [k,ai[k]]));
         const recovery = JSON.stringify(buildFullBackup({project:projectBackupObject(buildSessionSnapshot()),
-          archives, settings:{ai:safeAi,ass,player:mediaControls.soundPreferences(),export:exportOptions(),playbackRate:prefs.playbackRate}, previewFontsBase64:encodeBackupFonts(localAssFonts).data, sealedKeys:null, appVersion:"1.8.69"}));
+          archives, settings:{ai:safeAi,ass,player:mediaControls.soundPreferences(),export:exportOptions(),playbackRate:prefs.playbackRate}, previewFontsBase64:encodeBackupFonts(localAssFonts).data, sealedKeys:null, appVersion:"1.8.70"}));
         assertNoPlainSecrets(recovery, knownSecrets());
         if (archives.length > 60 || new Blob([recovery]).size > SITE_BACKUP_LIMIT) throw new Error('עותק הבטיחות המקומי גדול מדי. לא בוצע שחזור.');
         clearTimeout(saveTimer);

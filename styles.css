@@ -390,7 +390,7 @@ a { color: #818cf8; }
 }
 .progress-top { display: flex; justify-content: space-between; align-items: center; font-size: 0.84rem; font-weight: 700; }
 .progress-track { height: 8px; border-radius: 99px; background: rgba(255,255,255,0.12); overflow: hidden; }
-.progress-fill { height: 100%; width: 0%; background: linear-gradient(90deg, #6366f1, #f59e0b); transition: width 0.2s; }
+.progress-fill { height: 100%; width: 0%; background: linear-gradient(90deg, #6366f1, #f59e0b); transition: none; }
 
 /* QA & Tracks */
 .qa-stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px; }
