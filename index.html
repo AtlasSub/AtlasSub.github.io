@@ -14,7 +14,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Assistant:wght@400;600;700;800&family=Heebo:wght@400;600;700;800;900&family=Rubik:ital,wght@0,400;0,600;0,800;1,400;1,700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=1.8.65" />
+  <link rel="stylesheet" href="./styles.css?v=1.8.66" />
 </head>
 <body>
   <!-- פס טעינה עליון -->
@@ -223,7 +223,7 @@
         </div>
 
         <!-- מחוון תרגום פינתי בתצוגת החלון -->
-        <div id="aiVideoStatus" class="ai-video-status hidden" role="status"></div>
+        <div id="aiVideoStatus" class="ai-video-status" role="status">📄 אין כתוביות טעונות · 0 שורות בפרויקט</div>
 
         <!-- חלון עריכה צף ישירות על הסרטון כשעוצרים לערוך -->
         <div id="onVideoEditor" class="on-video-editor glass hidden" role="dialog" aria-label="עריכת כתובית חיה על הסרטון">
@@ -579,7 +579,7 @@
     <div class="modal-box glass modal-lg ai-workspace">
       <div class="modal-header ai-workspace-head">
         <img class="site-icon" src="./icon.svg" alt="" aria-hidden="true" /><div class="modal-title-body"><h3 id="aiModalTitle">תרגום AI לעברית</h3><p class="small-note muted">אשר ספקים להרצה הזו, ואז התחל או המשך מהשורות החסרות.</p></div>
-        <span class="ai-free-pill" role="note">חינם בלבד · 1.8.65</span>
+        <span class="ai-free-pill" role="note">חינם בלבד · 1.8.66</span>
         <button type="button" class="icon-btn" aria-label="סגור חלון תרגום AI" data-close-modal="aiTranslateModal">✕</button>
       </div>
       <div id="aiWorkspaceBody" class="modal-body ai-workspace-body">
@@ -1234,10 +1234,10 @@
   <input type="file" id="fileInputExtraSub" accept=".srt,.ass,.ssa,.vtt" hidden />
   <input type="file" id="fileInputProjectJson" accept=".json" hidden />
 
-  <!-- צ'יפ תרגום ברקע: מוצג גם כשחלון התרגום סגור, והסיכום נשאר עד סגירה ידנית -->
-  <div id="aiBgStatus" class="ai-bg-status glass hidden" role="status" aria-live="polite">
+  <!-- מצב כתוביות קבוע בפינה: תמיד מוצג, גם אחרי סיום, עם המצב המדויק -->
+  <div id="aiBgStatus" class="ai-bg-status glass" role="status" aria-live="polite">
     <div class="ai-bg-main">
-      <span id="aiBgStatusText">✨ מתרגם ברקע...</span>
+      <span id="aiBgStatusText">📄 אין כתוביות טעונות · 0 שורות בפרויקט</span>
       <div class="ai-bg-track" aria-hidden="true"><div id="aiBgStatusFill" class="ai-bg-fill"></div></div>
       <span id="aiBgStatusDetail" class="ai-bg-detail"></span>
     </div>
@@ -1245,13 +1245,12 @@
       <button type="button" id="aiBgStatusOpen" class="btn btn-xs btn-glass">פרטים</button>
       <button type="button" id="aiBgStatusResume" class="btn btn-xs btn-primary hidden" title="ממשיך את ריצת התרגום שהופסקה, בלי לתרגם מחדש שורות שכבר נשמרו">▶ המשך תרגום</button>
       <button type="button" id="aiBgStatusStop" class="btn btn-xs btn-danger">⏹ עצור</button>
-      <button type="button" id="aiBgStatusDismiss" class="icon-btn" title="סגור">✕</button>
     </div>
   </div>
 
   <!-- התראות צפות -->
   <div id="toastContainer" class="toast-container"></div>
 
-  <script type="module" src="./app.js?v=1.8.65"></script>
+  <script type="module" src="./app.js?v=1.8.66"></script>
 </body>
 </html>

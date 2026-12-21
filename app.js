@@ -6,7 +6,7 @@ import {
   analyzeSubtitlesQa, isAssSource, parseAssDocument, exportAssDocument, isHebrewDialogue, cueDisplayDirection, cueReadingMetrics, subtitleReadingLimit, countSubtitleChars,
   looksUntranslatedEnglish, isPreservedRomaji, findPreservedRomaji, findMissingAssDialogue, QA_LINE_LIMIT, QA_MIN_DURATION, QA_MAX_DURATION, QA_MAX_AUTO_OVERLAP, qaLineWrap
 } from "./subtitle-engine.js";
-import { loadAiSettings, saveAiSettings, resetRecommendedAiSettings, translateProjectCues as translateCueBatch, prepareTranslationScene, testAiConnection, checkOpenRouterQuota, describeOpenRouterQuota, validateAiConfig, AI_MODELS, AI_KEY_LINKS, AI_LABELS, checkFreeCloudConfig, legacyAiSettingsPresent, MODEL_NOTES, aiModelLabel, aiSelectionNotice, resolveAiConfig, buildTranslationPlan, buildRankedTranslationPlan, nextPlanStepIndex, fallbackFailureKind, sanitizeModelOrder, DEFAULT_MODEL_ORDER, MAX_MODEL_ORDER, fetchProviderModels, listAiCredentials, maskAiCredential, credentialRotationAllowed, isTabKeyProvider, setTabAiCredential, GEMINI_LOCAL_KEY, AI_CLOUD_PROVIDERS, DEFAULT_AI_CUSTOM_INSTRUCTIONS, migrateAiInstructions, CLASSIC_PROJECT_PAUSED, planStepBlockKind, deriveEstablishedNames, buildTranslationBible, bibleEstablishedNames, cleanTranslationBible, GROQ_LOCAL_KEY, sameModelRoutes, PROVIDER_QUOTA_INFO, PROVIDER_QUOTA_FACTS, getProviderStatus, getModelStatus, effectiveStatus, describeRouteStatus, describeQuotaLine, formatCountdown, refreshProviderQuotas, recordRouteFailure, providerCooldownUntil, modelTemporarilyUnavailable, providerCoolingDown, aiRouteLimit, qaCheckLine, qaAutoFixLine, inferAddresseeGender, reviewTranslationBatch, bibleVersion, QA_CATEGORIES, QA_MODEL_ORDER, qaModelRank, qaModelTier, qaBatchTimeoutMs, translationBatchTimeoutMs } from "./translator-engine.js?v=1.8.65";
+import { loadAiSettings, saveAiSettings, resetRecommendedAiSettings, translateProjectCues as translateCueBatch, prepareTranslationScene, testAiConnection, checkOpenRouterQuota, describeOpenRouterQuota, validateAiConfig, AI_MODELS, AI_KEY_LINKS, AI_LABELS, checkFreeCloudConfig, legacyAiSettingsPresent, MODEL_NOTES, aiModelLabel, aiSelectionNotice, resolveAiConfig, buildTranslationPlan, buildRankedTranslationPlan, nextPlanStepIndex, fallbackFailureKind, sanitizeModelOrder, DEFAULT_MODEL_ORDER, MAX_MODEL_ORDER, fetchProviderModels, listAiCredentials, maskAiCredential, credentialRotationAllowed, isTabKeyProvider, setTabAiCredential, GEMINI_LOCAL_KEY, AI_CLOUD_PROVIDERS, DEFAULT_AI_CUSTOM_INSTRUCTIONS, migrateAiInstructions, CLASSIC_PROJECT_PAUSED, planStepBlockKind, deriveEstablishedNames, buildTranslationBible, bibleEstablishedNames, cleanTranslationBible, GROQ_LOCAL_KEY, sameModelRoutes, PROVIDER_QUOTA_INFO, PROVIDER_QUOTA_FACTS, getProviderStatus, getModelStatus, effectiveStatus, describeRouteStatus, describeQuotaLine, formatCountdown, refreshProviderQuotas, recordRouteFailure, providerCooldownUntil, modelTemporarilyUnavailable, providerCoolingDown, aiRouteLimit, qaCheckLine, qaAutoFixLine, inferAddresseeGender, reviewTranslationBatch, bibleVersion, QA_CATEGORIES, QA_MODEL_ORDER, qaModelRank, qaModelTier, qaBatchTimeoutMs, translationBatchTimeoutMs } from "./translator-engine.js?v=1.8.66";
 import {
   BROWSER_MUX_SAFE_LIMIT_BYTES, triggerBlobDownload,
   muxMkvInBrowser, exportUnlimitedMkvMuxBundle
@@ -1117,6 +1117,7 @@ function syncGroupBar() {
   $('btnGroupStyle').disabled = groupIds.size < 2;
 }
 function renderDrawerList() {
+  renderCornerSubtitleStatus();
   $("cueCountBadge").textContent = String(state.cues.length);
   $("drawerSummaryBadge").textContent = `${state.cues.length} שורות`;
   if (!drawerVisible()) return;
@@ -1388,6 +1389,7 @@ function highlightActiveDrawerCue() {
 }
 
 function refreshAllViews() {
+  renderCornerSubtitleStatus();
   renderModelProvenance();
   $("cueCountBadge").textContent = String(state.cues.length);
   renderActiveSubtitleOnVideo();
@@ -3547,7 +3549,47 @@ function bottomProgressCounts() {
 }
 function bottomProgressDetail(modelLabel = "") {
   const c = bottomProgressCounts();
-  return `תורגמו ${c.translated}/${c.total} (${c.translatedPct}%) · נותרו ${c.missing} שורות · בקרת איכות ${c.qaChecked}/${c.qaTotal} (${c.qaPct}%) · נותרו לבדיקה ${c.qaRemaining}${c.qaUncertain ? ` · ${c.qaUncertain} לא ודאיות` : ""}${modelLabel ? ` · ${modelLabel}` : ""}`;
+  return `תורגמו ${c.translated}/${c.total} (${c.translatedPct}%) · נותרו ${c.missing} שורות · בקרת איכות ${c.qaChecked}/${c.qaTotal} (${c.qaPct}%) · נותרו לבדיקה ${c.qaRemaining}${c.qaUncertain ? ` · ${c.qaUncertain} לא ודאיות` : ""} · בפרויקט ${state.cues.length} שורות${modelLabel ? ` · ${modelLabel}` : ""}`;
+}
+// Corner subtitle status (Meir, 2026-12-21): ALWAYS visible in the corner,
+// even after everything finished, saying exactly where the subtitles stand.
+// It never auto-hides and has no dismiss; only the exact state changes.
+function cornerSubtitleStatusText(c = bottomProgressCounts()) {
+  if (!state.cues.length) return "📄 אין כתוביות טעונות · 0 שורות בפרויקט";
+  if (!c.total) return `✅ אין שורות לתרגום · ${state.cues.length} שורות בפרויקט`;
+  if (c.missing > 0 && c.translated === 0)
+    return `⏳ טרם תורגם · 0/${c.total} (0%) · נותרו ${c.missing} שורות`;
+  if (c.missing > 0)
+    return `⏸ תרגום חלקי · ${c.translated}/${c.total} (${c.translatedPct}%) · נותרו ${c.missing} · בקרת איכות ${c.qaChecked}/${c.qaTotal} (${c.qaPct}%)`;
+  if (c.qaRemaining > 0)
+    return `✅ תרגום הושלם 100% · ${c.translated}/${c.total} · בקרת איכות ${c.qaChecked}/${c.qaTotal} (${c.qaPct}%) · נותרו לבדיקה ${c.qaRemaining}`;
+  if (c.qaUncertain > 0)
+    return `✅ תרגום הושלם 100% · ${c.translated}/${c.total} · בקרת איכות הסתיימה · ${c.qaUncertain} לא ודאיות`;
+  return `🎉 הסתיים · תרגום 100% · ${c.translated}/${c.total} · בקרת איכות 100% · ${c.qaChecked}/${c.qaTotal}`;
+}
+function renderCornerSubtitleStatus() {
+  try {
+    const chip = $("aiBgStatus"), pill = $("aiVideoStatus");
+    if (!chip && !pill) return;
+    const c = bottomProgressCounts();
+    const running = Boolean(state.aiAbortCtrl || state.singleAiController || qaReviewController || qaLive.active);
+    const text = cornerSubtitleStatusText(c);
+    if (chip) {
+      chip.classList.remove("hidden");
+      chip.classList.toggle("is-finished", c.total > 0 && c.missing === 0 && c.qaRemaining === 0 && !c.qaUncertain);
+      chip.classList.toggle("is-waiting", c.missing > 0 || c.qaRemaining > 0 || c.qaUncertain > 0);
+      if ($("aiBgStatusText") && !running) $("aiBgStatusText").textContent = text;
+      if ($("aiBgStatusDetail")) $("aiBgStatusDetail").textContent = bottomProgressDetail();
+      if ($("aiBgStatusFill")) $("aiBgStatusFill").style.width = `${c.translatedPct}%`;
+      $("aiBgStatusStop")?.classList.toggle("hidden", !running);
+      $("aiBgStatusResume")?.classList.toggle("hidden", running || c.missing === 0);
+    }
+    if (pill) {
+      pill.textContent = text;
+      pill.classList.remove("hidden");
+      pill.classList.toggle("is-done", c.total > 0 && c.missing === 0 && c.qaRemaining === 0);
+    }
+  } catch {}
 }
 function updateAiRunIndicators({ running, pct = 0, modelLabel = "", summary = "", phase = "translate", finished = false }) {
   const chip = $("aiBgStatus"), pill = $("aiVideoStatus");
@@ -3564,37 +3606,25 @@ function updateAiRunIndicators({ running, pct = 0, modelLabel = "", summary = ""
     if ($("aiBgStatusText")) $("aiBgStatusText").textContent =
       phase === "qa" ? `🔍 בקרת איכות: ${qaOverallPct()}% · ${QA_PHASE_LABEL[qaLive.phase] || ""}` : `✨ מתרגם ברקע: ${c.translatedPct}%`;
     if (pill) {
-      pill.textContent = phase === "qa" ? `🔍 בקרת איכות ${qaOverallPct()}%` : `✨ מתרגם ${c.translatedPct}%`;
+      pill.textContent = phase === "qa" ? `🔍 בקרת איכות ${qaOverallPct()}% · נבדקו ${c.qaChecked}/${c.qaTotal} · נותרו לבדיקה ${c.qaRemaining}` : `✨ מתרגם ${c.translated}/${c.total} (${c.translatedPct}%) · נותרו ${c.missing} · בקרת איכות ${c.qaChecked}/${c.qaTotal} (${c.qaPct}%)`;
       pill.classList.remove("hidden", "is-done");
     }
     return;
   }
-  if (pill) {
-    clearTimeout(aiPillTimer);
-    if (summary) {
-      pill.textContent = summary;
-      pill.classList.remove("hidden");
-      pill.classList.add("is-done");
-      // Finished stays visible until dismissed; other summaries fade.
-      if (!finished) aiPillTimer = setTimeout(() => pill.classList.add("hidden"), 9000);
-    } else {
-      pill.classList.add("hidden");
-    }
+  // Always-on corner status (1.8.66): never auto-hide, even when finished.
+  // A run summary is shown as the headline; the detail line underneath and
+  // the video-corner pill always carry the exact current counts, and the
+  // next refresh re-derives the exact state (finished included).
+  clearTimeout(aiPillTimer); clearTimeout(aiChipTimer);
+  if (chip && summary && $("aiBgStatusText")) {
+    const waiting = /לא ודאיות|ממתינ/.test(summary);
+    $("aiBgStatusText").textContent = waiting && !summary.startsWith("⏸") ? `⏸ ${summary}` : summary;
   }
-  if (chip) {
-    clearTimeout(aiChipTimer);
-    if (summary && $("aiBgStatusText")) {
-      const waiting = /לא ודאיות|ממתינ/.test(summary);
-      $("aiBgStatusText").textContent = waiting && !summary.startsWith("⏸") ? `⏸ ${summary}` : summary;
-      chip.classList.toggle("is-waiting", waiting);
-      $("aiBgStatusStop")?.classList.add("hidden");
-      chip.classList.remove("hidden");
-      // Completion auto-dismisses (1.8.55): never looks stuck. Waiting-for-
-      // strong-model stays longer but also clears; report stays in modal.
-      aiChipTimer = setTimeout(() => chip.classList.add("hidden"), waiting ? 60000 : 20000);
-    } else {
-      chip.classList.add("hidden");
-    }
+  renderCornerSubtitleStatus();
+  if (chip && summary && $("aiBgStatusText")) {
+    const waiting = /לא ודאיות|ממתינ/.test(summary);
+    $("aiBgStatusText").textContent = waiting && !summary.startsWith("⏸") ? `⏸ ${summary}` : summary;
+    chip.classList.toggle("is-waiting", waiting || c.missing > 0 || c.qaRemaining > 0);
   }
 }
 
@@ -6570,10 +6600,9 @@ function bindEvents() {
     state.singleAiController?.abort?.();
     if (qaReviewController) { qaReviewController.abort(); qaLiveEvent("⏹ בקרת האיכות הופסקה מהחלון הצף; מה שנבדק נשמר, והתור נשאר להמשך."); }
   });
-  $("aiBgStatusDismiss")?.addEventListener("click", () => { $("aiBgStatus").classList.add("hidden"); $("aiBgStatusStop")?.classList.remove("hidden"); $("aiBgStatusResume")?.classList.add("hidden"); });
+  $("aiBgStatusDismiss")?.addEventListener("click", () => renderCornerSubtitleStatus());
   $("aiBgStatusResume")?.addEventListener("click", () => {
     $("aiBgStatusResume").classList.add("hidden");
-    $("aiBgStatus").classList.add("hidden");
     void runBatchAiTranslation({ resume: true });
   });
   // Revert confirmed AI translations only; never overwrite someone's manual subtitle edits.
@@ -7497,7 +7526,7 @@ function bindEvents() {
         const {ai,ass} = prefs;
         const safeAi = Object.fromEntries(['provider','autoFallback','rankedMode','modelOrder','localLast','stickyRoute',...AI_CLOUD_PROVIDERS.map(p => `${p}Model`)].map(k => [k,ai[k]]));
         const recovery = JSON.stringify(buildFullBackup({project:projectBackupObject(buildSessionSnapshot()),
-          archives, settings:{ai:safeAi,ass,player:mediaControls.soundPreferences(),export:exportOptions(),playbackRate:prefs.playbackRate}, previewFontsBase64:encodeBackupFonts(localAssFonts).data, sealedKeys:null, appVersion:"1.8.65"}));
+          archives, settings:{ai:safeAi,ass,player:mediaControls.soundPreferences(),export:exportOptions(),playbackRate:prefs.playbackRate}, previewFontsBase64:encodeBackupFonts(localAssFonts).data, sealedKeys:null, appVersion:"1.8.66"}));
         assertNoPlainSecrets(recovery, knownSecrets());
         if (archives.length > 60 || new Blob([recovery]).size > SITE_BACKUP_LIMIT) throw new Error('עותק הבטיחות המקומי גדול מדי. לא בוצע שחזור.');
         clearTimeout(saveTimer);

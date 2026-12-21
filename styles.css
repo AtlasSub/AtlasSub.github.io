@@ -548,7 +548,7 @@ html:has(body.player-expanded), body.player-expanded { overflow: hidden; scrollb
 #playerShell.is-full-view.fullscreen-cursor-idle #videoStage,
 #playerShell.is-full-view.fullscreen-cursor-idle #videoStage * { cursor: none !important; }
 #playerShell.is-full-view > .player-controls,
-#playerShell.is-full-view :is(#aiVideoStatus, #dragOverlay, #emptyDropZone, #onVideoEditor:not(dialog *)) { display: none; }
+#playerShell.is-full-view :is(#dragOverlay, #emptyDropZone, #onVideoEditor:not(dialog *)) { display: none; }
 body.player-expanded > :is(.toast-container, .global-loader) { visibility: hidden; } /* bottom progress bar stays visible */
 body.player-expanded > .toast-container .toast { pointer-events: none; }
 #playerShell.is-full-view .sub-live-box:hover:not(:focus-visible) { outline: none; }
@@ -1081,3 +1081,7 @@ button.qa-stat:hover { background: rgba(99,102,241,.30); }
   #aiBgStatus { inset-inline: 8px; max-width: none; }
   #aiBgStatus .ai-bg-main { flex-basis: 100%; }
 }
+
+/* Always-on corner subtitle status (1.8.66) */
+#aiBgStatus { max-width: min(560px, 94vw); }
+.ai-video-status { max-width: min(92%, 640px); line-height: 1.35; }
