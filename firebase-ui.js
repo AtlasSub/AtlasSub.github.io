@@ -92,6 +92,7 @@ export function bindFirebaseUi({providers, capture, canConnect, canReplace, appl
     $('fbActions').hidden = !account;
     $('fbSignInButton').disabled = busy;
     $('fbSave').disabled = busy || !inspected;
+    $('fbSave').hidden = enabled; // auto backup only while connected
     $('fbRestore').disabled = busy || !head || !inspected;
     $('fbCheck').disabled = busy;
     $('fbSignOut').disabled = busy;
@@ -190,10 +191,11 @@ export function bindFirebaseUi({providers, capture, canConnect, canReplace, appl
   }
   function inspectStatus() {
     lastAuthError = '';
-    if (enabled) note('גיבוי Firebase אוטומטי פעיל.');
+    if (enabled) note('גיבוי אוטומטי פעיל · נשמר מעצמו כל עוד חשבון Google מחובר, אין צורך ללחוץ על דבר.');
     else if (head) note('יש עותק בענן. בחר לשחזר אותו או לגבות במקומו את העבודה שבמכשיר. לא בוצעה העלאה.');
     else note('אין עותק בחשבון הזה. לחץ ״הפעל גיבוי אוטומטי״ כדי לגבות את העבודה שבמכשיר.');
-    $('fbSave').textContent = enabled ? 'גבה עכשיו' : head ? 'השתמש בעבודה שבמכשיר' : 'הפעל גיבוי אוטומטי';
+    $('fbSave').hidden = enabled;
+    $('fbSave').textContent = head ? 'השתמש בעבודה שבמכשיר' : 'הפעל גיבוי אוטומטי';
   }
   function prepareGoogle() {
     if (!canUse() || googleLogin || googleLoading) return;
