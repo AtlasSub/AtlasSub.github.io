@@ -20,8 +20,9 @@ const GROQ_BASE = "https://api.groq.com/openai/v1";
 const COHERE_BASE = "https://api.cohere.com/v2";
 const ALIBABA_BASE = "https://dashscope-intl.aliyuncs.com/compatible-mode/v1";
 const REQUESTY_BASE = "https://router.requesty.ai/v1";
+const ZAI_BASE = "https://api.z.ai/api/paas/v4";
 export const isTabKeyProvider = (p) => p === "gemini" || p === "groq";
-export const AI_CLOUD_PROVIDERS = Object.freeze(["modelscope", "pollinations", "ovh", "classic", "openrouter", "gemini", "groq", "cohere", "alibaba", "requesty"]);
+export const AI_CLOUD_PROVIDERS = Object.freeze(["modelscope", "pollinations", "ovh", "classic", "openrouter", "gemini", "groq", "cohere", "alibaba", "requesty", "zai"]);
 const PROVIDERS = new Set([...AI_CLOUD_PROVIDERS, "local"]);
 // The paid external API-Provider path requires a suffix such as :DashScope.
 // ASCII owner/model IDs only; reject every suffix, escape, URL and extra segment.
@@ -43,8 +44,12 @@ const OVH_MODELS = Object.freeze([
   "gemma-4-26b-a4b", "gpt-oss-120b", "Qwen3.8-27B", "qwen3.6-35b-a3b", "laguna-xs-2.1"
 ]);
 const CLASSIC_MODELS = Object.freeze(["openai-fast"]);
-const OR_MODELS = Object.freeze(["z-ai/glm-5.3:free", "google/gemma-4-31b-it:free", "google/gemma-4-26b-a4b-it:free", "nvidia/nemotron-3.5-lightning:free", "meta/muse-ember-1.1:free"]);
-const GEMINI_MODELS = Object.freeze(["gemini-3.5-flash-lite", "gemini-3.8-flash", "gemini-3.1-flash-lite"]);
+const OR_MODELS = Object.freeze(["z-ai/glm-5.3:free", "nvidia/nemotron-3-ultra-550b-a55b:free", "nvidia/nemotron-3.5-super-vl:free", "prime-intellect/intellect-4:free", "recursive/flint-v1.1:free", "google/gemma-4-31b-it:free", "google/gemma-4-26b-a4b-it:free", "nvidia/nemotron-3.5-lightning:free", "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free"]);
+const GEMINI_MODELS = Object.freeze(["gemini-helium", "gemini-4-hydrogen", "gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite"]);
+// Z.AI (Zhipu) permanent $0 Flash models, OpenAI-compatible, browser CORS
+// verified in provider listings checked 21.12.2026. Only these exact free
+// IDs are legal here so a paid GLM model can never be selected.
+const ZAI_MODELS = Object.freeze(["glm-4.7-flash", "glm-4.5-flash"]);
 const GROQ_MODELS = Object.freeze(["openai/gpt-oss-120b", "qwen/qwen3.8-27b", "openai/gpt-oss-20b"]);
 // Cohere Command A Translate: translation-specialized, Hebrew supported,
 // free until rate limits on trial/production keys (Cohere docs, checked
@@ -63,9 +68,9 @@ const ALIBABA_MODELS = Object.freeze(["qwen4-max", "qwen3.8-max", "qwen3.8-flash
 const REQUESTY_MODELS = Object.freeze(["google/gemma-4-31b-it", "nvidia/nemotron-3-ultra-550b-a55b", "nvidia/nemotron-3.5-lightning-30b-a3b", "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning"]);
 const OPENROUTER_FREE_ID = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,95}\/[A-Za-z0-9][A-Za-z0-9_.-]{0,95}:free$/;
 const OPENROUTER_KEY = /^sk-or-v1-[A-Za-z0-9_-]{1,480}$/;
-export const AI_MODELS = Object.freeze({ modelscope: MS_MODELS, pollinations: P_MODELS, ovh: OVH_MODELS, classic: CLASSIC_MODELS, openrouter: OR_MODELS, gemini: GEMINI_MODELS, groq: GROQ_MODELS, cohere: COHERE_MODELS, alibaba: ALIBABA_MODELS, requesty: REQUESTY_MODELS, local: Object.freeze([]) });
-export const AI_KEY_LINKS = Object.freeze({ modelscope: "https://modelscope.cn/my/myaccesstoken", pollinations: "https://enter.pollinations.ai/keys", openrouter: "https://openrouter.ai/keys", gemini: "https://aistudio.google.com/apikey", groq: "https://console.groq.com/keys", cohere: "https://dashboard.cohere.com/api-keys", alibaba: "https://www.alibabacloud.com/help/en/model-studio/get-api-key", requesty: "https://app.requesty.ai/api-keys", ovh: "https://www.ovhcloud.com/en/public-cloud/ai-endpoints/" });
-export const AI_LABELS = Object.freeze({ modelscope: "ModelScope", pollinations: "Pollinations Quest", ovh: "OVHcloud", classic: "Pollinations Classic", openrouter: "OpenRouter", gemini: "Google Gemini", groq: "GroqCloud", cohere: "Cohere", alibaba: "Alibaba Model Studio", requesty: "Requesty", local: "תרגום מקומי בדפדפן" });
+export const AI_MODELS = Object.freeze({ modelscope: MS_MODELS, pollinations: P_MODELS, ovh: OVH_MODELS, classic: CLASSIC_MODELS, openrouter: OR_MODELS, gemini: GEMINI_MODELS, groq: GROQ_MODELS, cohere: COHERE_MODELS, alibaba: ALIBABA_MODELS, requesty: REQUESTY_MODELS, zai: ZAI_MODELS, local: Object.freeze([]) });
+export const AI_KEY_LINKS = Object.freeze({ modelscope: "https://modelscope.cn/my/myaccesstoken", pollinations: "https://enter.pollinations.ai/keys", openrouter: "https://openrouter.ai/keys", gemini: "https://aistudio.google.com/apikey", groq: "https://console.groq.com/keys", cohere: "https://dashboard.cohere.com/api-keys", alibaba: "https://www.alibabacloud.com/help/en/model-studio/get-api-key", requesty: "https://app.requesty.ai/api-keys", zai: "https://z.ai/manage-apikey/apikey-list", ovh: "https://www.ovhcloud.com/en/public-cloud/ai-endpoints/" });
+export const AI_LABELS = Object.freeze({ modelscope: "ModelScope", pollinations: "Pollinations Quest", ovh: "OVHcloud", classic: "Pollinations Classic", openrouter: "OpenRouter", gemini: "Google Gemini", groq: "GroqCloud", cohere: "Cohere", alibaba: "Alibaba Model Studio", requesty: "Requesty", zai: "Z.AI (Zhipu GLM)", local: "תרגום מקומי בדפדפן" });
 // Same model (or closest equivalent) on several providers. Failover tries
 // these next, before dropping to a different model, so names/gender/style
 // stay consistent and a quota on one provider does not lose the model.
@@ -78,6 +83,8 @@ export const MODEL_EQUIVALENTS = Object.freeze([
   [["modelscope","moonshotai/Kimi-K3.1-Pro"],["pollinations","moonshotai/kimi-k3.1-pro"]],
   [["modelscope","MiniMax/MiniMax-M3"],["pollinations","minimax/minimax-m3"]],
   [["pollinations","nvidia/nemotron-3.5-lightning"],["openrouter","nvidia/nemotron-3.5-lightning:free"]],
+  [["requesty","nvidia/nemotron-3-ultra-550b-a55b"],["openrouter","nvidia/nemotron-3-ultra-550b-a55b:free"]],
+  [["modelscope","ZhipuAI/GLM-4.7-Flash"],["zai","glm-4.7-flash"]],
 ].map((group) => Object.freeze(group.map(([provider, model]) => Object.freeze({ provider, model })))));
 export function sameModelRoutes(provider, model) {
   const group = MODEL_EQUIVALENTS.find((g) => g.some((r) => r.provider === provider && r.model === model));
@@ -97,6 +104,7 @@ export const PROVIDER_QUOTA_FACTS = Object.freeze({
   cohere: { published: "מפורסם: מפתח ניסיון חינמי עד 20 בקשות לדקה ל־Command A Translate ועד 1,000 קריאות בחודש לכל הקריאות יחד.", renewal: "חלון הדקה מתחדש כל דקה (חלון נע); יום האיפוס החודשי לא מפורסם.", checked: "19.12.2026" },
   alibaba: { published: "מכסה חינמית זמנית: כמיליון טוקנים לכל מודל ל־90 יום, באזור Singapore בלבד (נבדק 20.12.2026; הרשימה משתנה, הקונסול שלך קובע). חובה להפעיל Free Quota Only בקונסול, אחרת כשהמכסה נגמרת מתחיל חיוב.", renewal: "לא מתחדשת: אחרי 90 יום או מיצוי הטוקנים המסלול נגמר, והאתר עובר אוטומטית לספקים אחרים.", checked: "20.12.2026" },
   requesty: { published: "מודלים חינמיים בלבד (מחיר 0) עובדים עם יתרה אפס ובלי אמצעי תשלום; מגבלה לארגון חדש 200 בקשות ליום ו־20 לדקה, משותף לכל המודלים החינמיים (נבדק 20.12.2026). האתר נועל רק את מזהי המודלים החינמיים. שים לב: מסלולי NVIDIA עשויים לשמור את הטקסט או להשתמש בו לאימון לפי תיעוד Requesty.", renewal: "המכסה היומית מתחדשת מדי יום; זמן איפוס מדויק לא פורסם.", checked: "20.12.2026" },
+  zai: { published: "מודלי GLM Flash חינמיים קבועים (מחיר 0): glm-4.7-flash ו־glm-4.5-flash, בלי כרטיס. הספק לא מפרסם מכסה מספרית קבועה; יש מגבלת מקביליות דינמית לפי עומס וחשבון (נבדק 21.12.2026). האתר נועל רק את שני המזהים החינמיים.", renewal: "אין זמן חידוש מפורסם; מגבלת המקביליות מתפנה כשהבקשות מסתיימות.", checked: "21.12.2026" },
   classic: { published: "מסלול Legacy של Pollinations: מאז 15.12.2026 הספק עצמו דוחה כל בקשה (HTTP 400, Invalid model or alias: openai/gpt-6-luna:classic). זו תקלה בצד הספק, לא מכסה ולא מפתח.", renewal: "אין זמן חידוש כי זו לא מכסה; הספק לא פרסם מועד תיקון. מפתח לא יתקן את Classic — המפתח של Pollinations עובד במסלול Quest (gen.pollinations.ai), שהוא המסלול העובד.", checked: "19.12.2026" },
   local: { published: "תרגום מקומי בדפדפן, בלי מכסה ובלי שליחה החוצה.", renewal: "לא רלוונטי: אין מכסה.", checked: "19.12.2026" },
 });
@@ -297,6 +305,7 @@ const legalModel = (p, model) => p === "modelscope" ? isCommunityModel(model) : 
   : p === "cohere" ? COHERE_MODELS.includes(model)
   : p === "alibaba" ? ALIBABA_MODELS.includes(model)
   : p === "requesty" ? REQUESTY_MODELS.includes(model)
+  : p === "zai" ? ZAI_MODELS.includes(model)
   : isTabKeyProvider(p) ? AI_MODELS[p].includes(model)
   : p === "ovh" ? typeof model === "string" && CATALOG_ID.test(model) && !model.includes("/") && !NON_CHAT.test(model) : false;
 export const MODEL_NOTES = Object.freeze({
@@ -337,10 +346,11 @@ export function aiSelectionNotice(config) {
     : config.provider === "openrouter" ? "הזן מזהה OpenRouter שמסתיים בדיוק ב-:free ומופיע בקטלוג החינמי."
     : "מותר רק מזהה רשמי ממסלול החינם הנבחר. אין גם סיומות, כתובות, סוכנים או מודלים קהילתיים של צד שלישי.";
   if (config.provider === "openrouter") return "רק מודלי :free עם מחיר אפס בקטלוג החי. אין מעבר למודל בתשלום.";
+  if (config.provider === "zai") return "רק GLM Flash החינמיים (מחיר 0) של Z.AI. צור מפתח Standard, לא Coding Plan.";
   if (config.provider === "requesty") return "רק מודלים חינמיים (מחיר 0), בלי כרטיס ובלי יתרה. מסלולי NVIDIA עשויים לשמור טקסט או להשתמש בו לאימון.";
   if (config.provider === "alibaba") return "מכסה חינמית זמנית (כמיליון טוקנים למודל, 90 יום, Singapore). הפעל Free Quota Only בקונסול Alibaba כדי שלא יתחיל חיוב כשהמכסה נגמרת.";
   if (config.provider === "cohere") return "Command A Translate חינמי עד מגבלת הקצב של המפתח. השתמש במפתח ניסיון חינמי; אל תפעיל חיוב.";
-  if (isTabKeyProvider(config.provider) || config.provider === "cohere" || config.provider === "alibaba" || config.provider === "requesty") return "רשימת מודלים מובנית עם מסלול חינמי לפי תיעוד הספק. הזכאות והמכסה תלויות בחשבון שלך.";
+  if (isTabKeyProvider(config.provider) || config.provider === "cohere" || config.provider === "alibaba" || config.provider === "requesty" || config.provider === "zai") return "רשימת מודלים מובנית עם מסלול חינמי לפי תיעוד הספק. הזכאות והמכסה תלויות בחשבון שלך.";
   if (config.provider === "classic") return "מסלול ישן ללא מפתח. שירות הטקסט אינו אמין כרגע; אפשר לבצע בדיקה קצרה, אבל אל תסתמך עליו לתרגום מלא.";
   if (config.provider === "ovh") return "מסלול אנונימי ללא מפתח. בפועל חלק מהמודלים עשויים לאפשר רק בקשת ניסיון אחת לפני השהיה ארוכה. תשובת דוגמה אינה מבטיחה שאפשר לתרגם קובץ שלם.";
   return "";
@@ -602,6 +612,7 @@ export const PREVIOUS_DEFAULT_MODEL_ORDER = Object.freeze([
 // without a key or quota are skipped in the run, not blocking it.
 export const STOCK_1848_MODEL_ORDER = Object.freeze([
   ["gemini", "gemini-3.8-flash"], ["ovh", "Qwen3.5-397B-A17B"], ["openrouter", "z-ai/glm-5.3:free"],
+  ["openrouter", "nvidia/nemotron-3-ultra-550b-a55b:free"],
   ["pollinations", "openai/gpt-6-luna"], ["pollinations", "mistralai/mistral-large-4"],
   ["modelscope", "ZhipuAI/GLM-5.2"], ["modelscope", "deepseek-ai/DeepSeek-V4.1-Flash-1017"],
   ["pollinations", "deepseek/deepseek-v4.1-flash-1017"], ["modelscope", "moonshotai/Kimi-K3.1-Pro"],
@@ -614,11 +625,15 @@ export const STOCK_1848_MODEL_ORDER = Object.freeze([
   ["ovh", "Mistral-Small-3.2-24B-Instruct-2506"], ["local", ""]
 ].map(([provider, model]) => Object.freeze({ provider, model })));
 export const DEFAULT_MODEL_ORDER = Object.freeze([
+  ["gemini", "gemini-helium"],
+  ["gemini", "gemini-4-hydrogen"],
   ["gemini", "gemini-3.8-flash"],
+  ["gemini", "gemini-3.6-flash"],
   ["alibaba", "qwen4-max"],
   ["alibaba", "qwen3.8-max"],
   ["ovh", "Qwen3.5-397B-A17B"],
   ["openrouter", "z-ai/glm-5.3:free"],
+  ["openrouter", "nvidia/nemotron-3-ultra-550b-a55b:free"],
   ["pollinations", "openai/gpt-6-luna"],
   ["pollinations", "mistralai/mistral-large-4"],
   ["modelscope", "ZhipuAI/GLM-5.2"],
@@ -635,6 +650,7 @@ export const DEFAULT_MODEL_ORDER = Object.freeze([
   ["requesty", "nvidia/nemotron-3-ultra-550b-a55b"],
   ["groq", "openai/gpt-oss-120b"],
   ["ovh", "Mistral-Small-3.2-24B-Instruct-2506"],
+  ["zai", "glm-4.7-flash"],
   ["cohere", "command-a-translate-08-2025"],
   ["local", ""]
 ].map(([provider, model]) => Object.freeze({ provider, model })));
@@ -644,11 +660,15 @@ export const DEFAULT_MODEL_ORDER = Object.freeze([
 // sits low despite reliability. Weak/fast models are last resort only and
 // lines they check are marked for recheck by a stronger model.
 export const QA_MODEL_ORDER = Object.freeze([
+  ["gemini", "gemini-helium"],
+  ["gemini", "gemini-4-hydrogen"],
   ["gemini", "gemini-3.8-flash"],
+  ["gemini", "gemini-3.6-flash"],
   ["alibaba", "qwen4-max"],
   ["alibaba", "qwen3.8-max"],
   ["ovh", "Qwen3.5-397B-A17B"],
   ["openrouter", "z-ai/glm-5.3:free"],
+  ["openrouter", "nvidia/nemotron-3-ultra-550b-a55b:free"],
   ["pollinations", "openai/gpt-6-luna"],
   ["pollinations", "mistralai/mistral-large-4"],
   ["modelscope", "ZhipuAI/GLM-5.2"],
@@ -663,6 +683,7 @@ export const QA_MODEL_ORDER = Object.freeze([
   ["openrouter", "google/gemma-4-26b-a4b-it:free"],
   ["requesty", "google/gemma-4-31b-it"],
   ["requesty", "nvidia/nemotron-3-ultra-550b-a55b"],
+  ["zai", "glm-4.7-flash"],
   ["cohere", "command-a-translate-08-2025"],
   ["groq", "openai/gpt-oss-120b"],
   ["ovh", "Mistral-Small-3.2-24B-Instruct-2506"]
@@ -676,9 +697,9 @@ export function qaModelTier(provider, model) {
   // Flash-Lite / translate-only / small models are weak reviewers (tier 3)
   // even when they sit mid-list: they must never adjudicate while a
   // stronger route exists or will renew (1.8.53).
-  if (/flash-lite|command-a-translate|gpt-oss|Mistral-Small|nemotron/i.test(String(model || ""))) return 3;
+  if (/flash-lite|command-a-translate|gpt-oss|Mistral-Small|nemotron-3\.5|nemotron-3-nano|glm-4\.[57]-flash/i.test(String(model || ""))) return 3;
   const rank = qaModelRank(provider, model);
-  return rank < 8 ? 1 : rank < 15 ? 2 : 3;
+  return rank < 11 ? 1 : rank < 19 ? 2 : 3; // 1.8.62: Helium/Hydrogen/3.6/Ultra added above
 }
 // Per-request QA watchdog budget, scaled to batch size (1.8.53). A QA
 // request must never sit silent for minutes: past this, abort, shrink the
@@ -694,7 +715,19 @@ export function translationBatchTimeoutMs(batchSize) {
   return Math.min(90000, 30000 + Math.max(1, batchSize) * 2000);
 }
 // Bump when the recommended default order changes, so untouched saved orders upgrade once.
-const ORDER_VERSION = 6; // 1.8.55: Alibaba Qwen Max routes + Gemma-4-31B free in quality order
+const ORDER_VERSION = 7; // 1.8.62: Gemini Helium/Hydrogen/3.6 + OpenRouter Nemotron Ultra free + Z.AI GLM Flash
+export const STOCK_1861_MODEL_ORDER = Object.freeze([
+  ["gemini", "gemini-3.8-flash"], ["alibaba", "qwen4-max"], ["alibaba", "qwen3.8-max"],
+  ["ovh", "Qwen3.5-397B-A17B"], ["openrouter", "z-ai/glm-5.3:free"],
+  ["pollinations", "openai/gpt-6-luna"], ["pollinations", "mistralai/mistral-large-4"],
+  ["modelscope", "ZhipuAI/GLM-5.2"], ["modelscope", "deepseek-ai/DeepSeek-V4.1-Flash-1017"],
+  ["pollinations", "deepseek/deepseek-v4.1-flash-1017"], ["modelscope", "moonshotai/Kimi-K3.1-Pro"],
+  ["alibaba", "qwen3.8-flash"], ["gemini", "gemini-3.5-flash-lite"], ["gemini", "gemini-3.1-flash-lite"],
+  ["groq", "qwen/qwen3.8-27b"], ["openrouter", "google/gemma-4-31b-it:free"],
+  ["openrouter", "google/gemma-4-26b-a4b-it:free"], ["requesty", "google/gemma-4-31b-it"],
+  ["requesty", "nvidia/nemotron-3-ultra-550b-a55b"], ["groq", "openai/gpt-oss-120b"],
+  ["ovh", "Mistral-Small-3.2-24B-Instruct-2506"], ["cohere", "command-a-translate-08-2025"], ["local", ""]
+].map(([provider, model]) => Object.freeze({ provider, model })));
 export const MAX_MODEL_ORDER = 40;
 const modelId = ({ provider, model }) => `${provider}:${model}`;
 export function sanitizeModelOrder(value) {
@@ -796,7 +829,12 @@ const cleanSettings = (raw, includeTabKeys = true) => {
   // with settings so another device shows the same exact status.
   providerStatus: cleanProviderStatus(raw.providerStatus || statusStore),
   localLast: raw.localLast === true,
-  orderVersion: Number.isInteger(raw.orderVersion) ? raw.orderVersion : 0
+  orderVersion: Number.isInteger(raw.orderVersion) ? raw.orderVersion : 0,
+  // 1.8.62 sticky route: a model that translated successfully stays the
+  // uniform first choice until the user changes provider/model manually.
+  stickyRoute: raw.stickyRoute && PROVIDERS.has(raw.stickyRoute.provider) && raw.stickyRoute.provider !== "classic"
+    && (raw.stickyRoute.provider === "local" ? !raw.stickyRoute.model : legalModel(raw.stickyRoute.provider, normalizeModel(raw.stickyRoute.model)))
+    ? { provider: raw.stickyRoute.provider, model: normalizeModel(raw.stickyRoute.model) } : null
   };
 };
 const sameOrder = (a, b) => a.length === b.length && a.every((row, i) => row.provider === b[i].provider && row.model === b[i].model);
@@ -812,7 +850,7 @@ function migrateAiSettings(raw) {
       const migratedLegacy = LEGACY_DEFAULT_MODEL_ORDER.map((r) => r.provider === "classic"
         ? { provider: "pollinations", model: "openai/gpt-6-luna" } : r);
       if (sameOrder(rawRows, LEGACY_DEFAULT_MODEL_ORDER) || sameOrder(saved, migratedLegacy)
-        || sameOrder(saved, PREVIOUS_DEFAULT_MODEL_ORDER) || sameOrder(saved, STOCK_1848_MODEL_ORDER)) { raw.modelOrder = DEFAULT_MODEL_ORDER.map((row) => ({ ...row })); changed = true; }
+        || sameOrder(saved, PREVIOUS_DEFAULT_MODEL_ORDER) || sameOrder(saved, STOCK_1848_MODEL_ORDER) || sameOrder(saved, STOCK_1861_MODEL_ORDER)) { raw.modelOrder = DEFAULT_MODEL_ORDER.map((row) => ({ ...row })); changed = true; }
     }
     raw.orderVersion = ORDER_VERSION;
     changed = true;
@@ -840,7 +878,7 @@ export function saveAiSettings(patch = {}) {
   return loadAiSettings();
 }
 export function resetRecommendedAiSettings() {
-  return saveAiSettings({ provider: "gemini", geminiModel: "gemini-3.8-flash", ...Object.fromEntries(AI_CLOUD_PROVIDERS.filter((p) => p !== "gemini").map((p) => [`${p}Model`, AI_MODELS[p][0]])), autoFallback: true, rankedMode: true, modelOrder: DEFAULT_MODEL_ORDER, crossCloudV182: true, localLast: true, qaAutoReview: true, orderVersion: ORDER_VERSION });
+  return saveAiSettings({ provider: "gemini", geminiModel: "gemini-helium", ...Object.fromEntries(AI_CLOUD_PROVIDERS.filter((p) => p !== "gemini").map((p) => [`${p}Model`, AI_MODELS[p][0]])), autoFallback: true, rankedMode: true, modelOrder: DEFAULT_MODEL_ORDER, crossCloudV182: true, localLast: true, qaAutoReview: true, orderVersion: ORDER_VERSION });
 }
 export function resolveAiConfig(settings = loadAiSettings(), provider = settings.provider) {
   if (!PROVIDERS.has(provider)) throw new AiRequestError("מסלול זה אינו פעיל בגרסת חינם בלבד.", { kind: "config" });
@@ -950,7 +988,9 @@ export function buildTranslationPlan(settings = loadAiSettings(), { provider = s
 
 export function buildRankedTranslationPlan(settings = loadAiSettings(), { crossCloud = false, localAllowed = false, approvedProviders = null } = {}) {
   const approved = approvedSet(approvedProviders);
-  const order = sanitizeModelOrder(settings.modelOrder);
+  const baseOrder = sanitizeModelOrder(settings.modelOrder);
+  const sticky = settings.stickyRoute;
+  const order = sticky ? [sticky, ...baseOrder.filter((r) => !(r.provider === sticky.provider && r.model === sticky.model))] : baseOrder;
   const primary = order[0]?.provider;
   // With an explicit approval list every saved row stays visible: approved
   // providers run in saved order and switch automatically, unapproved ones
@@ -959,7 +999,7 @@ export function buildRankedTranslationPlan(settings = loadAiSettings(), { crossC
   const rows = approved || settings.autoFallback ? order : order.slice(0, 1);
   return rows.map(({ provider, model }, index) => {
     const config = resolveAiConfig({ ...settings, [`${provider}Model`]: model }, provider);
-    const step = { provider, model, label: aiModelLabel(config), note: index === 0 ? "ראשון ברשימה" : "גיבוי לפי הסדר ששמרת" };
+    const step = { provider, model, label: aiModelLabel(config), note: index === 0 ? (sticky ? "המודל שעבד טוב ונשמר כבחירה קבועה עד שינוי ידני" : "ראשון ברשימה") : "גיבוי לפי הסדר ששמרת" };
     if (approved) {
       validateStep(step, config);
       if (step.skipped) return step;
@@ -1013,7 +1053,7 @@ const CATALOGS = Object.freeze({
   openrouter: [`${OPENROUTER_BASE}/models`]
 });
 export async function fetchProviderModels(provider, signal, { force = false } = {}) {
-  if (isTabKeyProvider(provider) || provider === "cohere" || provider === "alibaba" || provider === "requesty") {
+  if (isTabKeyProvider(provider) || provider === "cohere" || provider === "alibaba" || provider === "requesty" || provider === "zai") {
     signal?.throwIfAborted();
     return { models: AI_MODELS[provider].map(id => ({ id, label: id, free: true })), fetchedAt: Date.now(), aliases: null, curated: true };
   }
@@ -1122,7 +1162,7 @@ export async function checkFreeCloudConfig(config, signal) {
   validateAiConfig(config);
   if (config.provider === "local") return;
   requireFreeTabKey(config);
-  if (isTabKeyProvider(config.provider) || config.provider === "cohere" || config.provider === "alibaba" || config.provider === "requesty") return; // Curated model; free until the key's rate limits (Cohere docs).
+  if (isTabKeyProvider(config.provider) || config.provider === "cohere" || config.provider === "alibaba" || config.provider === "requesty" || config.provider === "zai") return; // Curated model; free until the key's rate limits (Cohere docs).
   const catalog = await fetchProviderModels(config.provider, signal);
   if (!catalog.models.some((entry) => entry.id === config.model)) {
     throw new AiRequestError("המודל אינו מופיע כעת בקטלוג החינם של הספק. לא נשלחו אליו כתוביות.", { kind: "model_gone" });
@@ -2622,7 +2662,7 @@ export function salvageRows(rawText, subset) {
 
 const CHAT_ENDPOINTS = Object.freeze({ modelscope: `${MODELSCOPE_BASE}/chat/completions`, ovh: `${OVH_BASE}/chat/completions`,
   classic: `${CLASSIC_BASE}/openai`, pollinations: `${POLL_BASE}/v1/chat/completions`, openrouter: `${OPENROUTER_BASE}/chat/completions`,
-  groq: `${GROQ_BASE}/chat/completions`, alibaba: `${ALIBABA_BASE}/chat/completions`, requesty: `${REQUESTY_BASE}/chat/completions`, cohere: `${COHERE_BASE}/chat` });
+  groq: `${GROQ_BASE}/chat/completions`, alibaba: `${ALIBABA_BASE}/chat/completions`, requesty: `${REQUESTY_BASE}/chat/completions`, zai: `${ZAI_BASE}/chat/completions`, cohere: `${COHERE_BASE}/chat` });
 const GEMINI_CUE_SCHEMA = {
   type: "ARRAY", items: { type: "OBJECT", properties: { i: { type: "INTEGER" }, he: { type: "STRING" } }, required: ["i", "he"] }
 };
@@ -2877,6 +2917,7 @@ export async function translateCueBatch({ items, context = [], continuity = [], 
       out.push({ i: item.i, he: opts.autoRtl !== false ? fixHebrewTypography(he) : he });
     }
     signal?.throwIfAborted();
+    rememberStickyRoute(config, opts);
     return out;
   }
 
@@ -3078,13 +3119,18 @@ export async function translateCueBatch({ items, context = [], continuity = [], 
       }
     }
   }
+  if (output.length === items.length) rememberStickyRoute(config, opts);
   return output;
+}
+function rememberStickyRoute(config, opts) {
+  if (opts?.noSticky || config.provider === "classic") return;
+  try { saveAiSettings({ provider: config.provider, [`${config.provider}Model`]: config.model, stickyRoute: { provider: config.provider, model: config.model } }); } catch {}
 }
 
 export async function testAiConnection(config, signal, onLocalProgress) {
   const res = await translateCueBatch({
     items: [{ i: 0, en: "Piece of cake, let's roll!", dur: 2.1 }],
-    config, signal, opts: { genre: "natural", criticPass: false, validateSource: false, allowLocalDownload: true, onLocalProgress }
+    config, signal, opts: { genre: "natural", noSticky: true, criticPass: false, validateSource: false, allowLocalDownload: true, onLocalProgress }
   });
   const sample = res?.[0]?.he;
   if (!sample || !/[\u05D0-\u05EA]/.test(sample)) throw new AiRequestError("הספק ענה, אבל לא החזיר דוגמת תרגום תקינה לעברית.");

@@ -6,7 +6,7 @@ import {
   analyzeSubtitlesQa, isAssSource, parseAssDocument, exportAssDocument, isHebrewDialogue, cueDisplayDirection, cueReadingMetrics, subtitleReadingLimit, countSubtitleChars,
   looksUntranslatedEnglish, isPreservedRomaji, findPreservedRomaji, findMissingAssDialogue, QA_LINE_LIMIT, QA_MIN_DURATION, QA_MAX_DURATION, QA_MAX_AUTO_OVERLAP, qaLineWrap
 } from "./subtitle-engine.js";
-import { loadAiSettings, saveAiSettings, resetRecommendedAiSettings, translateProjectCues as translateCueBatch, prepareTranslationScene, testAiConnection, checkOpenRouterQuota, describeOpenRouterQuota, validateAiConfig, AI_MODELS, AI_KEY_LINKS, AI_LABELS, checkFreeCloudConfig, legacyAiSettingsPresent, MODEL_NOTES, aiModelLabel, aiSelectionNotice, resolveAiConfig, buildTranslationPlan, buildRankedTranslationPlan, nextPlanStepIndex, fallbackFailureKind, sanitizeModelOrder, DEFAULT_MODEL_ORDER, MAX_MODEL_ORDER, fetchProviderModels, listAiCredentials, maskAiCredential, credentialRotationAllowed, isTabKeyProvider, setTabAiCredential, GEMINI_LOCAL_KEY, AI_CLOUD_PROVIDERS, DEFAULT_AI_CUSTOM_INSTRUCTIONS, migrateAiInstructions, CLASSIC_PROJECT_PAUSED, planStepBlockKind, deriveEstablishedNames, buildTranslationBible, bibleEstablishedNames, cleanTranslationBible, GROQ_LOCAL_KEY, sameModelRoutes, PROVIDER_QUOTA_INFO, PROVIDER_QUOTA_FACTS, getProviderStatus, getModelStatus, effectiveStatus, describeRouteStatus, describeQuotaLine, formatCountdown, refreshProviderQuotas, recordRouteFailure, providerCooldownUntil, modelTemporarilyUnavailable, providerCoolingDown, aiRouteLimit, qaCheckLine, qaAutoFixLine, inferAddresseeGender, reviewTranslationBatch, bibleVersion, QA_CATEGORIES, QA_MODEL_ORDER, qaModelRank, qaModelTier, qaBatchTimeoutMs, translationBatchTimeoutMs } from "./translator-engine.js?v=1.8.61";
+import { loadAiSettings, saveAiSettings, resetRecommendedAiSettings, translateProjectCues as translateCueBatch, prepareTranslationScene, testAiConnection, checkOpenRouterQuota, describeOpenRouterQuota, validateAiConfig, AI_MODELS, AI_KEY_LINKS, AI_LABELS, checkFreeCloudConfig, legacyAiSettingsPresent, MODEL_NOTES, aiModelLabel, aiSelectionNotice, resolveAiConfig, buildTranslationPlan, buildRankedTranslationPlan, nextPlanStepIndex, fallbackFailureKind, sanitizeModelOrder, DEFAULT_MODEL_ORDER, MAX_MODEL_ORDER, fetchProviderModels, listAiCredentials, maskAiCredential, credentialRotationAllowed, isTabKeyProvider, setTabAiCredential, GEMINI_LOCAL_KEY, AI_CLOUD_PROVIDERS, DEFAULT_AI_CUSTOM_INSTRUCTIONS, migrateAiInstructions, CLASSIC_PROJECT_PAUSED, planStepBlockKind, deriveEstablishedNames, buildTranslationBible, bibleEstablishedNames, cleanTranslationBible, GROQ_LOCAL_KEY, sameModelRoutes, PROVIDER_QUOTA_INFO, PROVIDER_QUOTA_FACTS, getProviderStatus, getModelStatus, effectiveStatus, describeRouteStatus, describeQuotaLine, formatCountdown, refreshProviderQuotas, recordRouteFailure, providerCooldownUntil, modelTemporarilyUnavailable, providerCoolingDown, aiRouteLimit, qaCheckLine, qaAutoFixLine, inferAddresseeGender, reviewTranslationBatch, bibleVersion, QA_CATEGORIES, QA_MODEL_ORDER, qaModelRank, qaModelTier, qaBatchTimeoutMs, translationBatchTimeoutMs } from "./translator-engine.js?v=1.8.62";
 import {
   BROWSER_MUX_SAFE_LIMIT_BYTES, triggerBlobDownload,
   muxMkvInBrowser, exportUnlimitedMkvMuxBundle
@@ -2138,11 +2138,12 @@ const PROVIDER_ACCESS = {
   ovh: { type: "אנונימי חינמי · או מפתח אישי", hint: "בלי מפתח: מסלול אנונימי חינמי ומוגבל מאוד (2 בקשות לדקה למודל ומכסה אנונימית ארוכה לכל מודל). עם מפתח OVHcloud אישי מפרויקט Public Cloud: עד 400 בקשות לדקה למודל, אבל OVH מחייבת לפי טוקנים (או קרדיט ניסיון אם יש). הוסף מפתח רק אם אתה מבין ומאשר את החיוב; בלי מפתח האתר נשאר על המסלול האנונימי החינמי ועובר אוטומטית לספקים אחרים כשנגמרת המכסה." },
   requesty: { type: "נדרש מפתח · מודלים חינמיים בלבד", hint: "Requesty: Gemma 4 31B ו-Nemotron 3 Ultra חינמיים (מחיר 0), בלי כרטיס ובלי יתרה, עד 200 בקשות ליום. האתר נועל רק את המודלים החינמיים כדי שלא יחויב כלום. שים לב: מסלולי NVIDIA עשויים לשמור טקסט או להשתמש בו לאימון." },
   alibaba: { type: "נדרש מפתח · מכסה חינמית זמנית", hint: "Alibaba Model Studio (אזור Singapore): Qwen4 Max ו-Qwen3.8 Max, מהמודלים החזקים בעברית, עם כמיליון טוקנים חינם לכל מודל ל־90 יום. חובה: בחר Singapore ביצירת המפתח והפעל Free Quota Only בקונסול, אחרת כשהמכסה נגמרת מתחיל חיוב. כשהמכסה נגמרת האתר עובר לבד לספקים אחרים." },
+  zai: { type: "נדרש מפתח · GLM Flash חינמי קבוע", hint: "Z.AI (Zhipu): glm-4.7-flash ו־glm-4.5-flash חינמיים קבועים (מחיר 0), בלי כרטיס. צור מפתח Standard ב־z.ai (לא Coding Plan). האתר נועל רק את שני המודלים החינמיים כדי שלא יחויב כלום." },
   cohere: { type: "נדרש מפתח · חינם עד מגבלת קצב", hint: "Command A Translate, מודל ייעודי לתרגום עם תמיכה בעברית. חינמי עד מגבלת הקצב של המפתח לפי תיעוד Cohere; מפתח ניסיון חינמי מוגבל בדרך כלל בכ־20 בקשות לדקה ובכ־1,000 קריאות בחודש (המספר המדויק תלוי בחשבון). צור מפתח ניסיון חינמי בלי להפעיל חיוב." },
   classic: { type: "בדיקת דוגמה בלבד", hint: CLASSIC_PROJECT_PAUSED },
   local: { type: "מקומי · ללא מפתח", hint: "הכתוביות לא נשלחות לספק. בדיקת מודל יכולה להכין חבילת שפה בדפדפן תומך." },
 };
-const credentialFieldIds = Object.freeze({ modelscope: "setModelScopeKey", pollinations: "setPollinationsKey", openrouter: "setOpenRouterKey", gemini: "setGeminiKey", groq: "setGroqKey", cohere: "setCohereKey", alibaba: "setAlibabaKey", requesty: "setRequestyKey", ovh: "setOvhKey" });
+const credentialFieldIds = Object.freeze({ modelscope: "setModelScopeKey", pollinations: "setPollinationsKey", openrouter: "setOpenRouterKey", gemini: "setGeminiKey", groq: "setGroqKey", cohere: "setCohereKey", alibaba: "setAlibabaKey", requesty: "setRequestyKey", zai: "setZaiKey", ovh: "setOvhKey" });
 const credentialInput = (provider) => Object.hasOwn(credentialFieldIds, provider) ? $(credentialFieldIds[provider]) : null;
 function focusProviderAccess(provider) {
   if (!Object.hasOwn(PROVIDER_ACCESS, provider)) return;
@@ -2259,7 +2260,7 @@ function syncProviderAccess(provider, settings = loadAiSettings()) {
     ? "אני מבין שמפתח OVHcloud אישי מחויב לפי טוקנים (או קרדיט ניסיון), ומאשר להשתמש בו."
     : "בדקתי שהמפתח שייך למסלול חינמי ללא חיוב פעיל.";
   $("btnSaveSettings").textContent = direct ? (saved ? "החלף מפתח שמור" : "שמור מפתח בדפדפן") : "הוסף מפתח";
-  if (input) input.placeholder = saved ? (direct ? "הדבק מפתח חלופי" : "הדבק מפתח נוסף להוספה") : ({ modelscope: "הדבק Access Token", pollinations: "הדבק מפתח sk_…", openrouter: "הדבק מפתח sk-or-v1-…", gemini: "הדבק מפתח Google AI Studio", groq: "הדבק מפתח gsk_…", cohere: "הדבק מפתח Cohere", alibaba: "הדבק מפתח Alibaba (Singapore)", requesty: "הדבק מפתח Requesty", ovh: "הדבק מפתח OVHcloud" })[provider];
+  if (input) input.placeholder = saved ? (direct ? "הדבק מפתח חלופי" : "הדבק מפתח נוסף להוספה") : ({ modelscope: "הדבק Access Token", pollinations: "הדבק מפתח sk_…", openrouter: "הדבק מפתח sk-or-v1-…", gemini: "הדבק מפתח Google AI Studio", groq: "הדבק מפתח gsk_…", cohere: "הדבק מפתח Cohere", alibaba: "הדבק מפתח Alibaba (Singapore)", requesty: "הדבק מפתח Requesty", zai: "הדבק מפתח Z.AI", ovh: "הדבק מפתח OVHcloud" })[provider];
   renderCredentialList(provider, settings);
   $("aiAccessBadge").textContent = direct ? (saved ? "מפתח שמור בדפדפן" : info.type)
     : input ? (saved ? (count === 1 ? "מפתח אחד שמור" : `נשמרו ${count} מפתחות`) : "לא שמור מפתח") : info.type;
@@ -6320,7 +6321,7 @@ function bindEvents() {
     $("aiCatalogStatus").textContent = "";
     clearCredentialDrafts();
     $(QUICK_MODEL.search).value = "";
-    syncQuickAi(saveAiSettings({ provider: $("aiProviderQuick").value }));
+    syncQuickAi(saveAiSettings({ provider: $("aiProviderQuick").value, stickyRoute: null })); // manual change ends sticky route
   };
   const clearCredentialDrafts = () => {
     $("aiDirectFreeConfirm").checked = false;
@@ -6420,7 +6421,7 @@ function bindEvents() {
         if (isTabKeyProvider(provider)) {
           if (!AI_MODELS[provider].includes(candidate.model)) return;
         } else validateAiConfig({ ...candidate, key: provider === "pollinations" ? "sk_not_a_request" : provider === "modelscope" ? "not-a-request" : provider === "openrouter" ? "sk-or-v1-not-a-request" : "" });
-        saveAiSettings({ provider, [`${provider}Model`]: model });
+        saveAiSettings({ provider, [`${provider}Model`]: model, stickyRoute: settings.stickyRoute?.provider === provider && settings.stickyRoute?.model === model ? settings.stickyRoute : null });
       } catch { /* Keep the last valid selection in stored settings. */ }
     }
     renderChainPreview();
@@ -7494,9 +7495,9 @@ function bindEvents() {
         if (!canReplace() || !current()) throw new Error('העבודה השתנתה לפני השחזור. דבר לא שוחזר.');
         // Use a downloadable copy of the pre-restore work; it contains no keys and is never synced.
         const {ai,ass} = prefs;
-        const safeAi = Object.fromEntries(['provider','autoFallback','rankedMode','modelOrder','localLast',...AI_CLOUD_PROVIDERS.map(p => `${p}Model`)].map(k => [k,ai[k]]));
+        const safeAi = Object.fromEntries(['provider','autoFallback','rankedMode','modelOrder','localLast','stickyRoute',...AI_CLOUD_PROVIDERS.map(p => `${p}Model`)].map(k => [k,ai[k]]));
         const recovery = JSON.stringify(buildFullBackup({project:projectBackupObject(buildSessionSnapshot()),
-          archives, settings:{ai:safeAi,ass,player:mediaControls.soundPreferences(),export:exportOptions(),playbackRate:prefs.playbackRate}, previewFontsBase64:encodeBackupFonts(localAssFonts).data, sealedKeys:null, appVersion:"1.8.61"}));
+          archives, settings:{ai:safeAi,ass,player:mediaControls.soundPreferences(),export:exportOptions(),playbackRate:prefs.playbackRate}, previewFontsBase64:encodeBackupFonts(localAssFonts).data, sealedKeys:null, appVersion:"1.8.62"}));
         assertNoPlainSecrets(recovery, knownSecrets());
         if (archives.length > 60 || new Blob([recovery]).size > SITE_BACKUP_LIMIT) throw new Error('עותק הבטיחות המקומי גדול מדי. לא בוצע שחזור.');
         clearTimeout(saveTimer);
