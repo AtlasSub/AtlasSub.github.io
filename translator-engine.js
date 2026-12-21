@@ -1501,13 +1501,15 @@ const V1813_AI_CUSTOM_INSTRUCTIONS = V187_AI_CUSTOM_INSTRUCTIONS
     "Track the speaker, the addressee and referenced characters separately. Inflect for each role's evidenced gender and number. Use neutral phrasing where the evidence is unclear. Put facts about specific characters in the project glossary instead of inferring them from names.");
 // 1.8.14: the shared default must not carry another project's cast. Show-specific
 // names and spellings belong in the project glossary, never in the default text.
-export const DEFAULT_AI_CUSTOM_INSTRUCTIONS = V1813_AI_CUSTOM_INSTRUCTIONS
+const V1858_AI_CUSTOM_INSTRUCTIONS = V1813_AI_CUSTOM_INSTRUCTIONS
   .replace("Track the speaker, the addressee and referenced characters separately. Inflect for each role's evidenced gender and number. Use neutral phrasing where the evidence is unclear. Put facts about specific characters in the project glossary instead of inferring them from names.",
     "Track the speaker, the addressee and referenced characters separately. Inflect for each role's evidenced gender and number. When the evidence does not resolve a role's gender or number, prefer natural Hebrew wording that avoids asserting it over guessing. Put facts about specific characters in the project glossary instead of inferring them from names; a name or honorific alone is not evidence of gender or number.")
   .replace("For the relevant names and senses: Mom/Mother = אמא, Masato = מאסאטו, Mamako = מאמאקו, Medhi = מדהי, Wise = ווייז; salesman = סוכן מכירות; traveling merchant = סוחר נוסע or סוכן נוסע; RPG party = קבוצה or פארטי, never מפלגה; skill = יכולת and buff = באף. Use the project glossary where it resolves the context.",
     "Choose one Hebrew spelling per name or recurring term and keep it across the whole project; the project glossary wins wherever it gives a spelling. Never replace a name that appears in the source line with a different name, and never bring in a name from these instructions, the glossary or the context when the source line does not contain it.");
+export const DEFAULT_AI_CUSTOM_INSTRUCTIONS = V1858_AI_CUSTOM_INSTRUCTIONS
+  + "\n\nPunctuation fidelity is absolute: never add quotation marks, apostrophe runs ('' or ), parentheses or any punctuation that is not in the source line; a question keeps exactly one ?, an exclamation keeps its force without doubling (!! or ??), trailing off is …, and no space before punctuation. Before returning each line, silently re-check it: addressee/speaker/referenced gender, name spelling and honorifics, numbers, negation, and that the Hebrew means exactly this source line and no other.";
 export const LEGACY_AI_INSTRUCTIONS = Object.freeze([V183_AI_DEFAULT, V187_AI_CUSTOM_INSTRUCTIONS,
-  V187_AI_CUSTOM_INSTRUCTIONS.replace(ENGLISH_LYRIC_RULE, OLD_ENGLISH_LYRIC_RULE), V1813_AI_CUSTOM_INSTRUCTIONS]);
+  V187_AI_CUSTOM_INSTRUCTIONS.replace(ENGLISH_LYRIC_RULE, OLD_ENGLISH_LYRIC_RULE), V1813_AI_CUSTOM_INSTRUCTIONS, V1858_AI_CUSTOM_INSTRUCTIONS]);
 // A saved default moves to the current default; text the user edited stays untouched.
 export function migrateAiInstructions(value) {
   return value == null || LEGACY_AI_INSTRUCTIONS.includes(value) ? DEFAULT_AI_CUSTOM_INSTRUCTIONS : value;
@@ -2248,6 +2250,11 @@ export function qaCheckLine({ en = "", he = "", dur = 0, bible = null, speaker =
     if (/[א-ת]{2,}ים[״"']?-[א-ת]/.test(dst)) add("name", "error", "שם זר עם מקף לא מקבל סיומת רבים עברית (ים); תעתק חלק־חלק, למשל מאקן-קי ולא מאקנים-קי");
   }
   if (!/["“”«»]/.test(src) && /[״"“”«»]/.test(dst)) add("punctuation", "error", "נוספו מרכאות בתרגום שאינן במקור");
+  if (/'{2,}|׳{2,}|''/.test(dst)) add("punctuation", "error", "רצף גרשיים מיותר בתרגום ('' / )");
+  if (!/[()]/.test(src) && /[()]/.test(dst)) add("punctuation", "error", "נוספו סוגריים בתרגום שאינם במקור");
+  if (/\?{2,}|!{2,}|\?!|!\?/.test(dst) && !/\?!|!\?/.test(src)) add("punctuation", "error", "סימן שאלה/קריאה כפול בתרגום");
+  if (/\?!|!\?/.test(src) && !/\?/.test(dst)) add("punctuation", "error", "במקור שאלה עם קריאה ובתרגום אין סימן שאלה");
+  if (!/!/.test(src) && /!/.test(dst) && !/\?/.test(src)) add("punctuation", "uncertain", "נוסף סימן קריאה שלא היה במקור");
   for (const m of src.matchAll(/\b[A-Z][a-z]+-(sama|san|chan|kun|senpai|sensei|dono|tan)\b/g)) {
     const hon = {sama:"סאמה",san:"סאן",chan:"צ'אן",kun:"קון",senpai:"סנפאי",sensei:"סנסיי",dono:"דונו",tan:"טאן"}[m[1].toLowerCase()];
     if (hon && !dst.includes("-" + hon)) add("name", "error", `כינוי הכבוד -${m[1]} מהמקור נשמט; חייב להופיע כ-${hon} צמוד לשם במקף`);
@@ -2349,6 +2356,10 @@ export function qaAutoFixLine({ en = "", he = "", bible = null, speaker = "", ad
   const enLower = src.toLowerCase();
   // Punctuation fidelity (1.8.54): no added quotation marks vs source.
   if (!/["“”«»]/.test(src)) dst = dst.replace(/[״"“”«»]/g, "");
+  dst = dst.replace(/'{2,}/g, "").replace(/׳{2,}/g, "");
+  if (!/[()]/.test(src)) dst = dst.replace(/[()]/g, "").replace(/\s{2,}/g, " ").trim();
+  if (!/\?!|!\?/.test(src)) dst = dst.replace(/\?{2,}/g, "?").replace(/!{2,}/g, "!").replace(/\?!|!\?/g, "?");
+  if (/\?!/.test(src) && !/\?/.test(dst)) dst = dst.replace(/!*\s*$/, "?!");
   // Honorific preservation (1.8.54): -sama/-san/-chan/-kun/-senpai/-sensei
   // in source must appear attached with hyphen in Hebrew; auto-append.
   const HON = {sama:"סאמה",san:"סאן",chan:"צ'אן",kun:"קון",senpai:"סנפאי",sensei:"סנסיי",dono:"דונו",tan:"טאן"};

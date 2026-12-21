@@ -1,6 +1,6 @@
 {
-  "name": "Meir SubStudio — סטודיו כתוביות AI",
-  "short_name": "SubStudio",
+  "name": "AtlasSub — סטודיו כתוביות AI",
+  "short_name": "AtlasSub",
   "start_url": "./",
   "display": "standalone",
   "background_color": "#090d16",

@@ -5,16 +5,16 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net https://accounts.google.com/gsi/client https://apis.google.com 'wasm-unsafe-eval'; connect-src 'self' https://api-inference.modelscope.cn https://openrouter.ai https://generativelanguage.googleapis.com https://api.groq.com https://api.cohere.com https://dashscope-intl.aliyuncs.com https://router.requesty.ai https://gen.pollinations.ai https://text.pollinations.ai https://oai.endpoints.kepler.ai.cloud.ovh.net https://catalog.endpoints.ai.ovh.net https://cdn.jsdelivr.net https://accounts.google.com/gsi/ https://openidconnect.googleapis.com/v1/userinfo https://www.googleapis.com/drive/v3/ https://www.googleapis.com/upload/drive/v3/ https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firestore.googleapis.com; frame-src https://accounts.google.com/gsi/ https://meir-substudio.firebaseapp.com/__/auth/ https://atlassub-7ca3b.firebaseapp.com/__/auth/; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: blob: https://fonts.gstatic.com; img-src 'self' data: blob: https://*.googleusercontent.com; media-src 'self' blob:; worker-src 'self' blob:; base-uri 'none'; form-action 'none'; object-src 'none'" />
   <meta name="theme-color" content="#090d16" />
-  <meta name="description" content="Meir SubStudio — סטודיו מקצועי לתרגום, עריכה, עיצוב ואיחוד כתוביות לסרטים וסדרות מאנגלית לעברית תקנית." />
+  <meta name="description" content="AtlasSub — סטודיו מקצועי לתרגום, עריכה, עיצוב ואיחוד כתוביות לסרטים וסדרות מאנגלית לעברית תקנית." />
   <meta name="author" content="מאיר חדד (Meir Hadad)" />
-  <title>Meir SubStudio — סטודיו כתוביות AI</title>
+  <title>AtlasSub — סטודיו כתוביות AI</title>
   <link rel="manifest" href="./manifest.json" />
   <link rel="icon" type="image/svg+xml" href="./icon.svg" />
   <link rel="apple-touch-icon" href="./icon.svg" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Assistant:wght@400;600;700;800&family=Heebo:wght@400;600;700;800;900&family=Rubik:ital,wght@0,400;0,600;0,800;1,400;1,700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=1.8.58" />
+  <link rel="stylesheet" href="./styles.css?v=1.8.59" />
 </head>
 <body>
   <!-- פס טעינה עליון -->
@@ -25,7 +25,7 @@
     <div class="header-brand">
       <div class="brand-badge" aria-hidden="true"><img class="brand-icon" src="./icon.svg" alt="" /></div>
       <div class="brand-meta">
-        <span class="brand-title" dir="ltr">MEIR SUBSTUDIO</span>
+        <span class="brand-title" dir="ltr">AtlasSub</span>
         <span id="projectStatusSub" class="brand-sub" dir="auto">גרור סרטון (גם 4GB+) וקובץ כתוביות (SRT / ASS / VTT)</span>
       </div>
     </div>
@@ -75,7 +75,7 @@
               <div class="account-identity">
                 <span class="account-connected" id="fbSignedLabel">מחובר</span>
                 <bdi id="fbAccount"></bdi>
-                <span class="account-admin-badge" id="fbAdminBadge" hidden>מנהל SubStudio</span>
+                <span class="account-admin-badge" id="fbAdminBadge" hidden>מנהל AtlasSub</span>
               </div>
               <p class="small-note fb-uid-row"><span>מזהה חשבון (UID):</span> <bdi id="fbUid" dir="ltr"></bdi>
                 <button id="fbCopyUid" type="button" class="btn btn-xs btn-glass">העתק UID</button>
@@ -99,7 +99,7 @@
             <p id="fbLast" class="small-note muted"></p>
             <button id="fbRecovery" type="button" class="btn btn-xs btn-glass" hidden>הורד את עותק הבטיחות מלפני השחזור</button>
             <details id="fbAdminBox" class="full-backup-box" hidden>
-              <summary>ניהול SubStudio</summary>
+              <summary>ניהול AtlasSub</summary>
               <p class="small-note muted">ניהול הגישה לגיבוי ועריכת תבנית מוצעת. אין כאן גישה לכתוביות, פרויקטים או גיבויים של אחרים.</p>
               <p id="fbAdminStatus" class="qa-notice" role="status"></p>
               <div class="btn-row">
@@ -579,7 +579,7 @@
     <div class="modal-box glass modal-lg ai-workspace">
       <div class="modal-header ai-workspace-head">
         <div><h3 id="aiModalTitle">תרגום AI לעברית</h3><p class="small-note muted">אשר ספקים להרצה הזו, ואז התחל או המשך מהשורות החסרות.</p></div>
-        <span class="ai-free-pill" role="note">חינם בלבד · 1.8.58</span>
+        <span class="ai-free-pill" role="note">חינם בלבד · 1.8.59</span>
         <button type="button" class="icon-btn" aria-label="סגור חלון תרגום AI" data-close-modal="aiTranslateModal">✕</button>
       </div>
       <div id="aiWorkspaceBody" class="modal-body ai-workspace-body">
@@ -747,7 +747,7 @@
         </section>
         <section class="ai-engine-panel" aria-labelledby="aiManualTitle">
           <div class="ai-section-head">
-            <h4 id="aiManualTitle">תרגום ידני מחוץ ל-SubStudio</h4>
+            <h4 id="aiManualTitle">תרגום ידני מחוץ ל-AtlasSub</h4>
             <p id="aiManualHelp" class="small-note muted">הקישורים נפתחים בכרטיסייה חדשה. העתק את טקסט הכתוביות והדבק אותו בעצמך בשירות שבחרת. הלחיצה לא מעתיקה ולא שולחת כתוביות או מפתחות. Muse עשוי לדרוש כניסה לחשבון Meta, וזמינותו תלויה באזור.</p>
           </div>
           <div class="btn-row">
@@ -1153,7 +1153,7 @@
             <button type="button" id="btnSettingsAccount" class="btn btn-sm btn-glass" aria-haspopup="dialog" aria-controls="accountDialog">פתח את מסך החשבון</button>
           </div>
           <details id="fbSharedBox" class="full-backup-box" hidden>
-            <summary>תבנית הגדרות מוצעת של SubStudio</summary>
+            <summary>תבנית הגדרות מוצעת של AtlasSub</summary>
             <p class="small-note muted">אפשר לבדוק ולהחיל בלי להתחבר. שום דבר לא משתנה לפני אישור.</p>
             <div class="btn-row">
               <button id="fbSharedCheck" type="button" class="btn btn-xs btn-glass">בדוק תבנית מוצעת</button>
@@ -1244,6 +1244,6 @@
   <!-- התראות צפות -->
   <div id="toastContainer" class="toast-container"></div>
 
-  <script type="module" src="./app.js?v=1.8.58"></script>
+  <script type="module" src="./app.js?v=1.8.59"></script>
 </body>
 </html>
