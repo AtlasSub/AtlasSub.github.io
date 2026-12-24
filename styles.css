@@ -1547,3 +1547,22 @@ button.qa-stat:hover { background: rgba(99,102,241,.30); }
   background: transparent;
   padding: 0;
 }
+
+/* 1.9.0: highlight ONLY percentage values for instant scanning */
+.pct-pill {
+  display: inline-block;
+  padding: 0 6px;
+  margin-inline: 1px;
+  border-radius: 6px;
+  font-weight: 800;
+  font-size: 1.04em;
+  font-variant-numeric: tabular-nums;
+  background: rgba(250, 204, 21, 0.22);
+  border: 1px solid rgba(250, 204, 21, 0.55);
+  color: #fef08a;
+}
+.pct-pill.is-full {
+  background: rgba(34, 197, 94, 0.24);
+  border: 1px solid rgba(74, 222, 128, 0.6);
+  color: #bbf7d0;
+}
