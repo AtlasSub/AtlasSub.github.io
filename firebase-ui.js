@@ -44,15 +44,24 @@ export function bindFirebaseUi({providers, capture, canConnect, canReplace, appl
     current:() => account && controller ? {account,signal:controller.signal} : null,
     credentials,applyShared:applySharedDefaults,notify:message => note(message)});
   function readSession() {
-    try { const s = JSON.parse(sessionStorage.getItem(SESSION_KEY)); return s?.project === config.projectId && validAccount(s.account) ? s : null; }
-    catch { return null; }
+    try {
+      const raw = localStorage.getItem(SESSION_KEY) || sessionStorage.getItem(SESSION_KEY);
+      const s = JSON.parse(raw);
+      return s?.project === config.projectId && validAccount(s.account) ? s : null;
+    } catch { return null; }
   }
   function saveSession() {
     try {
-      if (!account) sessionStorage.removeItem(SESSION_KEY);
-      else sessionStorage.setItem(SESSION_KEY, JSON.stringify({project:config.projectId,account,
-        continue:enabled, base:head?.digest || '', attempted, provider}));
-    } catch { /* Backup works while the page is open even if session persistence is disabled. */ }
+      if (!account) {
+        localStorage.removeItem(SESSION_KEY);
+        sessionStorage.removeItem(SESSION_KEY);
+      } else {
+        const data = JSON.stringify({project:config.projectId,account,
+          continue:enabled, base:head?.digest || '', attempted, provider});
+        localStorage.setItem(SESSION_KEY, data);
+        sessionStorage.removeItem(SESSION_KEY);
+      }
+    } catch { /* Backup works while the page is open even if browser persistence is disabled. */ }
   }
   const markPending = () => { try { localStorage.setItem(PENDING_KEY, JSON.stringify({ns:namespace(), at:Date.now()})); } catch {} };
   const clearPending = () => { try { localStorage.removeItem(PENDING_KEY); } catch {} };
