@@ -1211,7 +1211,7 @@ button.qa-stat:hover { background: rgba(99,102,241,.30); }
 }
 .ai-bg-fill { transition: none; }
 .ai-video-status { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: min(92%, 560px); font-variant-numeric: tabular-nums; }
-.qa-live-detail, #qaReviewStatus { max-height: 4.8em; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; font-variant-numeric: tabular-nums; }
+#qaReviewStatus { max-height: 4.8em; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; font-variant-numeric: tabular-nums; }
 #syncIndicator { display: inline-block; min-width: 9.5em; text-align: center; white-space: nowrap; font-variant-numeric: tabular-nums; }
 @media (max-width: 560px) { #aiBgStatus { width: auto; } #aiBgStatus .ai-bg-main { flex-basis: auto; } }
 
@@ -1242,3 +1242,107 @@ button.qa-stat:hover { background: rgba(99,102,241,.30); }
   background-size: 220% 100%;
   animation: aiBgShimmer 2.4s linear infinite;
 }
+
+/* 1.8.79: unified top QA status deck, zero flex-squish/clipping, self-heal card */
+#aiWorkspaceBody > * { flex-shrink: 0; }
+.ai-qa-deck {
+  display: grid;
+  gap: 8px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: rgba(19, 29, 49, 0.86);
+  border: 1px solid rgba(99, 102, 241, 0.35);
+}
+.ai-qa-deck .ai-qa-row { margin: 0; }
+.ai-qa-deck .qa-live-detail,
+#qaLiveDetail {
+  display: block;
+  max-height: none;
+  overflow: visible;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.55;
+  padding: 9px 12px;
+  margin: 0;
+  background: rgba(15, 23, 42, 0.82);
+  border: 1px solid rgba(125, 211, 252, 0.35);
+  border-radius: 10px;
+  color: #e2e8f0;
+  font-variant-numeric: tabular-nums;
+}
+#qaLiveDetail.hidden, #aiQaReport.hidden, #modelProvenance.hidden, #aiSelfHealBox.hidden { display: none; }
+.ai-deck-notice:empty { display: none; }
+.ai-qa-meta-details > p, .ai-qa-meta-details > #modelProvenance {
+  margin: 6px 0 0;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.ai-self-heal {
+  display: grid;
+  gap: 5px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: rgba(120, 53, 15, 0.28);
+  border: 1px solid rgba(251, 191, 36, 0.55);
+  color: #fef3c7;
+}
+.ai-self-heal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.ai-self-heal p { margin: 0; line-height: 1.5; }
+
+/* 1.8.82: unmistakably distinct hues per phase (zero similar colors) */
+#topActivityBar[data-phase="translate"],
+#aiProgressBox[data-phase="translate"] .progress-fill,
+#aiBgStatus[data-phase="translate"] .ai-bg-fill {
+  background: linear-gradient(90deg, #1d4ed8 0%, #3b82f6 45%, #93c5fd 55%, #1d4ed8 100%);
+  background-size: 220% 100%;
+  animation: aiBgShimmer 2s linear infinite;
+}
+#topActivityBar[data-phase="qa-code"],
+#aiProgressBox[data-phase="qa-code"] .progress-fill,
+#aiBgStatus[data-phase="qa-code"] .ai-bg-fill {
+  background: linear-gradient(90deg, #6d28d9 0%, #a855f7 45%, #d8b4fe 55%, #6d28d9 100%);
+  background-size: 220% 100%;
+  animation: aiBgShimmer 1.8s linear infinite;
+}
+#topActivityBar[data-phase="qa-ai"],
+#aiProgressBox[data-phase="qa-ai"] .progress-fill,
+#aiBgStatus[data-phase="qa-ai"] .ai-bg-fill {
+  background: linear-gradient(90deg, #be185d 0%, #ec4899 45%, #f9a8d4 55%, #be185d 100%);
+  background-size: 220% 100%;
+  animation: aiBgShimmer 2s linear infinite;
+}
+#topActivityBar[data-phase="qa-adjudicate"],
+#aiProgressBox[data-phase="qa-adjudicate"] .progress-fill,
+#aiBgStatus[data-phase="qa-adjudicate"] .ai-bg-fill {
+  background: linear-gradient(90deg, #b91c1c 0%, #f43f5e 45%, #fda4af 55%, #b91c1c 100%);
+  background-size: 220% 100%;
+  animation: aiBgShimmer 2s linear infinite;
+}
+#topActivityBar[data-phase="waiting"],
+#topActivityBar[data-phase="slow"],
+#aiProgressBox[data-phase="waiting"] .progress-fill,
+#aiProgressBox[data-phase="slow"] .progress-fill,
+#aiBgStatus[data-phase="waiting"] .ai-bg-fill,
+#aiBgStatus[data-phase="slow"] .ai-bg-fill {
+  background: linear-gradient(90deg, #ca8a04 0%, #facc15 45%, #fef08a 55%, #ca8a04 100%);
+  background-size: 220% 100%;
+  animation: aiBgShimmer 2.6s linear infinite;
+}
+#topActivityBar[data-phase="done"],
+#aiProgressBox[data-phase="done"] .progress-fill,
+#aiBgStatus[data-phase="done"] .ai-bg-fill {
+  background: #22c55e;
+  animation: none;
+}
+#aiBgStatus[data-phase="translate"] .ai-bg-dot { background: #3b82f6; box-shadow: 0 0 8px rgba(59,130,246,0.75); }
+#aiBgStatus[data-phase="qa-code"] .ai-bg-dot { background: #a855f7; box-shadow: 0 0 8px rgba(168,85,247,0.75); }
+#aiBgStatus[data-phase="qa-ai"] .ai-bg-dot { background: #ec4899; box-shadow: 0 0 8px rgba(236,72,153,0.75); }
+#aiBgStatus[data-phase="qa-adjudicate"] .ai-bg-dot { background: #f43f5e; box-shadow: 0 0 8px rgba(244,63,94,0.75); }
+#aiBgStatus[data-phase="waiting"] .ai-bg-dot,
+#aiBgStatus[data-phase="slow"] .ai-bg-dot { background: #facc15; box-shadow: 0 0 8px rgba(250,204,21,0.75); }
+#aiBgStatus[data-phase="done"] .ai-bg-dot { background: #22c55e; animation: none; }

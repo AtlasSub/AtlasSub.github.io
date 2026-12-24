@@ -14,7 +14,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Assistant:wght@400;600;700;800&family=Heebo:wght@400;600;700;800;900&family=Rubik:ital,wght@0,400;0,600;0,800;1,400;1,700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=1.8.77" />
+  <link rel="stylesheet" href="./styles.css?v=1.8.82" />
 </head>
 <body>
   <!-- פס טעינה עליון -->
@@ -580,7 +580,7 @@
     <div class="modal-box glass modal-lg ai-workspace">
       <div class="modal-header ai-workspace-head">
         <img class="site-icon" src="./icon.svg" alt="" aria-hidden="true" /><div class="modal-title-body"><h3 id="aiModalTitle">תרגום AI לעברית</h3><p class="small-note muted">אשר ספקים להרצה הזו, ואז התחל או המשך מהשורות החסרות.</p></div>
-        <span class="ai-free-pill" role="note">חינם בלבד · 1.8.77</span>
+        <span class="ai-free-pill" role="note">חינם בלבד · 1.8.82</span>
         <button type="button" class="icon-btn" aria-label="סגור חלון תרגום AI" data-close-modal="aiTranslateModal">✕</button>
       </div>
       <div id="aiWorkspaceBody" class="modal-body ai-workspace-body">
@@ -594,6 +594,39 @@
           <p id="fbAiStatus" class="small-note muted" hidden></p>
           <details id="aiFallbackDetails" class="hidden"><summary class="small-note">מה נוסה ומה דולג</summary><ul id="aiFallbackList" class="fallback-list"></ul></details>
         </div>
+        <section id="aiSelfHealBox" class="ai-self-heal hidden" role="alert" aria-live="polite">
+          <div class="ai-self-heal-head">
+            <strong id="aiSelfHealTitle">אבחון ותיקון אוטומטי</strong>
+            <button type="button" id="btnAiSelfHealDismiss" class="btn btn-xs btn-glass" aria-label="סגור הודעת אבחון">✕</button>
+          </div>
+          <p id="aiSelfHealBody" class="small-note"></p>
+          <p id="aiSelfHealAction" class="small-note muted"></p>
+        </section>
+        <section id="aiQaStatusDeck" class="ai-qa-deck" aria-label="בקרת איכות AI ומעקב חי">
+          <div class="btn-row ai-qa-row">
+            <button type="button" id="btnAiQaReview" class="btn btn-sm btn-primary">🔍 בקרת איכות AI · זכר/נקבה ופיסוק</button>
+            <button type="button" id="btnAiQaNextModel" class="btn btn-sm btn-glass hidden" title="מדלג על מודל בקרת האיכות הנוכחי ועובר למודל החזק והמתאים הבא">⏭ עבור למודל QA הבא החזק</button>
+            <button type="button" id="btnAiQaResetSkips" class="btn btn-xs btn-glass hidden" title="מחזיר את כל מודלי בקרת האיכות שדילגת עליהם">↺ החזר מודלים שדולגו</button>
+            <span class="small-note muted">בודק מהר את כל השורות המתורגמות ומתקן אוטומטית. עובד גם באמצע פרויקט.</span>
+          </div>
+          <p id="qaLiveDetail" class="small-note qa-live-detail hidden" role="status"></p>
+          <div id="aiQaReport" class="small-note ai-qa-report hidden" role="status"></div>
+          <p id="aiBatchNotice" class="small-note ai-deck-notice" role="status"></p>
+          <div id="aiStopActions" class="hidden" role="group" aria-label="פעולות אחרי עצירת תרגום"></div>
+          <p id="aiPanelNotice" class="small-note ai-deck-notice" role="status"></p>
+          <details class="ai-route-details ai-qa-meta-details">
+            <summary class="small-note">סדר מודלי בקרת איכות ופירוט מי תרגם מה</summary>
+            <p class="small-note muted">סדר מודלי בקרת איכות (החזק ביותר ראשון): Gemini Helium / 4 Hydrogen / 3.8 Flash / 3.6 Flash ← Qwen4 Max / 3.8 Max ← Qwen3.5-397B ← GLM-5.3 ← Nemotron 3 Ultra ← GPT-Luna ← Mistral Large ← GLM-5.2 ← DeepSeek ← Kimi ← ואז השאר. בקרת האיכות נעולה למודלים החזקים בלבד ולעולם אינה מתפשרת על מודל חלש; אם כל המודלים החזקים ללא מכסה, השורות נשמרות בתור עד שיתפנה מודל חזק.</p>
+            <div id="modelProvenance" class="small-note hidden" role="status"></div>
+          </details>
+        </section>
+        <section id="aiPrimaryAction" class="ai-primary-action" aria-label="הפעולה הבאה">
+          <div>
+            <strong id="aiPrimaryTitle">מוכן לתרגום</strong>
+            <p id="aiPrimaryText" class="small-note muted" role="status"></p>
+          </div>
+          <button type="button" id="btnAiPrimaryAction" class="btn btn-primary ai-primary-btn">התחל תרגום</button>
+        </section>
         <section class="ai-run-summary" aria-label="בחירת מסלול לתרגום מלא">
           <div class="ai-run-summary-main">
             <h4>תרגום מלא</h4>
@@ -617,24 +650,6 @@
           <div class="btn-row"><button type="button" id="btnAiRefreshQuotas" class="btn btn-sm btn-glass">↻ רענן מכסות וזמינות</button><span id="aiQuotaRefreshNote" class="small-note muted" role="status"></span><button type="button" id="btnAiQualityOrder" class="btn btn-sm btn-primary">סדר לפי איכות עברית · מהטוב ביותר והלאה</button></div>
           <p id="aiApprovalNote" class="small-note muted">לספק מאושר יישלחו שורות המקור החסרות, שורות סמוכות כהקשר, שם היצירה, המילון וההוראות, ודוגמאות רלוונטיות מתרגומים שכבר נשמרו. בדיקת דוגמה מוצלחת, למשל ב־OpenRouter, לא מבטיחה שיש מכסה לכל הקובץ; אם המכסה נגמרת באמצע, נעבור אוטומטית לספק המאושר הבא.</p>
         </section>
-        <section id="aiPrimaryAction" class="ai-primary-action" aria-label="הפעולה הבאה">
-          <div>
-            <strong id="aiPrimaryTitle">מוכן לתרגום</strong>
-            <p id="aiPrimaryText" class="small-note muted" role="status"></p>
-          </div>
-          <button type="button" id="btnAiPrimaryAction" class="btn btn-primary ai-primary-btn">התחל תרגום</button>
-        </section>
-        <div class="btn-row ai-qa-row">
-          <button type="button" id="btnAiQaReview" class="btn btn-sm btn-primary">🔍 בקרת איכות AI · זכר/נקבה ופיסוק</button>
-          <span class="small-note muted">בודק מהר את כל השורות המתורגמות ומתקן אוטומטית. עובד גם באמצע פרויקט.</span>
-        </div>
-        <p id="qaLiveDetail" class="small-note qa-live-detail hidden" role="status"></p>
-        <p class="small-note muted">סדר מודלי בקרת איכות (החזק ביותר ראשון): Gemini Helium / 4 Hydrogen / 3.8 Flash / 3.6 Flash ← Qwen4 Max / 3.8 Max ← Qwen3.5-397B ← GLM-5.3 ← Nemotron 3 Ultra ← GPT-Luna ← Mistral Large ← GLM-5.2 ← DeepSeek ← Kimi ← ואז השאר. מודל חלש בודק רק כשאין חזק זמין, ושורות שבדק מסומנות לבדיקה חוזרת במודל חזק.</p>
-        <div id="modelProvenance" class="small-note hidden" role="status"></div>
-        <div id="aiQaReport" class="small-note ai-qa-report hidden" role="status"></div>
-        <p id="aiBatchNotice" class="small-note" role="status"></p>
-        <div id="aiStopActions" class="hidden" role="group" aria-label="פעולות אחרי עצירת תרגום"></div>
-        <p id="aiPanelNotice" class="small-note" role="status"></p>
         <nav class="ai-workspace-nav" aria-label="הגדרות מתקדמות">
           <span class="small-note muted">הגדרות מתקדמות:</span>
           <button type="button" class="btn btn-xs btn-glass" data-ai-jump="aiEngineSection">ספק, מודל ומפתח</button>
@@ -1281,6 +1296,7 @@
     </div>
     <div class="ai-bg-actions">
       <button type="button" id="aiBgStatusOpen" class="btn btn-xs btn-glass">פרטים</button>
+      <button type="button" id="aiBgStatusNextQa" class="btn btn-xs btn-glass hidden" title="מדלג על מודל בקרת האיכות הנוכחי ועובר מיד למודל החזק והמתאים הבא">⏭ מודל QA הבא</button>
       <button type="button" id="aiBgStatusResume" class="btn btn-xs btn-primary hidden" title="ממשיך את ריצת התרגום שהופסקה, בלי לתרגם מחדש שורות שכבר נשמרו">▶ המשך תרגום</button>
       <button type="button" id="aiBgStatusStop" class="btn btn-xs btn-danger">⏹ עצור</button>
     </div>
@@ -1289,6 +1305,6 @@
   <!-- התראות צפות -->
   <div id="toastContainer" class="toast-container"></div>
 
-  <script type="module" src="./app.js?v=1.8.77"></script>
+  <script type="module" src="./app.js?v=1.8.82"></script>
 </body>
 </html>

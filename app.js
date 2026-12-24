@@ -2699,12 +2699,71 @@ function renderQaReport(report) {
   if (status) status.textContent = headline;
   return headline;
 }
+// Manual QA model skip state (1.8.78): lets the user jump immediately to
+// the next strongest QA model when the current top model hits quota or stalls.
+const qaSkippedRoutes = new Set();
+const qaActiveWorkers = new Map();
+let qaSkipCallback = null;
+
+function qaRouteKey(r) { return `${r.provider}:${r.model}`; }
+
+function syncQaSkipButtons() {
+  const runningQa = Boolean(qaReviewController || qaLive.active);
+  const c = bottomProgressCounts();
+  const hasQaNeed = runningQa || c.qaRemaining > 0;
+  const approved = currentApprovals(loadAiSettings(), getCurrentAiTranslateOpts());
+  const available = qaReviewRoutes(approved);
+  const canSkip = hasQaNeed && available.length > 1;
+  const bgNext = $("aiBgStatusNextQa");
+  const modalNext = $("btnAiQaNextModel");
+  const resetSkips = $("btnAiQaResetSkips");
+  if (bgNext) bgNext.classList.toggle("hidden", !canSkip);
+  if (modalNext) {
+    modalNext.classList.toggle("hidden", !canSkip);
+    if (canSkip) {
+      const next = available[1];
+      const nextLabel = aiModelLabel(resolveAiConfig(
+        { ...loadAiSettings(), [`${next.provider}Model`]: next.model }, next.provider));
+      modalNext.textContent = `⏭ עבור למודל הבא: ${nextLabel}`;
+    }
+  }
+  if (resetSkips) {
+    resetSkips.classList.toggle("hidden", qaSkippedRoutes.size === 0);
+    if (qaSkippedRoutes.size > 0)
+      resetSkips.textContent = `↺ החזר מודלים שדולגו (${qaSkippedRoutes.size})`;
+  }
+}
+
+function skipToNextStrongQaModel() {
+  if (qaSkipCallback) {
+    qaSkipCallback();
+    syncQaSkipButtons();
+    return;
+  }
+  const opts = getCurrentAiTranslateOpts();
+  const approved = currentApprovals(loadAiSettings(), opts);
+  const routes = qaReviewRoutes(approved);
+  if (routes.length <= 1) {
+    return showToast("אין מודל בקרת איכות חזק נוסף מאושר כרגע. אשר ספק נוסף כדי לדלג.", "info");
+  }
+  const current = routes[0];
+  const next = routes[1];
+  const curLabel = aiModelLabel(resolveAiConfig(
+    { ...loadAiSettings(), [`${current.provider}Model`]: current.model }, current.provider));
+  const nextLabel = aiModelLabel(resolveAiConfig(
+    { ...loadAiSettings(), [`${next.provider}Model`]: next.model }, next.provider));
+  qaSkippedRoutes.add(qaRouteKey(current));
+  syncQaSkipButtons();
+  showToast(`דילגת על ${curLabel} — מתחיל בקרת איכות עם ${nextLabel}.`, "info");
+  runQaButton();
+}
+
 // Review routes: approved providers only, strongest first, reviewer differs
 // from the translator when another approved route exists.
 function qaReviewRoutes(approvedProviders, translatorConfig = null) {
   const settings = loadAiSettings(), opts = getCurrentAiTranslateOpts();
   const plan = aiPlan(settings, { ...opts, autoFallback: true }, approvedProviders);
-  const steps = plan.filter((step) => !step.skipped && step.provider !== "local" && step.provider !== "classic");
+  const steps = plan.filter((step) => !step.skipped && step.provider !== "local" && step.provider !== "classic" && !qaSkippedRoutes.has(`${step.provider}:${step.model}`));
   // Adjudication/QA must not wait on one quota-blocked strong route (e.g.
   // OVH anonymous until 2027) while other strong approved routes exist:
   // add every QA-order route of an approved provider that is not
@@ -2712,7 +2771,7 @@ function qaReviewRoutes(approvedProviders, translatorConfig = null) {
   // user's translation order does not list that exact model (1.8.55).
   const have = new Set(steps.map((s) => `${s.provider}:${s.model}`));
   for (const want of QA_MODEL_ORDER) {
-    if (have.has(`${want.provider}:${want.model}`) || !approvedProviders.has(want.provider)) continue;
+    if (have.has(`${want.provider}:${want.model}`) || !approvedProviders.has(want.provider) || qaSkippedRoutes.has(`${want.provider}:${want.model}`)) continue;
     const planned = plan.find((x) => x.provider === want.provider && x.model === want.model);
     if (planned?.skipped) continue;
     try { validateAiConfig(resolveAiConfig({ ...settings, [`${want.provider}Model`]: want.model }, want.provider)); }
@@ -2731,6 +2790,8 @@ function qaReviewRoutes(approvedProviders, translatorConfig = null) {
   // OVH-anonymous 31s pacing must never stall QA when another route can
   // review (1.8.55): drop paced OVH routes if any non-paced route exists.
   if (sorted.some((s) => !ovhAnon(s))) sorted = sorted.filter((s) => !ovhAnon(s));
+  // Strict QA policy (1.8.81): NEVER let a weak/low-tier model run QA.
+  sorted = sorted.filter((s) => isStrongQaDecisionModel(s.provider, s.model));
   if (!translatorConfig) return sorted;
   // Strongest QA model first (1.8.54): prefer a different reviewer only
   // when it is not weaker than the translator's tier; never drop from a
@@ -2830,7 +2891,7 @@ async function runQaReview(entries, { approvedProviders, translatorConfig = null
   qaLiveStart(todo.length, report);
   qaLive.totalAll = report.totalTranslated; qaLive.excluded = report.excludedAlreadyChecked;
   qaLive.codeTotal = report.codeChecked; qaLive.codeDone = report.codeChecked;
-  qaLiveEvent(`🔍 בקרת איכות התחילה: ${todo.length} שורות לבדיקת AI · בדיקת קוד על ${report.codeChecked} שורות תיקנה ${report.codeFixed} מיד · תיקונים והכרעות רק במודלי QA החזקים ביותר; מודל חלש רק מסמן זמנית · סדר מודלי QA: ${report.qaRoutes.slice(0, 5).join(" ← ") || "אין מסלול מאושר"}`);
+  qaLiveEvent(`🔍 בקרת איכות התחילה: ${todo.length} שורות לבדיקת AI · בדיקת קוד על ${report.codeChecked} שורות תיקנה ${report.codeFixed} מיד · נעול למודלי QA החזקים ביותר בלבד (ללא פשרות וללא מודלים חלשים) · סדר מודלי QA: ${report.qaRoutes.slice(0, 5).join(" ← ") || "אין מסלול מאושר"}`);
   const queue = [...todo];
   const inFlight = new Set();
   // Problems are NOT dumped on the user: rejected corrections, reviewer
@@ -3004,9 +3065,35 @@ async function runQaReview(entries, { approvedProviders, translatorConfig = null
   const qaBatchLadder = [20, 10, 5, 3, 1];
   const routeBatchSize = new Map();
   const routeFailures = [];
+  qaActiveWorkers.clear();
+  qaSkipCallback = () => {
+    const alive = routes.filter((r) => !deadRoutes.has(qaRouteKey(r)) && !qaSkippedRoutes.has(qaRouteKey(r)));
+    if (alive.length <= 1) {
+      showToast("אין מודל בקרת איכות חזק נוסף מאושר כרגע.", "info");
+      return;
+    }
+    const targetRoute = alive[0];
+    const targetKey = qaRouteKey(targetRoute);
+    const nextRoute = alive[1];
+    const curLabel = aiModelLabel(resolveAiConfig(
+      { ...loadAiSettings(), [`${targetRoute.provider}Model`]: targetRoute.model }, targetRoute.provider));
+    const nextLabel = aiModelLabel(resolveAiConfig(
+      { ...loadAiSettings(), [`${nextRoute.provider}Model`]: nextRoute.model }, nextRoute.provider));
+    qaSkippedRoutes.add(targetKey);
+    deadRoutes.add(targetKey);
+    for (const w of qaActiveWorkers.values()) {
+      if (w.routeId === targetKey) {
+        w.skippedByUser = true;
+        try { w.reqCtrl.abort(); } catch {}
+      }
+    }
+    qaLiveEvent(`⏭ דילגת ידנית על ${curLabel} — עובר מיד למודל החזק הבא: ${nextLabel}.`);
+    showToast(`עובר למודל QA הבא: ${nextLabel}`, "info");
+    onProgress?.(qaLiveText(), report.checked, todo.length);
+  };
   const worker = async (workerId) => {
     while (queue.length && !signal?.aborted) {
-      const alive = routes.filter((r) => !deadRoutes.has(`${r.provider}:${r.model}`));
+      const alive = routes.filter((r) => !deadRoutes.has(`${r.provider}:${r.model}`) && !qaSkippedRoutes.has(`${r.provider}:${r.model}`));
       if (!alive.length) return;
       // Strongest QA model first; a second worker only takes a route that
       // is not weaker than tier 2 while a stronger route is busy, so weak
@@ -3017,7 +3104,8 @@ async function runQaReview(entries, { approvedProviders, translatorConfig = null
       // weaker model for parallelism). Weaker routes pre-screen
       // provisionally only after every strong route has failed.
       const strongAlive = alive.filter((r) => isStrongQaDecisionModel(r.provider, r.model));
-      const pool = strongAlive.length ? strongAlive : alive;
+      if (!strongAlive.length) return;
+      const pool = strongAlive;
       const step = pool.find((r) => !busyProviders.has(r.provider))
         || (workerId === 0 && !strongAlive.length ? pool[0] : null);
       if (!step) return;
@@ -3048,6 +3136,8 @@ async function runQaReview(entries, { approvedProviders, translatorConfig = null
       signal?.addEventListener?.("abort", onAbort, { once: true });
       const timeoutMs = qaBatchTimeoutMs(batch.length);
       let watchdogFired = false;
+      const workerState = { routeId, reqCtrl, skippedByUser: false };
+      qaActiveWorkers.set(workerId, workerState);
       const watchdog = setTimeout(() => { watchdogFired = true; reqCtrl.abort(); }, timeoutMs);
       try {
         const result = await reviewTranslationBatch({
@@ -3066,6 +3156,10 @@ async function runQaReview(entries, { approvedProviders, translatorConfig = null
       } catch (err) {
         if (signal?.aborted) { queue.unshift(...batch); return; }
         queue.unshift(...batch);
+        if (workerState.skippedByUser) {
+          onProgress?.(qaLiveText(), report.checked, todo.length);
+          continue;
+        }
         if (watchdogFired || fallbackFailureKind(err) === "timeout") {
           const smaller = qaBatchLadder.find((n) => n < batch.length);
           if (smaller) {
@@ -3082,20 +3176,27 @@ async function runQaReview(entries, { approvedProviders, translatorConfig = null
           routeFailures.push({ label, reason: shortFailReason(err), provider: step.provider,
             resetAtMs: err?.resetAtMs || getProviderStatus(step.provider)?.resetAtMs || providerCooldownUntil(step.provider) || 0 });
           qaLiveEvent(`🔍 ${label} לא זמין כרגע (${shortFailReason(err)}). עובר למודל QA הבא בסדר האיכות; מה שלא ייבדק יישאר בתור.`);
+          showAiSelfHeal(err, label);
         }
         onProgress?.(qaLiveText(), report.checked, todo.length);
       } finally {
         clearTimeout(watchdog);
         signal?.removeEventListener?.("abort", onAbort);
+        qaActiveWorkers.delete(workerId);
         qaLive.current.delete(workerId);
         renderQaLive();
+        syncQaSkipButtons();
       }
     }
   };
   const fastProviders = new Set(routes.filter((r) => r.provider !== "ovh"
     || resolveAiConfig(loadAiSettings(), "ovh").key).map((r) => r.provider));
   const workerCount = Math.min(2, fastProviders.size || 1);
+  syncQaSkipButtons();
   await Promise.all(Array.from({ length: workerCount }, (_, i) => worker(i)));
+  qaSkipCallback = null;
+  qaActiveWorkers.clear();
+  syncQaSkipButtons();
   // 3) Adjudication: resolve every problem automatically instead of
   // dumping uncertain lines on the user. Deterministic repair + bible
   // learning first, then a second reviewer (different provider when
@@ -3312,7 +3413,7 @@ async function runQaButton() {
   }
   const approved = currentApprovals(loadAiSettings(), opts);
   if (!qaReviewRoutes(approved).length) {
-    setStatus("לבקרת איכות AI צריך ספק ענן מאושר אחד לפחות. אשר ספק ברשימה למעלה (למשל Gemini או Cohere עם מפתח חינמי), ואז לחץ שוב.");
+    setStatus("בקרת איכות AI נעולה למודלים החזקים והמדויקים בלבד (לא מתפשרת על מודל חלש). אשר ספק חזק זמין ברשימה למעלה (למשל Gemini / Qwen / GLM-5.3 / Nemotron 3 Ultra) או המתן לחידוש המכסה — כל השורות נשמרות בתור.");
     return showToast("אשר ספק אחד לפחות לבקרת איכות AI.", "info");
   }
   pushUndo();
@@ -3770,12 +3871,21 @@ function renderStatusNow() {
       el.classList.toggle("is-active", running && !slow);
       el.classList.toggle("is-slow", Boolean(slow));
       el.classList.toggle("is-waiting", waiting);
+      const phaseKey = waiting ? "waiting"
+        : slow ? "slow"
+        : qaLive.active ? (qaLive.phase === "code" ? "qa-code" : qaLive.phase === "adjudicate" ? "qa-adjudicate" : "qa-ai")
+        : running ? "translate"
+        : "done";
+      el.dataset.phase = phaseKey;
+      const progressBox = $("aiProgressBox");
+      if (progressBox) progressBox.dataset.phase = phaseKey;
       const showTop = running || waiting;
       const topBar = $("topActivityBar");
       if (topBar) {
         topBar.classList.toggle("hidden", !showTop);
         topBar.classList.toggle("is-slow", Boolean(slow));
         topBar.classList.toggle("is-waiting", waiting);
+        topBar.dataset.phase = phaseKey;
       }
     }
   } catch {}
@@ -3833,6 +3943,7 @@ function renderCornerSubtitleStatus() {
         resumeBtn.classList.toggle("hidden", running || (c.missing === 0 && c.qaRemaining === 0));
         resumeBtn.textContent = c.missing > 0 ? `▶ המשך ${c.missing} שורות חסרות` : `▶ המשך בקרת איכות (${c.qaRemaining})`;
       }
+      syncQaSkipButtons();
     }
     if (pill) {
       setTextIfChanged(pill, text);
@@ -6933,7 +7044,14 @@ function bindEvents() {
   });
   $("aiCheckLocalLast").addEventListener("change", (e) => { saveAiSettings({ localLast: e.target.checked }); persistAutosave(false); renderChainPreview(); });
   // צ'יפ התרגום ברקע
-  $("aiBgStatusOpen")?.addEventListener("click", () => {
+  $("aiBgStatusNextQa")?.addEventListener("click", () => skipToNextStrongQaModel());
+$("btnAiQaNextModel")?.addEventListener("click", () => skipToNextStrongQaModel());
+$("btnAiQaResetSkips")?.addEventListener("click", () => {
+  qaSkippedRoutes.clear();
+  syncQaSkipButtons();
+  showToast("כל מודלי בקרת האיכות שדולגו הוחזרו למסלול.", "success");
+});
+$("aiBgStatusOpen")?.addEventListener("click", () => {
     // During QA, פרטים opens the QA view with the live detail; otherwise
     // the AI workspace progress view.
     if (qaLive.active || qaReviewController) {
@@ -8238,3 +8356,74 @@ function applyGlobalStyleToInputs() {
     navigator.serviceWorker.register("./sw.js", { updateViaCache: "none" }).catch(() => {});
   }
 })();
+
+// 1.8.79: clear Hebrew self-diagnosis + automatic recovery guidance
+function diagnoseUnexpectedError(err, context = "כללי") {
+  const raw = String(err?.message || err || "שגיאה לא מוכרת");
+  const lower = raw.toLowerCase();
+  if (/401|unauthor|invalid.?key|api.?key/.test(lower)) {
+    return {
+      title: `בעיית אימות מפתח (${context})`,
+      body: `הספק דחה את המפתח או שאין לו הרשאה מתאימה.`,
+      action: `תיקון אוטומטי: הספק הזה מדולג בהרצה הנוכחית והאתר עובר לספק המאושר הבא. לבדיקה: פתח «ספק, מודל ומפתח» והדבק מפתח פעיל חדש.`
+    };
+  }
+  if (/403|forbidden|not.?approved|permission/.test(lower)) {
+    return {
+      title: `אין הרשאת גישה לספק (${context})`,
+      body: `החשבון או המפתח לא מאושרים למודל הזה.`,
+      action: `תיקון אוטומטי: האתר מדלג על המודל וממשיך למודל החזק הבא. אם תרצה להשתמש בספק הזה, אשר אותו בקונסול שלו.`
+    };
+  }
+  if (/429|rate.?limit|quota|resource.?exhaust/.test(lower)) {
+    return {
+      title: `נגמרה מכסה זמנית (${context})`,
+      body: `הספק הגביל בקשות זמנית או שהמכסה היומית הסתיימה.`,
+      action: `תיקון אוטומטי: השורות נשמרו בתור ולא אבדו. האתר מחליף ספק או ממתין לחידוש. אפשר גם ללחוץ «⏭ מודל QA הבא».`
+    };
+  }
+  if (/503|502|504|overloaded|unavailable|timeout|abort/.test(lower)) {
+    return {
+      title: `הספק איטי או לא זמין זמנית (${context})`,
+      body: `השרת לא ענה בזמן או עמוס כרגע.`,
+      action: `תיקון אוטומטי: האתר מקטין את גודל האצווה ומנסה שוב, ואם הבעיה נמשכת — עובר אוטומטית למודל הבא.`
+    };
+  }
+  if (/failed to fetch|networkerror|cors|typeerror.*fetch/.test(lower)) {
+    return {
+      title: `שגיאת רשת או חסימת דפדפן (${context})`,
+      body: `הדפדפן לא הצליח להגיע לשרת הספק (חיבור אינטרנט, VPN, חוסם פרסומות או חסימת CORS).`,
+      action: `תיקון מומלץ: בדוק חיבור אינטרנט/VPN, נסה ספק אחר או לחץ «↻ רענן מכסות וזמינות».`
+    };
+  }
+  return {
+    title: `שגיאה לא צפויה (${context})`,
+    body: raw.slice(0, 260),
+    action: `תיקון אוטומטי: השורות שכבר תורגמו או נבדקו נשמרו בפרויקט. אם זה חוזר, רענן עם Ctrl+Shift+R ונסה להמשיך מהנקודה שנעצרה.`
+  };
+}
+
+function showAiSelfHeal(err, context = "AI") {
+  const box = $("aiSelfHealBox");
+  const title = $("aiSelfHealTitle");
+  const body = $("aiSelfHealBody");
+  const action = $("aiSelfHealAction");
+  if (!box || !title || !body || !action) return;
+  const diag = diagnoseUnexpectedError(err, context);
+  title.textContent = diag.title;
+  body.textContent = diag.body;
+  action.textContent = diag.action;
+  box.classList.remove("hidden");
+}
+
+$("btnAiSelfHealDismiss")?.addEventListener("click", () => {
+  $("aiSelfHealBox")?.classList.add("hidden");
+});
+
+window.addEventListener("unhandledrejection", (ev) => {
+  const msg = String(ev?.reason?.message || ev?.reason || "");
+  if (/abort/i.test(msg)) return;
+  if (!$("aiTranslateModal")?.classList.contains("hidden")) {
+    showAiSelfHeal(ev.reason, "מערכת");
+  }
+});
