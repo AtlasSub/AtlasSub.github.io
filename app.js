@@ -6,7 +6,7 @@ import {
   analyzeSubtitlesQa, isAssSource, parseAssDocument, exportAssDocument, isHebrewDialogue, cueDisplayDirection, cueReadingMetrics, subtitleReadingLimit, countSubtitleChars,
   looksUntranslatedEnglish, isPreservedRomaji, findPreservedRomaji, findMissingAssDialogue, QA_LINE_LIMIT, QA_MIN_DURATION, QA_MAX_DURATION, QA_MAX_AUTO_OVERLAP, qaLineWrap
 } from "./subtitle-engine.js";
-import { loadAiSettings, saveAiSettings, resetRecommendedAiSettings, translateProjectCues as translateCueBatch, prepareTranslationScene, testAiConnection, checkOpenRouterQuota, describeOpenRouterQuota, validateAiConfig, AI_MODELS, AI_KEY_LINKS, AI_LABELS, checkFreeCloudConfig, legacyAiSettingsPresent, MODEL_NOTES, aiModelLabel, aiSelectionNotice, resolveAiConfig, buildTranslationPlan, buildRankedTranslationPlan, nextPlanStepIndex, fallbackFailureKind, sanitizeModelOrder, DEFAULT_MODEL_ORDER, MAX_MODEL_ORDER, fetchProviderModels, listAiCredentials, maskAiCredential, credentialRotationAllowed, isTabKeyProvider, setTabAiCredential, GEMINI_LOCAL_KEY, AI_CLOUD_PROVIDERS, DEFAULT_AI_CUSTOM_INSTRUCTIONS, migrateAiInstructions, CLASSIC_PROJECT_PAUSED, planStepBlockKind, deriveEstablishedNames, buildTranslationBible, bibleEstablishedNames, cleanTranslationBible, GROQ_LOCAL_KEY, sameModelRoutes, PROVIDER_QUOTA_INFO, PROVIDER_QUOTA_FACTS, getProviderStatus, getModelStatus, effectiveStatus, describeRouteStatus, describeQuotaLine, formatCountdown, refreshProviderQuotas, recordRouteFailure, providerCooldownUntil, modelTemporarilyUnavailable, providerCoolingDown, aiRouteLimit, qaCheckLine, qaAutoFixLine, inferAddresseeGender, reviewTranslationBatch, bibleVersion, QA_CATEGORIES, QA_MODEL_ORDER, qaModelRank, qaModelTier, isStrongQaDecisionModel, qaBatchTimeoutMs, translationBatchTimeoutMs } from "./translator-engine.js?v=1.8.72";
+import { loadAiSettings, saveAiSettings, resetRecommendedAiSettings, translateProjectCues as translateCueBatch, prepareTranslationScene, testAiConnection, checkOpenRouterQuota, describeOpenRouterQuota, validateAiConfig, AI_MODELS, AI_KEY_LINKS, AI_LABELS, checkFreeCloudConfig, legacyAiSettingsPresent, MODEL_NOTES, aiModelLabel, aiSelectionNotice, resolveAiConfig, buildTranslationPlan, buildRankedTranslationPlan, nextPlanStepIndex, fallbackFailureKind, sanitizeModelOrder, DEFAULT_MODEL_ORDER, MAX_MODEL_ORDER, fetchProviderModels, listAiCredentials, maskAiCredential, credentialRotationAllowed, isTabKeyProvider, setTabAiCredential, GEMINI_LOCAL_KEY, AI_CLOUD_PROVIDERS, DEFAULT_AI_CUSTOM_INSTRUCTIONS, migrateAiInstructions, CLASSIC_PROJECT_PAUSED, planStepBlockKind, deriveEstablishedNames, buildTranslationBible, bibleEstablishedNames, cleanTranslationBible, GROQ_LOCAL_KEY, sameModelRoutes, PROVIDER_QUOTA_INFO, PROVIDER_QUOTA_FACTS, getProviderStatus, getModelStatus, effectiveStatus, describeRouteStatus, describeQuotaLine, formatCountdown, refreshProviderQuotas, recordRouteFailure, providerCooldownUntil, modelTemporarilyUnavailable, providerCoolingDown, aiRouteLimit, qaCheckLine, qaAutoFixLine, inferAddresseeGender, reviewTranslationBatch, bibleVersion, QA_CATEGORIES, QA_MODEL_ORDER, qaModelRank, qaModelTier, isStrongQaDecisionModel, qaBatchTimeoutMs, translationBatchTimeoutMs } from "./translator-engine.js?v=1.8.99";
 import {
   BROWSER_MUX_SAFE_LIMIT_BYTES, triggerBlobDownload,
   muxMkvInBrowser, exportUnlimitedMkvMuxBundle
@@ -4523,7 +4523,53 @@ async function runBatchAiTranslation({ resume = false, alt = null } = {}) {
   const romajiSkipped = opts.preservedRomaji.size;
   const cueRevision = (c) => [c.text, c.original, c.start, c.end, c.aiTranslation];
   const eligible = (c) => c.id !== state.editingCueId && !state.editorDrafts.has(c.id) && isAiTranslationTarget(c, opts);
-  const targets = aiTargetCandidates(opts, scope).map(({c, idx}) => ({ c, idx, revision: cueRevision(c) }));
+  const dupKey = (c) => `${String(c?.ass?.style || "").trim()}||${String(c?.original || "").replace(/\s+/g, " ").trim()}`;
+  const rawTargets = aiTargetCandidates(opts, scope).map(({c, idx}) => ({ c, idx, revision: cueRevision(c) }));
+  const existingByDup = new Map();
+  for (const cue of state.cues) {
+    if (!cue?.original || !isHebrewDialogue(cue.text)) continue;
+    const k = dupKey(cue);
+    if (k.length > 2 && !existingByDup.has(k)) existingByDup.set(k, cue.text);
+  }
+  const dupFollowers = new Map();
+  const seenTargetDup = new Set();
+  const targets = [];
+  let dupReusedCount = 0;
+  for (const t of rawTargets) {
+    const k = dupKey(t.c);
+    if (k.length <= 2) { targets.push(t); continue; }
+    if (existingByDup.has(k)) {
+      applyAiTranslation(t.c, existingByDup.get(k), { translator: "זיכרון כפילויות (חיסכון במכסה)" });
+      dupReusedCount++;
+      continue;
+    }
+    if (seenTargetDup.has(k)) {
+      if (!dupFollowers.has(k)) dupFollowers.set(k, []);
+      dupFollowers.get(k).push(t);
+      continue;
+    }
+    seenTargetDup.add(k);
+    targets.push(t);
+  }
+  const propagateDup = (cue, he, meta) => {
+    const k = dupKey(cue);
+    const list = dupFollowers.get(k);
+    if (!list?.length || !he) return 0;
+    let applied = 0;
+    for (const f of list) {
+      if (unchanged(f)) {
+        applyAiTranslation(f.c, he, { ...meta, translator: `${meta.translator} (שכפול כפילות)` });
+        applied++;
+      }
+    }
+    dupFollowers.delete(k);
+    return applied;
+  };
+  if (dupReusedCount > 0) {
+    persistAutosave();
+    refreshAllViews();
+    showToast(`♻️ נחסכו ${dupReusedCount} בקשות AI בזכות שימוש חוזר בשורות זהות שכבר תורגמו.`, "info");
+  }
   const targetScope = new Set(targets.map(({c}) => c.id));
   const unchanged = ({ c, idx, revision }) => c === state.cues[idx] && eligible(c)
     && cueRevision(c).every((v, i) => v === revision[i]);
@@ -4797,7 +4843,7 @@ async function runBatchAiTranslation({ resume = false, alt = null } = {}) {
           if (Array.isArray(err?.partialRows) && err.partialRows.length) {
             for (const row of err.partialRows) {
               const entry = slice[row.i];
-              if (entry && row.he && unchanged(entry)) { applyAiTranslation(entry.c, qaCommitLine(entry.c, row.he, opts, config), { translator: aiModelLabel(config), translatorTier: qaModelTier(config.provider, config.model) }); doneCount++; qaEntries.push(entry); }
+              if (entry && row.he && unchanged(entry)) { const finalHe = qaCommitLine(entry.c, row.he, opts, config); const meta = { translator: aiModelLabel(config), translatorTier: qaModelTier(config.provider, config.model) }; applyAiTranslation(entry.c, finalHe, meta); propagateDup(entry.c, finalHe, meta); doneCount++; qaEntries.push(entry); }
             }
             const missingIds = new Set(err.missingIds || []);
             const attempted = err.partialRows.length + missingIds.size;
@@ -5004,7 +5050,10 @@ async function runBatchAiTranslation({ resume = false, alt = null } = {}) {
           groupRows.forEach((row) => {
             const entry = slice[row.i];
             if (entry && row.he && unchanged(entry)) {
-              applyAiTranslation(entry.c, qaCommitLine(entry.c, row.he, opts, config), { translator: aiModelLabel(config), translatorTier: qaModelTier(config.provider, config.model) });
+              const finalHe = qaCommitLine(entry.c, row.he, opts, config);
+              const meta = { translator: aiModelLabel(config), translatorTier: qaModelTier(config.provider, config.model) };
+              applyAiTranslation(entry.c, finalHe, meta);
+              propagateDup(entry.c, finalHe, meta);
               doneCount++; qaEntries.push(entry);
             } else skippedCount++;
           });
@@ -8137,7 +8186,7 @@ $("aiBgStatusOpen")?.addEventListener("click", () => {
         const {ai,ass} = prefs;
         const safeAi = Object.fromEntries(['provider','autoFallback','rankedMode','modelOrder','localLast','stickyRoute',...AI_CLOUD_PROVIDERS.map(p => `${p}Model`)].map(k => [k,ai[k]]));
         const recovery = JSON.stringify(buildFullBackup({project:projectBackupObject(buildSessionSnapshot()),
-          archives, settings:{ai:safeAi,ass,player:mediaControls.soundPreferences(),export:exportOptions(),playbackRate:prefs.playbackRate}, previewFontsBase64:encodeBackupFonts(localAssFonts).data, sealedKeys:null, appVersion:"1.8.72"}));
+          archives, settings:{ai:safeAi,ass,player:mediaControls.soundPreferences(),export:exportOptions(),playbackRate:prefs.playbackRate}, previewFontsBase64:encodeBackupFonts(localAssFonts).data, sealedKeys:null, appVersion:"1.8.99"}));
         assertNoPlainSecrets(recovery, knownSecrets());
         if (archives.length > 60 || new Blob([recovery]).size > SITE_BACKUP_LIMIT) throw new Error('עותק הבטיחות המקומי גדול מדי. לא בוצע שחזור.');
         clearTimeout(saveTimer);
@@ -8195,7 +8244,7 @@ $("aiBgStatusOpen")?.addEventListener("click", () => {
         .map((row) => ({ id: row.id, kind: row.kind, name: row.name || "", cueCount: row.cueCount || 0, updatedAt: row.updatedAt || "", snapshot: projectBackupObject(row.snapshot) }));
       if (archives.length > 60) throw new BackupError("יש יותר מ-60 פריטים בארכיון ובגרסאות בשם. אפשר לייצא את הפרויקט הפתוח בנפרד; דבר לא נמחק.");
       const backup = buildFullBackup({ project: projectBackupObject(buildSessionSnapshot()), settings: { ai, ass: { typography, legacyRtl }, player, export:exportOptions(), playbackRate:Number($("playbackRateSel").value) || 1 },
-        archives, previewFontsBase64: encodeBackupFonts(localAssFonts).data, sealedKeys, appVersion: "1.8.54" });
+        archives, previewFontsBase64: encodeBackupFonts(localAssFonts).data, sealedKeys, appVersion: "1.8.99" });
       const textOut = JSON.stringify(backup);
       assertNoPlainSecrets(textOut, allSecrets);
       if (textOut.length > SITE_BACKUP_LIMIT) throw new BackupError("הגיבוי גדול מהמגבלה (192 MB). ייצא את הפרויקט והארכיון בנפרד.");
