@@ -14,7 +14,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Assistant:wght@400;600;700;800&family=Heebo:wght@400;600;700;800;900&family=Rubik:ital,wght@0,400;0,600;0,800;1,400;1,700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=1.8.86" />
+  <link rel="stylesheet" href="./styles.css?v=1.8.90" />
 </head>
 <body>
   <!-- פס טעינה עליון -->
@@ -580,7 +580,7 @@
     <div class="modal-box glass modal-lg ai-workspace">
       <div class="modal-header ai-workspace-head">
         <img class="site-icon" src="./icon.svg" alt="" aria-hidden="true" /><div class="modal-title-body"><h3 id="aiModalTitle">תרגום AI לעברית</h3><p class="small-note muted">אשר ספקים להרצה הזו, ואז התחל או המשך מהשורות החסרות.</p></div>
-        <span class="ai-free-pill" role="note">חינם בלבד · 1.8.86</span>
+        <span class="ai-free-pill" role="note">חינם בלבד · 1.8.90</span>
         <button type="button" class="icon-btn" aria-label="סגור חלון תרגום AI" data-close-modal="aiTranslateModal">✕</button>
       </div>
       <div id="aiWorkspaceBody" class="modal-body ai-workspace-body">
@@ -1186,6 +1186,25 @@
           <button type="button" id="btnSettingsOpenAi" class="btn btn-sm btn-glass">פתח מודלים ומפתחות</button>
         </div>
 
+        <details class="panel-section">
+          <summary style="cursor:pointer;font-weight:700;">🖥️ הגדרות דפדפן מומלצות (מסך מלא ב־Firefox ומניעת השעיה)</summary>
+          <p class="small-note muted" style="margin-top:8px;">מטעמי אבטחה, אתרים לא יכולים לשנות הגדרות דפדפן אוטומטית — אבל אפשר להעתיק בלחיצה ולהגדיר פעם אחת:</p>
+          <div class="small-note" style="display:grid;gap:6px;margin-top:8px;">
+            <div><strong>1. כיבוי הודעת המסך המלא ב־Firefox:</strong></div>
+            <div class="btn-row" style="align-items:center;gap:6px;">
+              <code dir="ltr">about:config</code>
+              <button type="button" class="btn btn-xs btn-glass" data-copy-text="about:config">העתק</button>
+              <span class="muted">→ חפש</span>
+              <code dir="ltr">full-screen-api.warning.timeout</code>
+              <button type="button" class="btn btn-xs btn-glass" data-copy-text="full-screen-api.warning.timeout">העתק</button>
+              <span class="muted">→ שנה ל־<b>0</b></span>
+            </div>
+            <div style="margin-top:4px;"><strong>2. מניעת השעיה או הקפאה ברקע:</strong> הוסף את <code dir="ltr">atlassub.github.io</code> לרשימת החריגים (Whitelist) של חיסכון בזיכרון או הרחבות כמו Auto Tab Discard.
+              <button type="button" class="btn btn-xs btn-glass" data-copy-text="atlassub.github.io">העתק דומיין</button>
+            </div>
+          </div>
+        </details>
+
         <div class="panel-section">
           <h4>⌨️ קיצורי מקלדת מהירים</h4>
           <div class="shortcuts-grid">
@@ -1296,7 +1315,7 @@
   <!-- מצב כתוביות קבוע בפינה: תמיד מוצג, גם אחרי סיום, עם המצב המדויק -->
   <div id="aiBgStatus" class="ai-bg-status glass" role="status" aria-live="polite">
     <div class="ai-bg-main">
-      <div class="ai-bg-head"><span class="ai-bg-dot" aria-hidden="true"></span><span id="aiBgStatusText">📄 אין כתוביות טעונות · 0 שורות בפרויקט</span></div>
+      <div class="ai-bg-head"><span class="ai-bg-dot" aria-hidden="true"></span><span id="aiBgStatusText">📄 אין כתוביות טעונות · 0 שורות בפרויקט</span><button type="button" id="aiBgStatusMin" class="ai-bg-min-btn" title="מזער חלונית מצב" aria-label="מזער חלונית מצב" aria-expanded="true">—</button></div>
       <div class="ai-bg-track" aria-hidden="true"><div id="aiBgStatusFill" class="ai-bg-fill"></div></div>
       <span id="aiBgStatusNow" class="ai-bg-now"></span>
       <span id="aiBgStatusDetail" class="ai-bg-detail"></span>
@@ -1312,6 +1331,6 @@
   <!-- התראות צפות -->
   <div id="toastContainer" class="toast-container"></div>
 
-  <script type="module" src="./app.js?v=1.8.86"></script>
+  <script type="module" src="./app.js?v=1.8.90"></script>
 </body>
 </html>

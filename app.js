@@ -4016,6 +4016,7 @@ function renderStatusNow() {
         topBar.classList.toggle("is-waiting", waiting);
         topBar.dataset.phase = phaseKey;
       }
+      try { syncKeepAliveAndTitle({ running, waiting, phaseKey, c: bottomProgressCounts() }); } catch {}
     }
   } catch {}
 }
@@ -4096,8 +4097,16 @@ function updateAiRunIndicators({ running, pct = 0, modelLabel = "", summary = ""
     setTextIfChanged($("aiBgStatusText"),
       phase === "qa" ? `🔍 בקרת איכות ${c.qaPct}% · נבדקו ${c.qaChecked}/${c.qaTotal} · ${QA_PHASE_LABEL[qaLive.phase] || ""}` : `✨ מתרגם ברקע: ${c.translated}/${c.total} (${c.translatedPct}%)`);
     if (pill) {
-      setTextIfChanged(pill, phase === "qa" ? `🔍 בקרת איכות ${c.qaPct}% · נבדקו ${c.qaChecked}/${c.qaTotal} · נותרו לבדיקה ${c.qaRemaining}` : `✨ מתרגם ${c.translated}/${c.total} (${c.translatedPct}%) · נותרו ${c.missing} · בקרת איכות ${c.qaChecked}/${c.qaTotal} (${c.qaPct}%)`);
-      pill.classList.remove("hidden", "is-done");
+      const trPart = c.total > 0 && c.missing === 0
+        ? `✅ תרגום הושלם ${c.translated}/${c.total} (100%)`
+        : `✨ תרגום ${c.translated}/${c.total} (${c.translatedPct}%)`;
+      const qaPart = c.qaTotal > 0 && c.qaRemaining === 0
+        ? `✅ בקרת איכות הושלמה ${c.qaChecked}/${c.qaTotal} (100%)`
+        : `🔍 בקרת איכות ${c.qaPct}% (${c.qaChecked}/${c.qaTotal}) · נותרו ${c.qaRemaining}`;
+      const fullDone = c.total > 0 && c.missing === 0 && c.qaRemaining === 0;
+      setTextIfChanged(pill, fullDone ? `🎉 הכל הושלם בהצלחה! · ${trPart} · ${qaPart}` : `${trPart} · ${qaPart}`);
+      pill.classList.remove("hidden");
+      pill.classList.toggle("is-done", fullDone);
     }
     return;
   }
@@ -8561,4 +8570,139 @@ window.addEventListener("unhandledrejection", (ev) => {
   if (!$("aiTranslateModal")?.classList.contains("hidden")) {
     showAiSelfHeal(ev.reason, "מערכת");
   }
+});
+
+// 1.8.87: Background Keep-Alive (Wake Lock + Web Lock + Dynamic Tab Title + Desktop Notification + Chime)
+const BASE_DOC_TITLE = document.title || "AtlasSub";
+let aiWakeLock = null;
+let aiRunLockRelease = null;
+let aiWasRunning = false;
+let aiNotifAsked = false;
+
+async function acquireKeepAlive() {
+  if (!aiWakeLock && "wakeLock" in navigator) {
+    try {
+      aiWakeLock = await navigator.wakeLock.request("screen");
+      aiWakeLock.addEventListener("release", () => { aiWakeLock = null; }, { once: true });
+    } catch {}
+  }
+  if (!aiRunLockRelease && navigator.locks?.request) {
+    try {
+      navigator.locks.request("atlassub-active-job", () => new Promise((resolve) => {
+        aiRunLockRelease = resolve;
+      })).catch(() => {});
+    } catch {}
+  }
+  if (!aiNotifAsked && "Notification" in window && Notification.permission === "default") {
+    aiNotifAsked = true;
+    try { Notification.requestPermission().catch(() => {}); } catch {}
+  }
+}
+
+function releaseKeepAlive() {
+  try { aiWakeLock?.release?.(); } catch {}
+  aiWakeLock = null;
+  if (aiRunLockRelease) {
+    try { aiRunLockRelease(); } catch {}
+    aiRunLockRelease = null;
+  }
+}
+
+function playCompletionChime() {
+  try {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctx = new AudioCtx();
+    const notes = [523.25, 659.25, 783.99]; // C5 -> E5 -> G5
+    notes.forEach((freq, i) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = "sine";
+      osc.frequency.value = freq;
+      const start = ctx.currentTime + i * 0.14;
+      gain.gain.setValueAtTime(0.0001, start);
+      gain.gain.exponentialRampToValueAtTime(0.08, start + 0.03);
+      gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.28);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(start);
+      osc.stop(start + 0.3);
+    });
+    setTimeout(() => { try { ctx.close(); } catch {} }, 1200);
+  } catch {}
+}
+
+function notifyRunComplete(title, body) {
+  playCompletionChime();
+  try {
+    if ("Notification" in window && Notification.permission === "granted") {
+      new Notification(title, { body, icon: "./icon.svg", tag: "atlassub-done" });
+    }
+  } catch {}
+}
+
+function syncKeepAliveAndTitle({ running, waiting, phaseKey, c }) {
+  if (running || waiting) {
+    if (!aiWasRunning && running) void acquireKeepAlive();
+    aiWasRunning = running;
+    const label = phaseKey === "waiting" ? "⏸ ממתין למכסה"
+      : phaseKey === "slow" ? "⚠ איטי"
+      : phaseKey === "qa-code" ? `🔧 קוד QA`
+      : phaseKey === "qa-ai" ? `🔍 בקרת איכות ${c.qaPct}%`
+      : phaseKey === "qa-adjudicate" ? `⚖ הכרעה QA`
+      : `✨ מתרגם ${c.translatedPct}%`;
+    document.title = `${label} | ${BASE_DOC_TITLE}`;
+    return;
+  }
+  if (aiWasRunning) {
+    aiWasRunning = false;
+    releaseKeepAlive();
+    if (c.total > 0 && c.missing === 0 && c.qaRemaining === 0) {
+      document.title = `✅ הושלם! | ${BASE_DOC_TITLE}`;
+      notifyRunComplete("AtlasSub — הסתיים!", `כל ${c.total} השורות תורגמו ונבדקו בהצלחה.`);
+    } else if (c.total > 0 && c.missing === 0) {
+      document.title = `✅ תרגום הושלם | ${BASE_DOC_TITLE}`;
+      notifyRunComplete("AtlasSub — התרגום הושלם!", `תורגמו ${c.translated}/${c.total} שורות. נותרו ${c.qaRemaining} לבקרת איכות.`);
+    } else {
+      document.title = BASE_DOC_TITLE;
+    }
+  }
+}
+
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible" && aiWasRunning && !aiWakeLock) {
+    void acquireKeepAlive();
+  }
+});
+
+// 1.8.89: Minimize/expand toggle for #aiBgStatus
+const BG_MIN_KEY = "meir_substudio_bg_minimized_v1";
+function applyBgMinimized(minimized) {
+  const chip = $("aiBgStatus");
+  const btn = $("aiBgStatusMin");
+  if (!chip || !btn) return;
+  chip.classList.toggle("is-minimized", minimized);
+  btn.textContent = minimized ? "⤢" : "—";
+  btn.title = minimized ? "הגדל חלונית מצב" : "מזער חלונית מצב";
+  btn.setAttribute("aria-label", btn.title);
+  btn.setAttribute("aria-expanded", String(!minimized));
+}
+try { applyBgMinimized(localStorage.getItem(BG_MIN_KEY) === "1"); } catch {}
+$("aiBgStatusMin")?.addEventListener("click", (ev) => {
+  ev.stopPropagation();
+  const next = !$("aiBgStatus")?.classList.contains("is-minimized");
+  applyBgMinimized(next);
+  try { localStorage.setItem(BG_MIN_KEY, next ? "1" : "0"); } catch {}
+});
+
+// 1.8.90: One-click copy buttons inside settings browser tips
+document.addEventListener("click", (ev) => {
+  const btn = ev.target?.closest?.("[data-copy-text]");
+  if (!btn) return;
+  const txt = btn.getAttribute("data-copy-text") || "";
+  if (!txt) return;
+  navigator.clipboard?.writeText(txt).then(
+    () => showToast(`הועתק: ${txt}`, "success"),
+    () => showToast(`העתק ידנית: ${txt}`, "info")
+  );
 });

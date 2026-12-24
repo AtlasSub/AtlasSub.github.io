@@ -1427,3 +1427,47 @@ button.qa-stat:hover { background: rgba(99,102,241,.30); }
   color: #d1fae5;
 }
 .ai-continuity-row.hidden { display: none; }
+
+/* 1.8.88: wider corner video status pill to display full translation + QA summary */
+.ai-video-status { max-width: min(96%, 820px); }
+
+/* 1.8.89: minimize / expand toggle on floating bottom-right #aiBgStatus */
+.ai-bg-min-btn {
+  flex: 0 0 auto;
+  margin-inline-start: auto;
+  width: 24px;
+  height: 22px;
+  padding: 0;
+  border-radius: 7px;
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  background: rgba(30, 41, 59, 0.78);
+  color: #e2e8f0;
+  font-size: 0.85rem;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: auto;
+  transition: background .15s ease, border-color .15s ease;
+}
+.ai-bg-min-btn:hover {
+  background: rgba(51, 65, 85, 0.95);
+  border-color: rgba(148, 163, 184, 0.65);
+}
+#aiBgStatus.is-minimized {
+  width: auto;
+  max-width: min(360px, calc(100vw - 24px));
+  padding: 7px 10px;
+  border-radius: 999px;
+  gap: 6px;
+}
+#aiBgStatus.is-minimized .ai-bg-main { gap: 4px; }
+#aiBgStatus.is-minimized #aiBgStatusText { font-size: 0.79rem; }
+#aiBgStatus.is-minimized .ai-bg-track { height: 3px; }
+#aiBgStatus.is-minimized .ai-bg-now,
+#aiBgStatus.is-minimized .ai-bg-detail,
+#aiBgStatus.is-minimized .ai-bg-actions {
+  display: none !important;
+}
