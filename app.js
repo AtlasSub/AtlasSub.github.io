@@ -1606,6 +1606,7 @@ function approvalCandidates(settings = loadAiSettings(), opts = getCurrentAiTran
       } else if (providerFailures.has(provider)) reason = `נכשל בהרצה האחרונה: ${providerFailures.get(provider).reason} ${failureSolution(providerFailures.get(provider).failure, provider)} אפשר לנסות שוב; הוא ינוסה אחרי ספקים שלא נכשלו, ובקבוצות קטנות יותר.`;
       else if (provider === "openrouter") reason = "מפתח שמור. דוגמה מוצלחת לא מבטיחה מכסה לכל הקובץ.";
       else if (provider === "ovh") reason = "ללא מפתח, אבל מוגבל מאוד; עלול להיעצר במכסה באמצע הקובץ.";
+      else if (provider === "llm7") reason = "ללא מפתח (או עם טוקן אופציונלי); הגישה החינמית אינה מתועדת רשמית ויכולה להשתנות.";
       else if (Object.hasOwn(AI_KEY_LINKS, provider)) reason = "מפתח שמור לספק הזה.";
     }
     return { provider, models, status, reason, failure: providerFailures.get(provider) || null,
@@ -2141,11 +2142,16 @@ const PROVIDER_ACCESS = {
   requesty: { type: "נדרש מפתח · מודלים חינמיים בלבד", hint: "Requesty: Gemma 4 31B ו-Nemotron 3 Ultra חינמיים (מחיר 0), בלי כרטיס ובלי יתרה, עד 200 בקשות ליום. האתר נועל רק את המודלים החינמיים כדי שלא יחויב כלום. שים לב: מסלולי NVIDIA עשויים לשמור טקסט או להשתמש בו לאימון." },
   alibaba: { type: "נדרש מפתח · מכסה חינמית זמנית", hint: "Alibaba Model Studio (אזור Singapore): Qwen4 Max ו-Qwen3.8 Max, מהמודלים החזקים בעברית, עם כמיליון טוקנים חינם לכל מודל ל־90 יום. חובה: בחר Singapore ביצירת המפתח והפעל Free Quota Only בקונסול, אחרת כשהמכסה נגמרת מתחיל חיוב. כשהמכסה נגמרת האתר עובר לבד לספקים אחרים." },
   zai: { type: "נדרש מפתח · GLM Flash חינמי קבוע", hint: "Z.AI (Zhipu): glm-4.7-flash ו־glm-4.5-flash חינמיים קבועים (מחיר 0), בלי כרטיס. צור מפתח Standard ב־z.ai (לא Coding Plan). האתר נועל רק את שני המודלים החינמיים כדי שלא יחויב כלום." },
+  llm7: { type: "אנונימי חינמי · או טוקן אישי", hint: "LLM7.io (מ־awesome-free-llm-apis): עובד גם ללא מפתח דרך api.llm7.io/v1 (DeepSeek V4.1 Flash, GLM 5.3 Flash ועוד). אפשר להדביק טוקן אופציונלי. הגישה החינמית לא מתועדת רשמית ויכולה להשתנות." },
+  gonka: { type: "נדרש מפתח · ~1M טוקנים/חודש חינם", hint: "Gonka Broker (מ־awesome-free-llm-apis): רשת GPU מבוזרת עם ~1M טוקנים בחודש חינם קבוע (מתחדש ב־1 לחודש), ללא כרטיס אשראי (נדרש אימות טלפון)." },
+  aion: { type: "נדרש מפתח · 20K טוקנים/יום חינם", hint: "Aion Labs (ספק ישראלי, מ־awesome-free-llm-apis): 15 בקשות לדקה ו־20K טוקנים ליום חינם קבוע לאחר אימות כרטיס ללא חיוב." },
+  huggingface: { type: "נדרש טוקן · קרדיט PRO או תשלום", hint: "Hugging Face Inference Providers (router.huggingface.co/v1). חשוב: מאז סתיו 2026 חשבונות Free לא כוללים קרדיט חודשי חינמי. השתמש בטוקן רק אם יש לך מנוי PRO ($2/חודש) או קרדיטים מאושרים." },
+  perplexity: { type: "לא זמין כ־API חינמי", hint: "Perplexity API פועל לפי קרדיטים בתשלום מראש בלבד (מסלול Sonar Chat Completions הסתיים ב־27.9.2026 ועבר ל־Agent API). החינם של Perplexity זמין רק בצ׳אט באתר perplexity.ai, ולכן אינו מחובר לתרגום האוטומטי כאן." },
   cohere: { type: "נדרש מפתח · חינם עד מגבלת קצב", hint: "Command A Translate, מודל ייעודי לתרגום עם תמיכה בעברית. חינמי עד מגבלת הקצב של המפתח לפי תיעוד Cohere; מפתח ניסיון חינמי מוגבל בדרך כלל בכ־20 בקשות לדקה ובכ־1,000 קריאות בחודש (המספר המדויק תלוי בחשבון). צור מפתח ניסיון חינמי בלי להפעיל חיוב." },
   classic: { type: "בדיקת דוגמה בלבד", hint: CLASSIC_PROJECT_PAUSED },
   local: { type: "מקומי · ללא מפתח", hint: "הכתוביות לא נשלחות לספק. בדיקת מודל יכולה להכין חבילת שפה בדפדפן תומך." },
 };
-const credentialFieldIds = Object.freeze({ modelscope: "setModelScopeKey", pollinations: "setPollinationsKey", openrouter: "setOpenRouterKey", gemini: "setGeminiKey", groq: "setGroqKey", cohere: "setCohereKey", alibaba: "setAlibabaKey", requesty: "setRequestyKey", zai: "setZaiKey", ovh: "setOvhKey" });
+const credentialFieldIds = Object.freeze({ modelscope: "setModelScopeKey", pollinations: "setPollinationsKey", openrouter: "setOpenRouterKey", gemini: "setGeminiKey", groq: "setGroqKey", cohere: "setCohereKey", alibaba: "setAlibabaKey", requesty: "setRequestyKey", zai: "setZaiKey", llm7: "setLlm7Key", gonka: "setGonkaKey", aion: "setAionKey", huggingface: "setHuggingfaceKey", ovh: "setOvhKey" });
 const credentialInput = (provider) => Object.hasOwn(credentialFieldIds, provider) ? $(credentialFieldIds[provider]) : null;
 function focusProviderAccess(provider) {
   if (!Object.hasOwn(PROVIDER_ACCESS, provider)) return;
@@ -2171,8 +2177,9 @@ function showAiRouteCheck(provider, saved) {
   const quotaButton = $("btnOpenRouterQuota");
   quotaButton.hidden = provider !== "openrouter";
   quotaButton.disabled = !saved || check?.state === "testing";
-  button.textContent = input && provider !== "ovh" ? "בדוק את המפתח הפעיל במודל הנבחר" : "בדוק מודל יחיד";
-  button.disabled = Boolean((input && provider !== "ovh" && !saved) || check?.state === "testing");
+  const optionalKey = provider === "ovh" || provider === "llm7";
+  button.textContent = input && !optionalKey ? "בדוק את המפתח הפעיל במודל הנבחר" : "בדוק מודל יחיד";
+  button.disabled = Boolean((input && !optionalKey && !saved) || check?.state === "testing");
   $("aiTestHint").textContent = input
     ? "נשלח משפט דוגמה בלבד עם המפתח הפעיל, ללא גיבוי. מפתח חדש צריך להישמר לפני הבדיקה."
     : "בדיקה של הבחירה הנוכחית עם משפט דוגמה בלבד, ללא גיבוי.";
@@ -2256,13 +2263,15 @@ function syncProviderAccess(provider, settings = loadAiSettings()) {
   for (const [p, id] of Object.entries(credentialFieldIds)) $(`${id}Group`).hidden = provider !== p;
   $("aiSaveCredentialActions").hidden = !input;
   const direct = isTabKeyProvider(provider);
-  $("aiDirectFreeGroup").hidden = !direct && provider !== "ovh";
+  $("aiDirectFreeGroup").hidden = !direct && provider !== "ovh" && provider !== "huggingface";
   const confirmLabel = $("aiDirectFreeGroup").querySelector("span");
   if (confirmLabel) confirmLabel.textContent = provider === "ovh"
     ? "אני מבין שמפתח OVHcloud אישי מחויב לפי טוקנים (או קרדיט ניסיון), ומאשר להשתמש בו."
+    : provider === "huggingface"
+    ? "אני מבין שלחשבונות Hugging Face Free אין קרדיט חינמי, ואני מאשר להשתמש בקרדיט/מנוי PRO שלי."
     : "בדקתי שהמפתח שייך למסלול חינמי ללא חיוב פעיל.";
   $("btnSaveSettings").textContent = direct ? (saved ? "החלף מפתח שמור" : "שמור מפתח בדפדפן") : "הוסף מפתח";
-  if (input) input.placeholder = saved ? (direct ? "הדבק מפתח חלופי" : "הדבק מפתח נוסף להוספה") : ({ modelscope: "הדבק Access Token", pollinations: "הדבק מפתח sk_…", openrouter: "הדבק מפתח sk-or-v1-…", gemini: "הדבק מפתח Google AI Studio", groq: "הדבק מפתח gsk_…", cohere: "הדבק מפתח Cohere", alibaba: "הדבק מפתח Alibaba (Singapore)", requesty: "הדבק מפתח Requesty", zai: "הדבק מפתח Z.AI", ovh: "הדבק מפתח OVHcloud" })[provider];
+  if (input) input.placeholder = saved ? (direct ? "הדבק מפתח חלופי" : "הדבק מפתח נוסף להוספה") : ({ modelscope: "הדבק Access Token", pollinations: "הדבק מפתח sk_…", openrouter: "הדבק מפתח sk-or-v1-…", gemini: "הדבק מפתח Google AI Studio", groq: "הדבק מפתח gsk_…", cohere: "הדבק מפתח Cohere", alibaba: "הדבק מפתח Alibaba (Singapore)", requesty: "הדבק מפתח Requesty", zai: "הדבק מפתח Z.AI", llm7: "השאר ריק לאנונימי או הדבק טוקן", gonka: "הדבק מפתח gnk-prx-…", aion: "הדבק מפתח Aion Labs", huggingface: "הדבק טוקן hf_…", ovh: "הדבק מפתח OVHcloud" })[provider];
   renderCredentialList(provider, settings);
   $("aiAccessBadge").textContent = direct ? (saved ? "מפתח שמור בדפדפן" : info.type)
     : input ? (saved ? (count === 1 ? "מפתח אחד שמור" : `נשמרו ${count} מפתחות`) : "לא שמור מפתח") : info.type;
@@ -6636,7 +6645,24 @@ function bindEvents() {
     $("aiCatalogStatus").textContent = "";
     clearCredentialDrafts();
     $(QUICK_MODEL.search).value = "";
-    syncQuickAi(saveAiSettings({ provider: $("aiProviderQuick").value, stickyRoute: null })); // manual change ends sticky route
+    const chosen = $("aiProviderQuick").value;
+    if (chosen === "perplexity") {
+      for (const id of Object.values(credentialFieldIds)) $(`${id}Group`).hidden = true;
+      $("aiSaveCredentialActions").hidden = true;
+      $("aiDirectFreeGroup").hidden = true;
+      $("aiCredentialPrivacy").hidden = true;
+      $("aiCredentialList").hidden = true;
+      $("aiAccessTestSlot").hidden = true;
+      $("aiNoKeyTestSlot").hidden = true;
+      $("aiQuickModelRow").hidden = true;
+      $("aiAccessBadge").textContent = PROVIDER_ACCESS.perplexity.type;
+      $("aiAccessBadge").classList.remove("badge-ok");
+      $("aiAccessHint").textContent = PROVIDER_ACCESS.perplexity.hint;
+      $("aiQuickNotice").textContent = "הספק השמור הפעיל שלך לא השתנה. לשימוש חינמי ב-Perplexity אפשר לגלוש לאתר perplexity.ai.";
+      return;
+    }
+    $("aiQuickModelRow").hidden = false;
+    syncQuickAi(saveAiSettings({ provider: chosen, stickyRoute: null })); // manual change ends sticky route
   };
   const clearCredentialDrafts = () => {
     $("aiDirectFreeConfirm").checked = false;
@@ -6657,8 +6683,8 @@ function bindEvents() {
       // Validate credential form independently from the selected model field.
       validateAiConfig(resolveAiConfig({ ...settings, [`${provider}Model`]: AI_MODELS[provider][0], [`${provider}Key`]: key }, provider));
       const existing = listAiCredentials(provider, settings);
-      if ((isTabKeyProvider(provider) || provider === "ovh") && !$("aiDirectFreeConfirm").checked)
-        throw new Error(provider === "ovh" ? "אשר שאתה מבין שמפתח OVHcloud מחויב לפי טוקנים לפני שמירתו." : "אשר שהמפתח שייך למסלול חינמי ללא חיוב לפני ההפעלה.");
+      if ((isTabKeyProvider(provider) || provider === "ovh" || provider === "huggingface") && !$("aiDirectFreeConfirm").checked)
+        throw new Error(provider === "ovh" ? "אשר שאתה מבין שמפתח OVHcloud מחויב לפי טוקנים לפני שמירתו." : provider === "huggingface" ? "אשר שאתה מבין שלחשבונות Hugging Face Free אין קרדיט חינמי לפני שמירת הטוקן." : "אשר שהמפתח שייך למסלול חינמי ללא חיוב לפני ההפעלה.");
       if (existing.includes(key)) {
         input.value = "";
         $("aiCredentialStatus").textContent = "המפתח הזה כבר שמור אצל הספק הזה.";

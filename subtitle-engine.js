@@ -450,7 +450,7 @@ export function canEditCueAppearance(cue) {
   if (!cue.ass) return true;
   const effect = cue.ass.fields[cue.ass.columns.findIndex((key) => key.toLowerCase() === 'effect')];
   const tags = [...raw.matchAll(/\{([^}]*)\}/g)].map((m) => m[1]).join('\\');
-  return !String(effect ?? '').trim() && !isPreservedRomaji(cue) &&
+  return !String(effect ?? '').trim() && !isPreservedRomaji(cue, { scriptHeight: cue?.ass?.playResY }) &&
     !/\\(?:k[oft]?\s*\d|p[1-9]|move\s*\(|org\s*\(|i?clip\s*\(|t\s*\(|fad(?:e)?\s*\(|r[^\\]*|(?:alpha|[1-4]a)\s*&H)/i.test(tags);
 }
 export function manualCuePosition(cue) {
