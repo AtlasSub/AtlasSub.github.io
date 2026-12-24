@@ -1129,33 +1129,13 @@ button.qa-stat:hover { background: rgba(99,102,241,.30); }
   contain: layout style;
   transition: border-color .25s ease, box-shadow .25s ease;
 }
-#aiBgStatus.is-active,
-#aiBgStatus.is-slow,
-#aiBgStatus.is-waiting {
-  top: 10px;
-  bottom: auto;
-  left: 50%;
-  right: auto;
-  inset-inline-start: auto;
-  transform: translateX(-50%);
-  width: min(720px, calc(100vw - 24px));
-  max-width: min(720px, calc(100vw - 24px));
-  z-index: 1450;
-}
 #aiBgStatus.is-active {
-  border-color: rgba(55, 201, 120, 0.65);
-  box-shadow: 0 14px 36px rgba(0,0,0,0.6), 0 0 0 1px rgba(55,201,120,0.25);
+  border-color: rgba(55, 201, 120, 0.55);
+  box-shadow: 0 12px 34px rgba(0,0,0,0.52), 0 0 0 1px rgba(55,201,120,0.18);
 }
 #aiBgStatus.is-slow, #aiBgStatus.is-waiting {
-  border-color: rgba(251, 191, 36, 0.7);
-  box-shadow: 0 14px 36px rgba(0,0,0,0.6), 0 0 0 1px rgba(251,191,36,0.25);
-}
-body.ai-status-top .modal-overlay {
-  padding-top: 108px;
-  align-items: flex-start;
-}
-body.ai-status-top .modal-box {
-  max-height: calc(100dvh - 124px);
+  border-color: rgba(251, 191, 36, 0.6);
+  box-shadow: 0 12px 34px rgba(0,0,0,0.52), 0 0 0 1px rgba(251,191,36,0.18);
 }
 .ai-workspace-body {
   padding-bottom: 28px;
@@ -1185,11 +1165,11 @@ body.ai-status-top .modal-box {
 #aiBgStatusText {
   display: block;
   font-weight: 700;
-  font-size: 0.9rem;
+  font-size: 0.88rem;
   color: #f8fafc;
-  white-space: normal;
-  overflow: visible;
-  line-height: 1.3;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   font-variant-numeric: tabular-nums;
 }
 #aiBgStatus.is-active .ai-bg-fill {
@@ -1203,23 +1183,25 @@ body.ai-status-top .modal-box {
   animation: aiBgShimmer 2.8s linear infinite;
 }
 #aiBgStatus .ai-bg-now {
-  display: block;
-  font-size: 0.82rem;
-  line-height: 1.38;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  font-size: 0.8rem;
+  line-height: 1.32;
   font-variant-numeric: tabular-nums;
   color: #fde68a;
-  word-break: break-word;
 }
 #aiBgStatus.is-active .ai-bg-now { color: #d1fae5; }
 #aiBgStatus .ai-bg-detail {
   display: block;
-  font-size: 0.77rem;
-  line-height: 1.35;
+  font-size: 0.75rem;
+  line-height: 1.3;
   font-variant-numeric: tabular-nums;
-  color: #cbd5e1;
-  white-space: normal;
-  overflow: visible;
-  overflow-wrap: anywhere;
+  color: #94a3b8;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 #aiBgStatus .ai-bg-actions { flex: 0 0 auto; display: flex; flex-direction: column; gap: 6px; }
 @media (max-width: 560px) {

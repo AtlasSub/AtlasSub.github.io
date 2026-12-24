@@ -3719,8 +3719,7 @@ function statusNowText() {
     const reason = armed.reason || whom.reason;
     const next = c.missing > 0 ? "התרגום ימשיך אוטומטית מהשורות החסרות בלבד"
       : "בקרת האיכות תמשיך אוטומטית מהתור";
-    return `⏸ ממתין למכסה (לא תקוע) · ממשיך ב־${fmtResetAt(armed.at)} (בעוד ${fmtCountdown(armed.at - now)}) · ${meta || "חידוש מכסה אצל הספקים המאושרים"}` +
-      (reason ? ` · ${reason}` : "") + ` · ${stage} · ${next}.`;
+    return `⏸ ממתין למכסה (לא תקוע) · ממשיך ב־${fmtResetAt(armed.at)} (בעוד ${fmtCountdown(armed.at - now)}) · ${meta || "ספקים מאושרים"} · לחץ «פרטים» ליומן מלא.`;
   }
   if (incomplete && qaLive.phase === "waiting") {
     const whom = waitingForWhom();
@@ -3754,7 +3753,6 @@ function renderStatusNow() {
       el.classList.toggle("is-slow", Boolean(slow));
       el.classList.toggle("is-waiting", waiting);
       const showTop = running || waiting;
-      document.body?.classList.toggle("ai-status-top", showTop);
       const topBar = $("topActivityBar");
       if (topBar) {
         topBar.classList.toggle("hidden", !showTop);

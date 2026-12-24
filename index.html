@@ -14,7 +14,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Assistant:wght@400;600;700;800&family=Heebo:wght@400;600;700;800;900&family=Rubik:ital,wght@0,400;0,600;0,800;1,400;1,700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=1.8.75" />
+  <link rel="stylesheet" href="./styles.css?v=1.8.76" />
 </head>
 <body>
   <!-- פס טעינה עליון -->
@@ -580,10 +580,20 @@
     <div class="modal-box glass modal-lg ai-workspace">
       <div class="modal-header ai-workspace-head">
         <img class="site-icon" src="./icon.svg" alt="" aria-hidden="true" /><div class="modal-title-body"><h3 id="aiModalTitle">תרגום AI לעברית</h3><p class="small-note muted">אשר ספקים להרצה הזו, ואז התחל או המשך מהשורות החסרות.</p></div>
-        <span class="ai-free-pill" role="note">חינם בלבד · 1.8.75</span>
+        <span class="ai-free-pill" role="note">חינם בלבד · 1.8.76</span>
         <button type="button" class="icon-btn" aria-label="סגור חלון תרגום AI" data-close-modal="aiTranslateModal">✕</button>
       </div>
       <div id="aiWorkspaceBody" class="modal-body ai-workspace-body">
+        <div id="aiProgressBox" class="progress-panel hidden">
+          <div class="progress-top">
+            <span id="aiProgressLabel">מתרגם...</span>
+            <span id="aiProgressPct" class="mono-tag">0%</span>
+          </div>
+          <div class="progress-track"><div id="aiProgressFill" class="progress-fill"></div></div>
+          <div id="aiProgressLog" class="muted small-note" role="status"></div>
+          <p id="fbAiStatus" class="small-note muted" hidden></p>
+          <details id="aiFallbackDetails" class="hidden"><summary class="small-note">מה נוסה ומה דולג</summary><ul id="aiFallbackList" class="fallback-list"></ul></details>
+        </div>
         <section class="ai-run-summary" aria-label="בחירת מסלול לתרגום מלא">
           <div><h4>תרגום מלא</h4><p id="aiRunRoute" class="small-note muted" aria-live="polite"></p></div>
           <label class="toggle-card compact-toggle"><input type="checkbox" id="aiUseRanked" checked /><span>לפי סדר הגיבוי <small>כשכבוי: לפי המודל שנבחר ידנית.</small></span></label>
@@ -607,16 +617,6 @@
           </div>
           <button type="button" id="btnAiPrimaryAction" class="btn btn-primary ai-primary-btn">התחל תרגום</button>
         </section>
-        <div id="aiProgressBox" class="progress-panel hidden">
-          <div class="progress-top">
-            <span id="aiProgressLabel">מתרגם...</span>
-            <span id="aiProgressPct" class="mono-tag">0%</span>
-          </div>
-          <div class="progress-track"><div id="aiProgressFill" class="progress-fill"></div></div>
-          <div id="aiProgressLog" class="muted small-note" role="status"></div>
-          <p id="fbAiStatus" class="small-note muted" hidden></p>
-          <details id="aiFallbackDetails" class="hidden"><summary class="small-note">מה נוסה ומה דולג</summary><ul id="aiFallbackList" class="fallback-list"></ul></details>
-        </div>
         <div class="btn-row ai-qa-row">
           <button type="button" id="btnAiQaReview" class="btn btn-sm btn-primary">🔍 בקרת איכות AI · זכר/נקבה ופיסוק</button>
           <span class="small-note muted">בודק מהר את כל השורות המתורגמות ומתקן אוטומטית. עובד גם באמצע פרויקט.</span>
@@ -1282,6 +1282,6 @@
   <!-- התראות צפות -->
   <div id="toastContainer" class="toast-container"></div>
 
-  <script type="module" src="./app.js?v=1.8.75"></script>
+  <script type="module" src="./app.js?v=1.8.76"></script>
 </body>
 </html>
