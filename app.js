@@ -6,7 +6,7 @@ import {
   analyzeSubtitlesQa, isAssSource, parseAssDocument, exportAssDocument, isHebrewDialogue, cueDisplayDirection, cueReadingMetrics, subtitleReadingLimit, countSubtitleChars,
   looksUntranslatedEnglish, isPreservedRomaji, findPreservedRomaji, findMissingAssDialogue, QA_LINE_LIMIT, QA_MIN_DURATION, QA_MAX_DURATION, QA_MAX_AUTO_OVERLAP, qaLineWrap
 } from "./subtitle-engine.js";
-import { loadAiSettings, saveAiSettings, resetRecommendedAiSettings, translateProjectCues as translateCueBatch, prepareTranslationScene, testAiConnection, checkOpenRouterQuota, describeOpenRouterQuota, validateAiConfig, AI_MODELS, AI_KEY_LINKS, AI_LABELS, checkFreeCloudConfig, legacyAiSettingsPresent, MODEL_NOTES, aiModelLabel, aiSelectionNotice, resolveAiConfig, buildTranslationPlan, buildRankedTranslationPlan, nextPlanStepIndex, fallbackFailureKind, sanitizeModelOrder, DEFAULT_MODEL_ORDER, MAX_MODEL_ORDER, fetchProviderModels, listAiCredentials, maskAiCredential, credentialRotationAllowed, isTabKeyProvider, setTabAiCredential, GEMINI_LOCAL_KEY, AI_CLOUD_PROVIDERS, DEFAULT_AI_CUSTOM_INSTRUCTIONS, migrateAiInstructions, CLASSIC_PROJECT_PAUSED, planStepBlockKind, deriveEstablishedNames, buildTranslationBible, bibleEstablishedNames, cleanTranslationBible, GROQ_LOCAL_KEY, sameModelRoutes, PROVIDER_QUOTA_INFO, PROVIDER_QUOTA_FACTS, getProviderStatus, getModelStatus, effectiveStatus, describeRouteStatus, describeQuotaLine, formatCountdown, refreshProviderQuotas, recordRouteFailure, providerCooldownUntil, modelTemporarilyUnavailable, providerCoolingDown, aiRouteLimit, qaCheckLine, qaAutoFixLine, inferAddresseeGender, reviewTranslationBatch, bibleVersion, QA_CATEGORIES, QA_MODEL_ORDER, qaModelRank, qaModelTier, isStrongQaDecisionModel, qaBatchTimeoutMs, translationBatchTimeoutMs } from "./translator-engine.js?v=1.9.0";
+import { loadAiSettings, saveAiSettings, resetRecommendedAiSettings, translateProjectCues as translateCueBatch, prepareTranslationScene, testAiConnection, checkOpenRouterQuota, describeOpenRouterQuota, validateAiConfig, AI_MODELS, AI_KEY_LINKS, AI_LABELS, checkFreeCloudConfig, legacyAiSettingsPresent, MODEL_NOTES, aiModelLabel, aiSelectionNotice, resolveAiConfig, buildTranslationPlan, buildRankedTranslationPlan, nextPlanStepIndex, fallbackFailureKind, sanitizeModelOrder, DEFAULT_MODEL_ORDER, MAX_MODEL_ORDER, fetchProviderModels, listAiCredentials, maskAiCredential, credentialRotationAllowed, isTabKeyProvider, setTabAiCredential, GEMINI_LOCAL_KEY, AI_CLOUD_PROVIDERS, DEFAULT_AI_CUSTOM_INSTRUCTIONS, migrateAiInstructions, CLASSIC_PROJECT_PAUSED, planStepBlockKind, deriveEstablishedNames, buildTranslationBible, bibleEstablishedNames, cleanTranslationBible, GROQ_LOCAL_KEY, sameModelRoutes, PROVIDER_QUOTA_INFO, PROVIDER_QUOTA_FACTS, getProviderStatus, getModelStatus, effectiveStatus, describeRouteStatus, describeQuotaLine, formatCountdown, refreshProviderQuotas, recordRouteFailure, providerCooldownUntil, modelTemporarilyUnavailable, providerCoolingDown, aiRouteLimit, qaCheckLine, qaAutoFixLine, inferAddresseeGender, reviewTranslationBatch, bibleVersion, QA_CATEGORIES, QA_MODEL_ORDER, qaModelRank, qaModelTier, isStrongQaDecisionModel, qaBatchTimeoutMs, translationBatchTimeoutMs } from "./translator-engine.js?v=1.9.3";
 import {
   BROWSER_MUX_SAFE_LIMIT_BYTES, triggerBlobDownload,
   muxMkvInBrowser, exportUnlimitedMkvMuxBundle
@@ -3305,7 +3305,14 @@ async function runQaReview(entries, { approvedProviders, translatorConfig = null
           routeFailures.push({ label, reason: shortFailReason(err), provider: step.provider,
             resetAtMs: err?.resetAtMs || getProviderStatus(step.provider)?.resetAtMs || providerCooldownUntil(step.provider) || 0 });
           qaLiveEvent(`🔍 ${label} לא זמין כרגע (${shortFailReason(err)}). עובר למודל QA הבא בסדר האיכות; מה שלא ייבדק יישאר בתור.`);
-          showAiSelfHeal(err, label);
+          const otherStrongLeft = routes.some((r) => !deadRoutes.has(qaRouteKey(r)) && !qaSkippedRoutes.has(qaRouteKey(r)) && isStrongQaDecisionModel(r.provider, r.model));
+          if (!otherStrongLeft) {
+            showAiSelfHeal(err, label);
+            if (!window.__lastErrChimeAt || Date.now() - window.__lastErrChimeAt > 60000) {
+              window.__lastErrChimeAt = Date.now();
+              playErrorChime();
+            }
+          }
         }
         onProgress?.(qaLiveText(), report.checked, todo.length);
       } finally {
@@ -3967,7 +3974,9 @@ function statusNowText() {
     const reason = armed.reason || whom.reason;
     const next = c.missing > 0 ? "התרגום ימשיך אוטומטית מהשורות החסרות בלבד"
       : "בקרת האיכות תמשיך אוטומטית מהתור";
-    return `⏸ ממתין למכסה (לא תקוע) · ממשיך ב־${fmtResetAt(armed.at)} (בעוד ${fmtCountdown(armed.at - now)}) · ${meta || "ספקים מאושרים"} · לחץ «פרטים» ליומן מלא.`;
+    return armed.source === "reported"
+      ? `⏸ ממתין לחידוש מכסה מדויק מהספק · מתחדש ב־${fmtResetAt(armed.at)} (בעוד ${fmtCountdown(armed.at - now)}) · ${meta || "ספקים מאושרים"} · לחץ «פרטים» ליומן מלא.`
+      : `⏸ הספק לא פרסם זמן חידוש מדויק · יבדוק זמינות שוב אוטומטית בעוד ${fmtCountdown(armed.at - now)} · ${meta || "ספקים מאושרים"} · לחץ «פרטים» ליומן מלא.`;
   }
   if (incomplete && qaLive.phase === "waiting") {
     const whom = waitingForWhom();
@@ -4032,7 +4041,9 @@ function bottomProgressDetail(modelLabel = "") {
     const armed = loadAutoResume();
     if (armed?.projectId === state.projectId && armed.at > Date.now()
         && (c.missing > 0 || c.qaRemaining > 0))
-      auto = ` · ⏰ המשך אוטומטי ${fmtResetAt(armed.at)}`;
+      auto = armed.source === "reported"
+        ? ` · ⏰ חידוש מדווח מהספק ${fmtResetAt(armed.at)}`
+        : ` · 🔄 בדיקת זמינות חוזרת ${fmtResetAt(armed.at)}`;
   } catch {}
   return `תרגום ${c.translated}/${c.total} (${c.translatedPct}%) · נותרו ${c.missing} · בקרת איכות ${c.qaChecked}/${c.qaTotal} (${c.qaPct}%) · נותרו לבדיקה ${c.qaRemaining}${c.qaUncertain ? ` · ${c.qaUncertain} לא ודאיות` : ""}${auto}${modelLabel ? ` · ${modelLabel}` : ""}`;
 }
@@ -4263,14 +4274,28 @@ function offerAutoResume() {
 // renewal, else a 15-minute recheck (providers that publish no reset
 // time). Returns the armed time so the UI can say exactly when.
 function armContinuation(blockedUntil = 0) {
-  const future = [...providerFailures.values()].map((f) => f.resetAtMs).filter((t) => t > Date.now());
-  const at = blockedUntil > Date.now() ? blockedUntil
-    : future.length ? Math.min(...future) : Date.now() + 15 * 60 * 1000;
+  const now = Date.now();
+  const fromFailures = [...providerFailures.values()].map((f) => f.resetAtMs).filter((t) => t > now);
+  const fromProviders = (Array.isArray(AI_CLOUD_PROVIDERS) ? AI_CLOUD_PROVIDERS : Object.keys(AI_CLOUD_PROVIDERS || {}))
+    .map((p) => Number(getProviderStatus(p)?.resetAtMs || providerCooldownUntil(p) || 0))
+    .filter((t) => t > now);
+  const reportedCandidates = [
+    ...(blockedUntil > now ? [blockedUntil] : []),
+    ...fromFailures,
+    ...fromProviders
+  ];
+  const hasExact = reportedCandidates.length > 0;
+  const transientOnly = [...providerFailures.values()].length > 0
+    && [...providerFailures.values()].every((f) => ["server", "timeout", "ratelimit", "provider_cooldown", "bad_reply", "network"].includes(f.failure));
+  const recheckMs = transientOnly ? 5 * 60 * 1000 : 15 * 60 * 1000;
+  const at = hasExact ? Math.min(...reportedCandidates) : now + recheckMs;
+  const source = hasExact ? "reported" : "recheck";
   const whom = waitingForWhom();
-  const meta = { waitingFor: whom.label || "", reason: whom.reason || qaLive.blockedReason || "" };
+  const meta = { source, waitingFor: whom.label || "", reason: whom.reason || qaLive.blockedReason || "" };
   const existing = loadAutoResume();
-  if (!existing || existing.projectId !== state.projectId || existing.at > at) armAutoResume(at, meta);
-  else armAutoResume(existing.at, meta.waitingFor || meta.reason ? meta : null);
+  if (!existing || existing.projectId !== state.projectId || existing.at > at || (hasExact && existing.source !== "reported"))
+    armAutoResume(at, meta);
+  else armAutoResume(existing.at, meta.waitingFor || meta.reason ? { ...meta, source: existing.source || source } : null);
   renderStatusNow();
   return loadAutoResume()?.at || at;
 }
@@ -4391,8 +4416,10 @@ function renderStopActions() {
   if (missing && !freshApproved.length) {
     const existing = loadAutoResume();
     const quotaish = failedCandidates.some((c) => ["account_quota","direct_quota","provider_cooldown","ratelimit","ovh_long_quota","server","timeout","bad_reply","network"].includes(c.failure.failure));
-    const at = resetCandidates.length ? Math.min(...resetCandidates) : quotaish ? Date.now() + 15 * 60 * 1000 : 0;
-    if (at && (!existing || existing.projectId !== state.projectId || existing.at > at)) armAutoResume(at);
+    const hasExact = resetCandidates.length > 0;
+    const at = hasExact ? Math.min(...resetCandidates) : quotaish ? Date.now() + 15 * 60 * 1000 : 0;
+    if (at && (!existing || existing.projectId !== state.projectId || existing.at > at || (hasExact && existing.source !== "reported")))
+      armAutoResume(at, { source: hasExact ? "reported" : "recheck" });
   }
   const armed = loadAutoResume();
   if (missing && armed?.projectId === state.projectId && armed.at > Date.now()) {
@@ -8198,7 +8225,7 @@ $("aiBgStatusOpen")?.addEventListener("click", () => {
         const {ai,ass} = prefs;
         const safeAi = Object.fromEntries(['provider','autoFallback','rankedMode','modelOrder','localLast','stickyRoute',...AI_CLOUD_PROVIDERS.map(p => `${p}Model`)].map(k => [k,ai[k]]));
         const recovery = JSON.stringify(buildFullBackup({project:projectBackupObject(buildSessionSnapshot()),
-          archives, settings:{ai:safeAi,ass,player:mediaControls.soundPreferences(),export:exportOptions(),playbackRate:prefs.playbackRate}, previewFontsBase64:encodeBackupFonts(localAssFonts).data, sealedKeys:null, appVersion:"1.9.0"}));
+          archives, settings:{ai:safeAi,ass,player:mediaControls.soundPreferences(),export:exportOptions(),playbackRate:prefs.playbackRate}, previewFontsBase64:encodeBackupFonts(localAssFonts).data, sealedKeys:null, appVersion:"1.9.3"}));
         assertNoPlainSecrets(recovery, knownSecrets());
         if (archives.length > 60 || new Blob([recovery]).size > SITE_BACKUP_LIMIT) throw new Error('עותק הבטיחות המקומי גדול מדי. לא בוצע שחזור.');
         clearTimeout(saveTimer);
@@ -8256,7 +8283,7 @@ $("aiBgStatusOpen")?.addEventListener("click", () => {
         .map((row) => ({ id: row.id, kind: row.kind, name: row.name || "", cueCount: row.cueCount || 0, updatedAt: row.updatedAt || "", snapshot: projectBackupObject(row.snapshot) }));
       if (archives.length > 60) throw new BackupError("יש יותר מ-60 פריטים בארכיון ובגרסאות בשם. אפשר לייצא את הפרויקט הפתוח בנפרד; דבר לא נמחק.");
       const backup = buildFullBackup({ project: projectBackupObject(buildSessionSnapshot()), settings: { ai, ass: { typography, legacyRtl }, player, export:exportOptions(), playbackRate:Number($("playbackRateSel").value) || 1 },
-        archives, previewFontsBase64: encodeBackupFonts(localAssFonts).data, sealedKeys, appVersion: "1.9.0" });
+        archives, previewFontsBase64: encodeBackupFonts(localAssFonts).data, sealedKeys, appVersion: "1.9.3" });
       const textOut = JSON.stringify(backup);
       assertNoPlainSecrets(textOut, allSecrets);
       if (textOut.length > SITE_BACKUP_LIMIT) throw new BackupError("הגיבוי גדול מהמגבלה (192 MB). ייצא את הפרויקט והארכיון בנפרד.");
@@ -8621,7 +8648,6 @@ function showAiSelfHeal(err, context = "AI") {
   body.textContent = diag.body;
   action.textContent = diag.action;
   box.classList.remove("hidden");
-  playErrorChime();
 }
 
 $("btnAiSelfHealDismiss")?.addEventListener("click", () => {
@@ -8633,6 +8659,10 @@ window.addEventListener("unhandledrejection", (ev) => {
   if (/abort/i.test(msg)) return;
   if (!$("aiTranslateModal")?.classList.contains("hidden")) {
     showAiSelfHeal(ev.reason, "מערכת");
+    if (!window.__lastErrChimeAt || Date.now() - window.__lastErrChimeAt > 60000) {
+      window.__lastErrChimeAt = Date.now();
+      playErrorChime();
+    }
   }
 });
 

@@ -1,8 +1,8 @@
 const CACHE_PREFIX = `MeirSubStudio:${self.registration.scope}:`;
-const CACHE_NAME = `${CACHE_PREFIX}v1.9.0`;
+const CACHE_NAME = `${CACHE_PREFIX}v1.9.3`;
 const ASSETS = [
-  "./", "./index.html", "./styles.css?v=1.9.0", "./app.js?v=1.9.0", "./storage-db.js", "./subtitle-engine.js", "./glossary.js", "./ass-template.js", "./bg-timer.js",
-  "./translator-engine.js?v=1.9.0", "./ai-cue-history.js", "./mkv-exporter.js", "./ass-preview.js", "./media-controls.js", "./project-backup.js", "./site-backup.js", "./group-edit.js", "./cloud-drive.js", "./cloud-backup.js", "./cloud-ui.js", "./cloud-config.js", "./GOOGLE-DRIVE-SETUP.md", "./firebase-config.js", "./firebase-store.js", "./firebase-ui.js", "./firebase-admin-ui.js", "./firebase-google.js", "./vendor/firebase/auth-popup.js", "./firebase-backup.js", "./FIREBASE-SETUP.md", "./manifest.json", "./icon.svg",
+  "./", "./index.html", "./styles.css?v=1.9.3", "./app.js?v=1.9.3", "./storage-db.js", "./subtitle-engine.js", "./glossary.js", "./ass-template.js", "./bg-timer.js",
+  "./translator-engine.js?v=1.9.3", "./ai-cue-history.js", "./mkv-exporter.js", "./ass-preview.js", "./media-controls.js", "./project-backup.js", "./site-backup.js", "./group-edit.js", "./cloud-drive.js", "./cloud-backup.js", "./cloud-ui.js", "./cloud-config.js", "./GOOGLE-DRIVE-SETUP.md", "./firebase-config.js", "./firebase-store.js", "./firebase-ui.js", "./firebase-admin-ui.js", "./firebase-google.js", "./vendor/firebase/auth-popup.js", "./firebase-backup.js", "./FIREBASE-SETUP.md", "./manifest.json", "./icon.svg",
   ...["index", "classes", "const", "errors", "types", "utils", "worker"].map((name) => `./vendor/ffmpeg/${name}.js`),
   ...["heebo/Heebo.ttf", "assistant/Assistant-400.ttf", "assistant/Assistant-700.ttf", "rubik/Rubik-400.ttf", "rubik/Rubik-700.ttf", "rubik/Rubik-Italic-400.ttf", "rubik/Rubik-Italic-700.ttf"].map((name) => `./vendor/fonts/${name}`),
   ...["jassub.es.js", "jassub-worker.js", "jassub-worker.wasm", "default.woff2"].map((name) => `./vendor/jassub/${name}`)
