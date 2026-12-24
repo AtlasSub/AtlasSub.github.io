@@ -47,6 +47,19 @@ a { color: #818cf8; }
   animation: shimmer 1.1s linear infinite;
 }
 @keyframes shimmer { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
+.top-activity-bar {
+  position: fixed; top: 0; left: 0; right: 0; height: 4px; z-index: 1500; pointer-events: none;
+  background: linear-gradient(90deg, #6366f1, #06b6d4, #10b981, #fbbf24, #6366f1);
+  background-size: 250% 100%;
+  animation: shimmer 1.25s linear infinite;
+  box-shadow: 0 0 12px rgba(55, 201, 120, 0.55);
+}
+.top-activity-bar.is-slow, .top-activity-bar.is-waiting {
+  background: linear-gradient(90deg, #d97706, #fbbf24, #f97316, #fbbf24, #d97706);
+  background-size: 220% 100%;
+  animation: shimmer 2.2s linear infinite;
+  box-shadow: 0 0 12px rgba(251, 191, 36, 0.6);
+}
 
 /* Header */
 .top-header {
@@ -1089,13 +1102,129 @@ button.qa-stat:hover { background: rgba(99,102,241,.30); }
 /* 1.8.69 stable layout / no flicker: fixed-size compact status widget.
    Text length changes (elapsed, ETA, counts) must never resize it,
    move its buttons, or cover the video. */
-#aiBgStatus { width: min(440px, 94vw); max-width: min(440px, 94vw); align-items: flex-start; contain: layout style; }
-#aiBgStatus .ai-bg-main { flex: 1 1 auto; min-width: 0; }
-#aiBgStatusText { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-height: 1.25em; font-variant-numeric: tabular-nums; }
-/* 1.8.71 exact-now line: fixed 2-line height, never resizes the widget */
-#aiBgStatus .ai-bg-now { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; min-height: 2.5em; max-height: 2.5em; line-height: 1.25; font-variant-numeric: tabular-nums; color: #ffd98a; }
-#aiBgStatus .ai-bg-detail { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; min-height: 2.5em; max-height: 2.5em; line-height: 1.25; font-variant-numeric: tabular-nums; }
-#aiBgStatus .ai-bg-actions { flex: 0 0 auto; display: flex; gap: 6px; }
+@keyframes aiBgPulse {
+  0%, 100% { transform: scale(1); opacity: 1; box-shadow: 0 0 0 0 rgba(55, 201, 120, 0.7); }
+  50% { transform: scale(1.12); opacity: 0.9; box-shadow: 0 0 0 7px rgba(55, 201, 120, 0); }
+}
+@keyframes aiBgPulseWarn {
+  0%, 100% { transform: scale(1); opacity: 1; box-shadow: 0 0 0 0 rgba(251, 191, 36, 0.7); }
+  50% { transform: scale(1.12); opacity: 0.9; box-shadow: 0 0 0 7px rgba(251, 191, 36, 0); }
+}
+@keyframes aiBgShimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+#aiBgStatus {
+  width: min(460px, calc(100vw - 24px));
+  max-width: min(460px, calc(100vw - 24px));
+  bottom: 16px;
+  inset-inline-start: 16px;
+  padding: 12px 14px;
+  border-radius: 16px;
+  background: rgba(15, 20, 34, 0.92);
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  backdrop-filter: blur(12px);
+  align-items: center;
+  gap: 12px;
+  contain: layout style;
+  transition: border-color .25s ease, box-shadow .25s ease;
+}
+#aiBgStatus.is-active,
+#aiBgStatus.is-slow,
+#aiBgStatus.is-waiting {
+  top: 10px;
+  bottom: auto;
+  left: 50%;
+  right: auto;
+  inset-inline-start: auto;
+  transform: translateX(-50%);
+  width: min(720px, calc(100vw - 24px));
+  max-width: min(720px, calc(100vw - 24px));
+  z-index: 1450;
+}
+#aiBgStatus.is-active {
+  border-color: rgba(55, 201, 120, 0.65);
+  box-shadow: 0 14px 36px rgba(0,0,0,0.6), 0 0 0 1px rgba(55,201,120,0.25);
+}
+#aiBgStatus.is-slow, #aiBgStatus.is-waiting {
+  border-color: rgba(251, 191, 36, 0.7);
+  box-shadow: 0 14px 36px rgba(0,0,0,0.6), 0 0 0 1px rgba(251,191,36,0.25);
+}
+body.ai-status-top .modal-overlay {
+  padding-top: 108px;
+  align-items: flex-start;
+}
+body.ai-status-top .modal-box {
+  max-height: calc(100dvh - 124px);
+}
+.ai-workspace-body {
+  padding-bottom: 28px;
+  overflow-x: hidden;
+}
+.ai-qa-report, .qa-live-detail, .ai-provider-access, .ai-engine-grid > * {
+  min-width: 0;
+  overflow: visible;
+  overflow-wrap: anywhere;
+}
+.ai-qa-report {
+  line-height: 1.55;
+  padding: 10px 12px;
+}
+#aiBgStatus .ai-bg-main { flex: 1 1 auto; min-width: 0; display: grid; gap: 6px; }
+.ai-bg-head { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.ai-bg-dot {
+  flex: 0 0 auto;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #64748b;
+}
+#aiBgStatus.is-active .ai-bg-dot { background: #37c978; animation: aiBgPulse 1.5s ease-in-out infinite; }
+#aiBgStatus.is-slow .ai-bg-dot, #aiBgStatus.is-waiting .ai-bg-dot { background: #fbbf24; animation: aiBgPulseWarn 1.8s ease-in-out infinite; }
+#aiBgStatus.is-finished .ai-bg-dot { background: #37c978; animation: none; }
+#aiBgStatusText {
+  display: block;
+  font-weight: 700;
+  font-size: 0.9rem;
+  color: #f8fafc;
+  white-space: normal;
+  overflow: visible;
+  line-height: 1.3;
+  font-variant-numeric: tabular-nums;
+}
+#aiBgStatus.is-active .ai-bg-fill {
+  background: linear-gradient(90deg, #6366f1 0%, #37c978 40%, #9ef7c4 50%, #37c978 60%, #6366f1 100%);
+  background-size: 200% 100%;
+  animation: aiBgShimmer 2.1s linear infinite;
+}
+#aiBgStatus.is-slow .ai-bg-fill, #aiBgStatus.is-waiting .ai-bg-fill {
+  background: linear-gradient(90deg, #d97706 0%, #fbbf24 50%, #d97706 100%);
+  background-size: 200% 100%;
+  animation: aiBgShimmer 2.8s linear infinite;
+}
+#aiBgStatus .ai-bg-now {
+  display: block;
+  font-size: 0.82rem;
+  line-height: 1.38;
+  font-variant-numeric: tabular-nums;
+  color: #fde68a;
+  word-break: break-word;
+}
+#aiBgStatus.is-active .ai-bg-now { color: #d1fae5; }
+#aiBgStatus .ai-bg-detail {
+  display: block;
+  font-size: 0.77rem;
+  line-height: 1.35;
+  font-variant-numeric: tabular-nums;
+  color: #cbd5e1;
+  white-space: normal;
+  overflow: visible;
+  overflow-wrap: anywhere;
+}
+#aiBgStatus .ai-bg-actions { flex: 0 0 auto; display: flex; flex-direction: column; gap: 6px; }
+@media (max-width: 560px) {
+  #aiBgStatus .ai-bg-actions { flex-direction: row; }
+}
 .ai-bg-fill { transition: none; }
 .ai-video-status { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: min(92%, 560px); font-variant-numeric: tabular-nums; }
 .qa-live-detail, #qaReviewStatus { max-height: 4.8em; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; font-variant-numeric: tabular-nums; }

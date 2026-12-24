@@ -3691,17 +3691,16 @@ function statusNowText() {
   if (qaLive.active) {
     const phase = QA_PHASE_LABEL[qaLive.phase] || qaLive.phase;
     const cur = [...qaLive.current.values()].map((w) =>
-      `מחכה ל־${w.label} · שורות ${w.from}–${w.to} (${w.size} שורות) · ${w.state} · ${qaFmtDur(now - w.since)} בבקשה`).join(" | ");
+      `⏱ ${qaFmtDur(now - w.since)} בבקשה · ${w.label} · שורות ${w.from}–${w.to} (${w.size})`).join(" | ");
     const checkedRun = qaLive.report?.checked || 0;
     const elapsed = now - qaLive.startedAt;
     const rate = elapsed > 5000 && checkedRun > 0 ? checkedRun / (elapsed / 1000) : 0;
-    const eta = rate > 0 && c.qaRemaining > 0 ? ` · סיום משוער בעוד ~${qaFmtDur(c.qaRemaining / rate * 1000)} (הערכה לפי הקצב עד כה)` : "";
+    const eta = rate > 0 && c.qaRemaining > 0 ? ` · ~${qaFmtDur(c.qaRemaining / rate * 1000)} לסיום` : "";
     const stuck = qaLive.lastProgressAt && now - qaLive.lastProgressAt > 45000
-      ? ` · ⚠️ אין התקדמות ${qaFmtDur(now - qaLive.lastProgressAt)}: מקטין אצווה ועובר למודל הבא` : "";
+      ? `⚠️ איטי (${qaFmtDur(now - qaLive.lastProgressAt)} ללא התקדמות) · מקטין אצווה/מחליף מודל · ` : "";
     const adj = qaLive.phase === "adjudicate" && qaLive.adjTotal
-      ? ` · הכרעה ${qaLive.adjDone}/${qaLive.adjTotal}` : "";
-    return `▶ עכשיו: בקרת איכות, שלב ${phase}${adj} · נבדקו ${c.qaChecked}/${c.qaTotal} (${c.qaPct}%), נותרו ${c.qaRemaining}` +
-      (cur ? ` · ${cur}` : " · בין אצוות: מכין את האצווה הבאה") + eta + stuck;
+      ? `הכרעה ${qaLive.adjDone}/${qaLive.adjTotal} · ` : "";
+    return stuck + (cur || `⏱ ${qaFmtDur(elapsed)} · ${adj}${phase}: מכין אצווה הבאה`) + eta;
   }
   // Translation running: exact request/wait state set by the run loop.
   if (runLive.active && runLive.text) return `▶ עכשיו: ${runLive.text}`;
@@ -3720,9 +3719,8 @@ function statusNowText() {
     const reason = armed.reason || whom.reason;
     const next = c.missing > 0 ? "התרגום ימשיך אוטומטית מהשורות החסרות בלבד"
       : "בקרת האיכות תמשיך אוטומטית מהתור";
-    return `⏸ ממתין, לא תקוע · ${stage} · מחכה ל־${meta || "חידוש מכסה אצל הספקים המאושרים"}` +
-      (reason ? ` · סיבה: ${reason}` : " · הספק לא פרסם זמן חידוש מדויק, לכן זו בדיקה חוזרת") +
-      ` · ממשיך ב־${fmtResetAt(armed.at)} (בעוד ${fmtCountdown(armed.at - now)}) · אז ${next}. אפשר גם ללחוץ «המשך» עכשיו.`;
+    return `⏸ ממתין למכסה (לא תקוע) · ממשיך ב־${fmtResetAt(armed.at)} (בעוד ${fmtCountdown(armed.at - now)}) · ${meta || "חידוש מכסה אצל הספקים המאושרים"}` +
+      (reason ? ` · ${reason}` : "") + ` · ${stage} · ${next}.`;
   }
   if (incomplete && qaLive.phase === "waiting") {
     const whom = waitingForWhom();
@@ -3743,7 +3741,28 @@ function statusNowText() {
   return `✅ אין שורות לתרגום · ${state.cues.length} שורות בפרויקט.`;
 }
 function renderStatusNow() {
-  try { setTextIfChanged($("aiBgStatusNow"), statusNowText()); } catch {}
+  try {
+    const el = $("aiBgStatus");
+    const txt = statusNowText();
+    setTextIfChanged($("aiBgStatusNow"), txt);
+    if (el) {
+      const now = Date.now();
+      const running = Boolean(qaLive.active || runLive.active || state.aiAbortCtrl || state.singleAiController);
+      const slow = qaLive.active && qaLive.lastProgressAt && now - qaLive.lastProgressAt > 45000;
+      const waiting = !running && txt.startsWith("⏸ ממתין");
+      el.classList.toggle("is-active", running && !slow);
+      el.classList.toggle("is-slow", Boolean(slow));
+      el.classList.toggle("is-waiting", waiting);
+      const showTop = running || waiting;
+      document.body?.classList.toggle("ai-status-top", showTop);
+      const topBar = $("topActivityBar");
+      if (topBar) {
+        topBar.classList.toggle("hidden", !showTop);
+        topBar.classList.toggle("is-slow", Boolean(slow));
+        topBar.classList.toggle("is-waiting", waiting);
+      }
+    }
+  } catch {}
 }
 // 1s ticker for countdowns/elapsed; text-if-changed keeps it flicker-free.
 setInterval(() => { if ($("aiBgStatusNow")) renderStatusNow(); }, 1000);
