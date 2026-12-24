@@ -14,7 +14,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Assistant:wght@400;600;700;800&family=Heebo:wght@400;600;700;800;900&family=Rubik:ital,wght@0,400;0,600;0,800;1,400;1,700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=1.8.90" />
+  <link rel="stylesheet" href="./styles.css?v=1.8.94" />
 </head>
 <body>
   <!-- פס טעינה עליון -->
@@ -580,7 +580,7 @@
     <div class="modal-box glass modal-lg ai-workspace">
       <div class="modal-header ai-workspace-head">
         <img class="site-icon" src="./icon.svg" alt="" aria-hidden="true" /><div class="modal-title-body"><h3 id="aiModalTitle">תרגום AI לעברית</h3><p class="small-note muted">אשר ספקים להרצה הזו, ואז התחל או המשך מהשורות החסרות.</p></div>
-        <span class="ai-free-pill" role="note">חינם בלבד · 1.8.90</span>
+        <span class="ai-free-pill" role="note">חינם בלבד · 1.8.94</span>
         <button type="button" class="icon-btn" aria-label="סגור חלון תרגום AI" data-close-modal="aiTranslateModal">✕</button>
       </div>
       <div id="aiWorkspaceBody" class="modal-body ai-workspace-body">
@@ -1188,19 +1188,31 @@
 
         <details class="panel-section">
           <summary style="cursor:pointer;font-weight:700;">🖥️ הגדרות דפדפן מומלצות (מסך מלא ב־Firefox ומניעת השעיה)</summary>
-          <p class="small-note muted" style="margin-top:8px;">מטעמי אבטחה, אתרים לא יכולים לשנות הגדרות דפדפן אוטומטית — אבל אפשר להעתיק בלחיצה ולהגדיר פעם אחת:</p>
-          <div class="small-note" style="display:grid;gap:6px;margin-top:8px;">
-            <div><strong>1. כיבוי הודעת המסך המלא ב־Firefox:</strong></div>
-            <div class="btn-row" style="align-items:center;gap:6px;">
-              <code dir="ltr">about:config</code>
-              <button type="button" class="btn btn-xs btn-glass" data-copy-text="about:config">העתק</button>
-              <span class="muted">→ חפש</span>
-              <code dir="ltr">full-screen-api.warning.timeout</code>
-              <button type="button" class="btn btn-xs btn-glass" data-copy-text="full-screen-api.warning.timeout">העתק</button>
-              <span class="muted">→ שנה ל־<b>0</b></span>
-            </div>
-            <div style="margin-top:4px;"><strong>2. מניעת השעיה או הקפאה ברקע:</strong> הוסף את <code dir="ltr">atlassub.github.io</code> לרשימת החריגים (Whitelist) של חיסכון בזיכרון או הרחבות כמו Auto Tab Discard.
-              <button type="button" class="btn btn-xs btn-glass" data-copy-text="atlassub.github.io">העתק דומיין</button>
+          <p class="small-note muted" style="margin:8px 0 10px;">מטעמי אבטחה, אתרים לא יכולים לשנות הגדרות דפדפן אוטומטית — אבל אפשר להגדיר פעם אחת תוך כמה שניות:</p>
+          <div class="browser-tips-card">
+            <div class="browser-tip-title">1. כיבוי הודעת המסך המלא ב־<bdi dir="ltr">Firefox</bdi></div>
+            <ol class="browser-tip-steps small-note">
+              <li>
+                <span>פתח כרטיסייה חדשה והכנס בשורת הכתובת:</span>
+                <span class="browser-tip-chip"><code dir="ltr">about:config</code><button type="button" class="btn btn-xs btn-glass" data-copy-text="about:config">העתק</button></span>
+              </li>
+              <li>
+                <span>אשר את חלון האזהרה שייפתח: <b>קבל את הסיכון והמשך</b> (<bdi dir="ltr">Accept the Risk and Continue</bdi>).</span>
+              </li>
+              <li>
+                <span>חפש את ההגדרה:</span>
+                <span class="browser-tip-chip"><code dir="ltr">full-screen-api.warning.timeout</code><button type="button" class="btn btn-xs btn-glass" data-copy-text="full-screen-api.warning.timeout">העתק</button></span>
+              </li>
+              <li>
+                <span>שנה את הערך מ־<bdi dir="ltr"><b>3000</b></bdi> ל־<bdi dir="ltr"><b>0</b></bdi> ולחץ Enter / שמור.</span>
+              </li>
+            </ol>
+          </div>
+          <div class="browser-tips-card" style="margin-top:8px;">
+            <div class="browser-tip-title">2. מניעת השעיה או הקפאה ברקע</div>
+            <div class="browser-tip-row small-note">
+              <span>הוסף את הדומיין לרשימת החריגים (<bdi dir="ltr">Whitelist</bdi>) של חיסכון בזיכרון או הרחבות כמו <bdi dir="ltr">Auto Tab Discard</bdi>:</span>
+              <span class="browser-tip-chip"><code dir="ltr">atlassub.github.io</code><button type="button" class="btn btn-xs btn-glass" data-copy-text="atlassub.github.io">העתק דומיין</button></span>
             </div>
           </div>
         </details>
@@ -1331,6 +1343,6 @@
   <!-- התראות צפות -->
   <div id="toastContainer" class="toast-container"></div>
 
-  <script type="module" src="./app.js?v=1.8.90"></script>
+  <script type="module" src="./app.js?v=1.8.94"></script>
 </body>
 </html>

@@ -4047,7 +4047,7 @@ function cornerSubtitleStatusText(c = bottomProgressCounts()) {
   if (c.missing > 0)
     return `⏸ לא הסתיים · שלב 1 תרגום ${c.translated}/${c.total} (${c.translatedPct}%) · נותרו ${c.missing} · שלב 2 בקרת איכות ${c.qaChecked}/${c.qaTotal} (${c.qaPct}%)`;
   if (c.qaRemaining > 0)
-    return `✅ שלב 1 הושלם · תרגום 100% ${c.translated}/${c.total} · ⏸ שלב 2 בקרת איכות ${c.qaChecked}/${c.qaTotal} (${c.qaPct}%) · נותרו לבדיקה ${c.qaRemaining}`;
+    return `⏸ שלב 2: בקרת איכות ${c.qaPct}% (${c.qaChecked}/${c.qaTotal}) · נותרו ${c.qaRemaining} · ✅ שלב 1 הושלם (תרגום 100%)`;
   if (c.qaUncertain > 0)
     return `✅ תרגום הושלם 100% · ${c.translated}/${c.total} · בקרת איכות הסתיימה · ${c.qaUncertain} לא ודאיות`;
   return `🎉 הסתיים · תרגום 100% · ${c.translated}/${c.total} · בקרת איכות 100% · ${c.qaChecked}/${c.qaTotal}`;
@@ -4095,7 +4095,9 @@ function updateAiRunIndicators({ running, pct = 0, modelLabel = "", summary = ""
     $("aiBgStatusResume")?.classList.add("hidden");
     $("aiBgStatusStop")?.classList.remove("hidden");
     setTextIfChanged($("aiBgStatusText"),
-      phase === "qa" ? `🔍 בקרת איכות ${c.qaPct}% · נבדקו ${c.qaChecked}/${c.qaTotal} · ${QA_PHASE_LABEL[qaLive.phase] || ""}` : `✨ מתרגם ברקע: ${c.translated}/${c.total} (${c.translatedPct}%)`);
+      phase === "qa"
+        ? `🔍 שלב 2: בקרת איכות ${c.qaPct}% (${c.qaChecked}/${c.qaTotal}) · נותרו ${c.qaRemaining}${c.missing === 0 ? " · ✅ תרגום 100%" : ""}`
+        : `✨ שלב 1: מתרגם ${c.translatedPct}% (${c.translated}/${c.total}) · QA ${c.qaPct}%`);
     if (pill) {
       const trPart = c.total > 0 && c.missing === 0
         ? `✅ תרגום הושלם ${c.translated}/${c.total} (100%)`
@@ -8690,9 +8692,14 @@ function applyBgMinimized(minimized) {
 try { applyBgMinimized(localStorage.getItem(BG_MIN_KEY) === "1"); } catch {}
 $("aiBgStatusMin")?.addEventListener("click", (ev) => {
   ev.stopPropagation();
-  const next = !$("aiBgStatus")?.classList.contains("is-minimized");
-  applyBgMinimized(next);
-  try { localStorage.setItem(BG_MIN_KEY, next ? "1" : "0"); } catch {}
+  applyBgMinimized(true);
+  try { localStorage.setItem(BG_MIN_KEY, "1"); } catch {}
+});
+$("aiBgStatus")?.addEventListener("click", () => {
+  const chip = $("aiBgStatus");
+  if (!chip?.classList.contains("is-minimized")) return;
+  applyBgMinimized(false);
+  try { localStorage.setItem(BG_MIN_KEY, "0"); } catch {}
 });
 
 // 1.8.90: One-click copy buttons inside settings browser tips
