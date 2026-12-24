@@ -1118,6 +1118,8 @@ button.qa-stat:hover { background: rgba(99,102,241,.30); }
   width: min(460px, calc(100vw - 24px));
   max-width: min(460px, calc(100vw - 24px));
   bottom: 16px;
+  right: 16px;
+  left: auto;
   inset-inline-start: 16px;
   padding: 12px 14px;
   border-radius: 16px;
@@ -1212,3 +1214,31 @@ button.qa-stat:hover { background: rgba(99,102,241,.30); }
 .qa-live-detail, #qaReviewStatus { max-height: 4.8em; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; font-variant-numeric: tabular-nums; }
 #syncIndicator { display: inline-block; min-width: 9.5em; text-align: center; white-space: nowrap; font-variant-numeric: tabular-nums; }
 @media (max-width: 560px) { #aiBgStatus { width: auto; } #aiBgStatus .ai-bg-main { flex-basis: auto; } }
+
+/* 1.8.77: collapsible route summary & modal top progress bar shimmer */
+.ai-run-summary-main { min-width: 0; display: grid; gap: 4px; }
+.ai-route-details { margin-top: 2px; }
+.ai-route-details > summary {
+  cursor: pointer;
+  color: #93c5fd;
+  font-weight: 600;
+  width: fit-content;
+  user-select: none;
+}
+.ai-route-details > summary:hover { color: #bfdbfe; text-decoration: underline; }
+.ai-route-details > p {
+  margin: 6px 0 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: rgba(15, 23, 42, 0.7);
+  border: 1px solid rgba(148, 163, 184, 0.2);
+  max-height: 150px;
+  overflow-y: auto;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+#aiProgressBox:not(.hidden) .progress-fill {
+  background: linear-gradient(90deg, #6366f1 0%, #37c978 35%, #9ef7c4 50%, #f59e0b 75%, #6366f1 100%);
+  background-size: 220% 100%;
+  animation: aiBgShimmer 2.4s linear infinite;
+}

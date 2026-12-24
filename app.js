@@ -2001,12 +2001,30 @@ function renderChainPreview({ keepApproval = false } = {}) {
   const ready = steps.filter((step) => !step.skipped);
   const awaiting = steps.filter((step) => planStepBlockKind(step) === "approval");
   const keyless = steps.filter((step) => planStepBlockKind(step) === "key");
-  const routeText = ready.length
-    ? `מסלול מאושר: ${ready.map((step) => step.label).join(" ← ")}${opts.autoFallback ? " · מעבר אוטומטי בין המאושרים" : " · בלי מעבר אוטומטי"}`
-    : awaiting.length ? "עדיין לא אושר ספק להרצה. סמן ספק מוכן ברשימת האישורים."
-    : keyless.length ? `חסר מפתח: ${[...new Set(keyless.map((step) => AI_LABELS[step.provider]))].join(", ")}. הוסף מפתח או סמן ספק מוכן אחר.`
-    : "אין כרגע מסלול זמין. בדוק את מצב הספקים ברשימת האישורים.";
-  $("aiRunRoute").textContent = routeText + (opts.rankedMode ? " · לפי סדר הגיבוי" : " · לפי הבורר, בתוספת ספקים שאישרת");
+  const routeModeSuffix = opts.rankedMode ? " · לפי סדר הגיבוי" : " · לפי הבורר, בתוספת ספקים שאישרת";
+  const routeDetails = $("aiRunRouteDetails");
+  const routeFull = $("aiRunRouteFull");
+  const routeToggle = $("aiRunRouteToggle");
+  if (ready.length) {
+    const first = ready[0].label;
+    const more = ready.length > 1 ? ` (+${ready.length - 1} גיבויים)` : "";
+    const fb = opts.autoFallback ? " · מעבר אוטומטי בין המאושרים" : " · בלי מעבר אוטומטי";
+    $("aiRunRoute").textContent = `מסלול מאושר: ${first}${more}${fb}${routeModeSuffix}`;
+    if (routeDetails && routeFull && routeToggle) {
+      routeFull.textContent = ready.map((step) => step.label).join(" ← ");
+      routeToggle.textContent = `הצג את כל ${ready.length} המודלים במסלול`;
+      routeDetails.classList.toggle("hidden", ready.length <= 1);
+    }
+  } else {
+    const routeText = awaiting.length ? "עדיין לא אושר ספק להרצה. סמן ספק מוכן ברשימת האישורים."
+      : keyless.length ? `חסר מפתח: ${[...new Set(keyless.map((step) => AI_LABELS[step.provider]))].join(", ")}. הוסף מפתח או סמן ספק מוכן אחר.`
+      : "אין כרגע מסלול זמין. בדוק את מצב הספקים ברשימת האישורים.";
+    $("aiRunRoute").textContent = routeText + routeModeSuffix;
+    if (routeDetails) {
+      routeDetails.classList.add("hidden");
+      routeDetails.open = false;
+    }
+  }
   $("aiManualModeHint").hidden = false;
 }
 
