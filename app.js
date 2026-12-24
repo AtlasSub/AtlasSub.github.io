@@ -6,7 +6,7 @@ import {
   analyzeSubtitlesQa, isAssSource, parseAssDocument, exportAssDocument, isHebrewDialogue, cueDisplayDirection, cueReadingMetrics, subtitleReadingLimit, countSubtitleChars,
   looksUntranslatedEnglish, isPreservedRomaji, findPreservedRomaji, findMissingAssDialogue, QA_LINE_LIMIT, QA_MIN_DURATION, QA_MAX_DURATION, QA_MAX_AUTO_OVERLAP, qaLineWrap
 } from "./subtitle-engine.js";
-import { loadAiSettings, saveAiSettings, resetRecommendedAiSettings, translateProjectCues as translateCueBatch, prepareTranslationScene, testAiConnection, checkOpenRouterQuota, describeOpenRouterQuota, validateAiConfig, AI_MODELS, AI_KEY_LINKS, AI_LABELS, checkFreeCloudConfig, legacyAiSettingsPresent, MODEL_NOTES, aiModelLabel, aiSelectionNotice, resolveAiConfig, buildTranslationPlan, buildRankedTranslationPlan, nextPlanStepIndex, fallbackFailureKind, sanitizeModelOrder, DEFAULT_MODEL_ORDER, MAX_MODEL_ORDER, fetchProviderModels, listAiCredentials, maskAiCredential, credentialRotationAllowed, isTabKeyProvider, setTabAiCredential, GEMINI_LOCAL_KEY, AI_CLOUD_PROVIDERS, DEFAULT_AI_CUSTOM_INSTRUCTIONS, migrateAiInstructions, CLASSIC_PROJECT_PAUSED, planStepBlockKind, deriveEstablishedNames, buildTranslationBible, bibleEstablishedNames, cleanTranslationBible, GROQ_LOCAL_KEY, sameModelRoutes, PROVIDER_QUOTA_INFO, PROVIDER_QUOTA_FACTS, getProviderStatus, getModelStatus, effectiveStatus, describeRouteStatus, describeQuotaLine, formatCountdown, refreshProviderQuotas, recordRouteFailure, providerCooldownUntil, modelTemporarilyUnavailable, providerCoolingDown, aiRouteLimit, qaCheckLine, qaAutoFixLine, inferAddresseeGender, reviewTranslationBatch, bibleVersion, QA_CATEGORIES, QA_MODEL_ORDER, qaModelRank, qaModelTier, isStrongQaDecisionModel, qaBatchTimeoutMs, translationBatchTimeoutMs } from "./translator-engine.js?v=1.9.3";
+import { loadAiSettings, saveAiSettings, resetRecommendedAiSettings, translateProjectCues as translateCueBatch, prepareTranslationScene, testAiConnection, checkOpenRouterQuota, describeOpenRouterQuota, validateAiConfig, AI_MODELS, AI_KEY_LINKS, AI_LABELS, checkFreeCloudConfig, legacyAiSettingsPresent, MODEL_NOTES, aiModelLabel, aiSelectionNotice, resolveAiConfig, buildTranslationPlan, buildRankedTranslationPlan, nextPlanStepIndex, fallbackFailureKind, sanitizeModelOrder, DEFAULT_MODEL_ORDER, MAX_MODEL_ORDER, fetchProviderModels, listAiCredentials, maskAiCredential, credentialRotationAllowed, isTabKeyProvider, setTabAiCredential, GEMINI_LOCAL_KEY, AI_CLOUD_PROVIDERS, DEFAULT_AI_CUSTOM_INSTRUCTIONS, migrateAiInstructions, CLASSIC_PROJECT_PAUSED, planStepBlockKind, deriveEstablishedNames, buildTranslationBible, bibleEstablishedNames, cleanTranslationBible, GROQ_LOCAL_KEY, sameModelRoutes, PROVIDER_QUOTA_INFO, PROVIDER_QUOTA_FACTS, getProviderStatus, getModelStatus, effectiveStatus, describeRouteStatus, describeQuotaLine, formatCountdown, refreshProviderQuotas, recordRouteFailure, providerCooldownUntil, modelTemporarilyUnavailable, providerCoolingDown, aiRouteLimit, qaCheckLine, qaAutoFixLine, inferAddresseeGender, reviewTranslationBatch, bibleVersion, QA_CATEGORIES, QA_MODEL_ORDER, qaModelRank, qaModelTier, isStrongQaDecisionModel, qaBatchTimeoutMs, translationBatchTimeoutMs } from "./translator-engine.js?v=1.9.5";
 import {
   BROWSER_MUX_SAFE_LIMIT_BYTES, triggerBlobDownload,
   muxMkvInBrowser, exportUnlimitedMkvMuxBundle
@@ -3280,6 +3280,7 @@ async function runQaReview(entries, { approvedProviders, translatorConfig = null
         qaLive.lastProgressAt = Date.now();
         qaLive.lastBatchAt = Date.now();
         persistAutosave();
+        firebaseSync?.dirty(true);
         refreshAllViews();
         onProgress?.(qaLiveText(), report.checked, todo.length);
       } catch (err) {
@@ -3308,10 +3309,7 @@ async function runQaReview(entries, { approvedProviders, translatorConfig = null
           const otherStrongLeft = routes.some((r) => !deadRoutes.has(qaRouteKey(r)) && !qaSkippedRoutes.has(qaRouteKey(r)) && isStrongQaDecisionModel(r.provider, r.model));
           if (!otherStrongLeft) {
             showAiSelfHeal(err, label);
-            if (!window.__lastErrChimeAt || Date.now() - window.__lastErrChimeAt > 60000) {
-              window.__lastErrChimeAt = Date.now();
-              playErrorChime();
-            }
+            // 1.9.5: Silent on route failover / temporary quota wait. Error chime fires ONLY if the job actually halts with a fatal error.
           }
         }
         onProgress?.(qaLiveText(), report.checked, todo.length);
@@ -3454,6 +3452,7 @@ async function runQaReview(entries, { approvedProviders, translatorConfig = null
           qaLive.current.delete("adjudicate");
           qaLive.lastProgressAt = Date.now(); qaLive.lastBatchAt = Date.now();
           persistAutosave();
+          firebaseSync?.dirty(true);
           refreshAllViews();
           break;
         } catch (err) {
@@ -3496,6 +3495,7 @@ async function runQaReview(entries, { approvedProviders, translatorConfig = null
     qaLiveEvent(`⏸️ ${report.blockedReason}`);
   }
   persistAutosave(true);
+  firebaseSync?.dirty(true);
   refreshAllViews();
   qaLiveStop(report.pending ? `⏸️ בקרת איכות ממתינה למכסה · נבדקו ${report.checked}/${todo.length} · נותרו ${report.pending} בתור`
     : `✅ בקרת איכות הסתיימה · נבדקו ${report.checked} · תוקנו ${report.fixed} (קוד ${report.codeFixed}, AI ${report.aiFixed})`, report.pending);
@@ -4005,7 +4005,17 @@ function renderStatusNow() {
       const now = Date.now();
       const running = Boolean(qaLive.active || runLive.active || state.aiAbortCtrl || state.singleAiController);
       const slow = qaLive.active && qaLive.lastProgressAt && now - qaLive.lastProgressAt > 45000;
-      const waiting = !running && txt.startsWith("⏸ ממתין");
+      let armedNow = null;
+      try { armedNow = loadAutoResume(); } catch {}
+      const cNow = bottomProgressCounts();
+      const incompleteNow = cNow.missing > 0 || cNow.qaRemaining > 0;
+      const waiting = !running && incompleteNow && (
+        (armedNow?.projectId === state.projectId && armedNow.at > now)
+        || qaLive.phase === "waiting"
+        || txt.startsWith("⏸ ממתין")
+        || txt.startsWith("⏸ הספק לא פרסם")
+        || txt.startsWith("⏸ בקרת איכות ממתינה")
+      );
       el.classList.toggle("is-active", running && !slow);
       el.classList.toggle("is-slow", Boolean(slow));
       el.classList.toggle("is-waiting", waiting);
@@ -4025,7 +4035,7 @@ function renderStatusNow() {
         topBar.classList.toggle("is-waiting", waiting);
         topBar.dataset.phase = phaseKey;
       }
-      try { syncKeepAliveAndTitle({ running, waiting, phaseKey, c: bottomProgressCounts() }); } catch {}
+      try { syncKeepAliveAndTitle({ running, waiting, phaseKey, c: cNow }); } catch {}
     }
   } catch {}
 }
@@ -5208,6 +5218,7 @@ async function runBatchAiTranslation({ resume = false, alt = null } = {}) {
       if (switchEvents.length) $("aiFallbackDetails").open = true;
       lastStop ||= { projectId: state.projectId, scope: targetScope };
       if ($("aiTranslateModal").classList.contains("hidden")) showToast(`התרגום נעצר: ${error}`, "error");
+      playErrorChime({ fatal: true });
       updateAiRunIndicators({ running: false, summary: doneCount ? `❌ התרגום נעצר — ${doneCount} שורות חדשות נשמרו` : "❌ התרגום נעצר — התרגומים הקיימים לא נפגעו" });
 
       renderStopActions();
@@ -8225,7 +8236,7 @@ $("aiBgStatusOpen")?.addEventListener("click", () => {
         const {ai,ass} = prefs;
         const safeAi = Object.fromEntries(['provider','autoFallback','rankedMode','modelOrder','localLast','stickyRoute',...AI_CLOUD_PROVIDERS.map(p => `${p}Model`)].map(k => [k,ai[k]]));
         const recovery = JSON.stringify(buildFullBackup({project:projectBackupObject(buildSessionSnapshot()),
-          archives, settings:{ai:safeAi,ass,player:mediaControls.soundPreferences(),export:exportOptions(),playbackRate:prefs.playbackRate}, previewFontsBase64:encodeBackupFonts(localAssFonts).data, sealedKeys:null, appVersion:"1.9.3"}));
+          archives, settings:{ai:safeAi,ass,player:mediaControls.soundPreferences(),export:exportOptions(),playbackRate:prefs.playbackRate}, previewFontsBase64:encodeBackupFonts(localAssFonts).data, sealedKeys:null, appVersion: "1.9.5"}));
         assertNoPlainSecrets(recovery, knownSecrets());
         if (archives.length > 60 || new Blob([recovery]).size > SITE_BACKUP_LIMIT) throw new Error('עותק הבטיחות המקומי גדול מדי. לא בוצע שחזור.');
         clearTimeout(saveTimer);
@@ -8283,7 +8294,7 @@ $("aiBgStatusOpen")?.addEventListener("click", () => {
         .map((row) => ({ id: row.id, kind: row.kind, name: row.name || "", cueCount: row.cueCount || 0, updatedAt: row.updatedAt || "", snapshot: projectBackupObject(row.snapshot) }));
       if (archives.length > 60) throw new BackupError("יש יותר מ-60 פריטים בארכיון ובגרסאות בשם. אפשר לייצא את הפרויקט הפתוח בנפרד; דבר לא נמחק.");
       const backup = buildFullBackup({ project: projectBackupObject(buildSessionSnapshot()), settings: { ai, ass: { typography, legacyRtl }, player, export:exportOptions(), playbackRate:Number($("playbackRateSel").value) || 1 },
-        archives, previewFontsBase64: encodeBackupFonts(localAssFonts).data, sealedKeys, appVersion: "1.9.3" });
+        archives, previewFontsBase64: encodeBackupFonts(localAssFonts).data, sealedKeys, appVersion: "1.9.5" });
       const textOut = JSON.stringify(backup);
       assertNoPlainSecrets(textOut, allSecrets);
       if (textOut.length > SITE_BACKUP_LIMIT) throw new BackupError("הגיבוי גדול מהמגבלה (192 MB). ייצא את הפרויקט והארכיון בנפרד.");
@@ -8659,10 +8670,7 @@ window.addEventListener("unhandledrejection", (ev) => {
   if (/abort/i.test(msg)) return;
   if (!$("aiTranslateModal")?.classList.contains("hidden")) {
     showAiSelfHeal(ev.reason, "מערכת");
-    if (!window.__lastErrChimeAt || Date.now() - window.__lastErrChimeAt > 60000) {
-      window.__lastErrChimeAt = Date.now();
-      playErrorChime();
-    }
+    // 1.9.5: No beep on unrelated background promise rejections.
   }
 });
 
@@ -8726,7 +8734,11 @@ function playCompletionChime() {
   } catch {}
 }
 
-function playErrorChime() {
+function playErrorChime({ fatal = false } = {}) {
+  // 1.9.5: Strict silence policy — play ONLY on a real fatal error that stops translation or QA.
+  if (!fatal) return;
+  if (window.__lastErrChimeAt && Date.now() - window.__lastErrChimeAt < 60000) return;
+  window.__lastErrChimeAt = Date.now();
   try {
     const AudioCtx = window.AudioContext || window.webkitAudioContext;
     if (!AudioCtx) return;
@@ -8754,7 +8766,7 @@ function notifyRunComplete(title, body) {
   playCompletionChime();
   try {
     if ("Notification" in window && Notification.permission === "granted") {
-      new Notification(title, { body, icon: "./icon.svg", tag: "atlassub-done" });
+      new Notification(title, { body, icon: "./icon.svg", tag: "atlassub-done", silent: true });
     }
   } catch {}
 }

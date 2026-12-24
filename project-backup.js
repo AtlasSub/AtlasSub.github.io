@@ -151,6 +151,8 @@ export function readProjectBackup(p) {
         ...(typeof c.qaReview.reviewer === "string" && c.qaReview.reviewer ? { reviewer: text(c.qaReview.reviewer, 160, "מודל בודק") } : {}),
         ...(Number.isInteger(c.qaReview.translatorTier) ? { translatorTier: Math.max(1, Math.min(3, c.qaReview.translatorTier)) } : {}),
         ...(Number.isInteger(c.qaReview.qaTier) ? { qaTier: Math.max(1, Math.min(3, c.qaReview.qaTier)) } : {}),
+        ...(typeof c.qaReview.bibleVersion === "string" && c.qaReview.bibleVersion ? { bibleVersion: text(c.qaReview.bibleVersion, 120, "גרסת תנ\"ך תרגום") } : {}),
+        ...(typeof c.qaReview.at === "string" && c.qaReview.at ? { at: text(c.qaReview.at, 64, "מועד בדיקת איכות") } : {}),
         fixes: Array.isArray(c.qaReview.fixes) ? c.qaReview.fixes.filter((x) => typeof x === "string").slice(0, 12) : [],
         uncertain: Array.isArray(c.qaReview.uncertain) ? c.qaReview.uncertain.filter((x) => typeof x === "string").slice(0, 12).map((x) => x.slice(0, 300)) : [] };
     }
