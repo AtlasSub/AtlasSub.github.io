@@ -4043,14 +4043,14 @@ function cornerSubtitleStatusText(c = bottomProgressCounts()) {
   if (!state.cues.length) return "📄 אין כתוביות טעונות · 0 שורות בפרויקט";
   if (!c.total) return `✅ אין שורות לתרגום · ${state.cues.length} שורות בפרויקט`;
   if (c.missing > 0 && c.translated === 0)
-    return `⏳ טרם תורגם · 0/${c.total} (0%) · נותרו ${c.missing} שורות`;
+    return `⏳ שלב 1: טרם תורגם (0/${c.total}) · שלב 2: בקרת איכות ממתינה`;
   if (c.missing > 0)
-    return `⏸ לא הסתיים · שלב 1 תרגום ${c.translated}/${c.total} (${c.translatedPct}%) · נותרו ${c.missing} · שלב 2 בקרת איכות ${c.qaChecked}/${c.qaTotal} (${c.qaPct}%)`;
+    return `⏸ שלב 1: תרגום ${c.translatedPct}% (${c.translated}/${c.total}) · נותרו ${c.missing} · שלב 2: בקרת איכות ${c.qaPct}% (${c.qaChecked}/${c.qaTotal})`;
   if (c.qaRemaining > 0)
-    return `⏸ שלב 2: בקרת איכות ${c.qaPct}% (${c.qaChecked}/${c.qaTotal}) · נותרו ${c.qaRemaining} · ✅ שלב 1 הושלם (תרגום 100%)`;
+    return `✅ שלב 1 הושלם (תרגום 100% · ${c.translated}/${c.total}) · ⏸ שלב 2: בקרת איכות ${c.qaPct}% (${c.qaChecked}/${c.qaTotal}) · נותרו ${c.qaRemaining}`;
   if (c.qaUncertain > 0)
-    return `✅ תרגום הושלם 100% · ${c.translated}/${c.total} · בקרת איכות הסתיימה · ${c.qaUncertain} לא ודאיות`;
-  return `🎉 הסתיים · תרגום 100% · ${c.translated}/${c.total} · בקרת איכות 100% · ${c.qaChecked}/${c.qaTotal}`;
+    return `✅ שלב 1 הושלם (תרגום 100% · ${c.translated}/${c.total}) · ⚠️ שלב 2 הסתיים · ${c.qaUncertain} לבדיקה`;
+  return `🎉 הכל הושלם בהצלחה! · ✅ שלב 1: תרגום 100% (${c.translated}/${c.total}) · ✅ שלב 2: בקרת איכות 100% (${c.qaChecked}/${c.qaTotal})`;
 }
 function renderCornerSubtitleStatus() {
   try {
@@ -4096,8 +4096,8 @@ function updateAiRunIndicators({ running, pct = 0, modelLabel = "", summary = ""
     $("aiBgStatusStop")?.classList.remove("hidden");
     setTextIfChanged($("aiBgStatusText"),
       phase === "qa"
-        ? `🔍 שלב 2: בקרת איכות ${c.qaPct}% (${c.qaChecked}/${c.qaTotal}) · נותרו ${c.qaRemaining}${c.missing === 0 ? " · ✅ תרגום 100%" : ""}`
-        : `✨ שלב 1: מתרגם ${c.translatedPct}% (${c.translated}/${c.total}) · QA ${c.qaPct}%`);
+        ? `${c.missing === 0 ? `✅ שלב 1 הושלם (100%) · ` : `⏸ שלב 1: תרגום ${c.translatedPct}% · `}🔍 שלב 2: בקרת איכות ${c.qaPct}% (${c.qaChecked}/${c.qaTotal}) · נותרו ${c.qaRemaining}`
+        : `✨ שלב 1: תרגום ${c.translatedPct}% (${c.translated}/${c.total}) · נותרו ${c.missing} · שלב 2: בקרת איכות ${c.qaPct}%`);
     if (pill) {
       const trPart = c.total > 0 && c.missing === 0
         ? `✅ תרגום הושלם ${c.translated}/${c.total} (100%)`
@@ -8560,6 +8560,7 @@ function showAiSelfHeal(err, context = "AI") {
   body.textContent = diag.body;
   action.textContent = diag.action;
   box.classList.remove("hidden");
+  playErrorChime();
 }
 
 $("btnAiSelfHealDismiss")?.addEventListener("click", () => {
@@ -8634,6 +8635,30 @@ function playCompletionChime() {
   } catch {}
 }
 
+function playErrorChime() {
+  try {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctx = new AudioCtx();
+    const notes = [330, 261.63]; // E4 -> C4 gentle low double-tone
+    notes.forEach((freq, i) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = "triangle";
+      osc.frequency.value = freq;
+      const start = ctx.currentTime + i * 0.18;
+      gain.gain.setValueAtTime(0.0001, start);
+      gain.gain.exponentialRampToValueAtTime(0.07, start + 0.03);
+      gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.22);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(start);
+      osc.stop(start + 0.24);
+    });
+    setTimeout(() => { try { ctx.close(); } catch {} }, 1000);
+  } catch {}
+}
+
 function notifyRunComplete(title, body) {
   playCompletionChime();
   try {
@@ -8659,12 +8684,12 @@ function syncKeepAliveAndTitle({ running, waiting, phaseKey, c }) {
   if (aiWasRunning) {
     aiWasRunning = false;
     releaseKeepAlive();
-    if (c.total > 0 && c.missing === 0 && c.qaRemaining === 0) {
-      document.title = `✅ הושלם! | ${BASE_DOC_TITLE}`;
-      notifyRunComplete("AtlasSub — הסתיים!", `כל ${c.total} השורות תורגמו ונבדקו בהצלחה.`);
+    if (c.total > 0 && c.missing === 0 && c.qaRemaining === 0 && !c.qaUncertain) {
+      document.title = `🎉 הכל הושלם בהצלחה! | ${BASE_DOC_TITLE}`;
+      notifyRunComplete("AtlasSub — הכל הושלם בהצלחה!", `כל ${c.total} השורות תורגמו ונבדקו במלואן בהצלחה.`);
     } else if (c.total > 0 && c.missing === 0) {
-      document.title = `✅ תרגום הושלם | ${BASE_DOC_TITLE}`;
-      notifyRunComplete("AtlasSub — התרגום הושלם!", `תורגמו ${c.translated}/${c.total} שורות. נותרו ${c.qaRemaining} לבקרת איכות.`);
+      // Silent intermediate state: no sound until BOTH Step 1 and Step 2 finish completely.
+      document.title = `⏸ שלב 2 ממתין (${c.qaPct}%) | ${BASE_DOC_TITLE}`;
     } else {
       document.title = BASE_DOC_TITLE;
     }
