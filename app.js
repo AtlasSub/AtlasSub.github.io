@@ -541,6 +541,7 @@ async function loadSubtitleFile(file, fonts = [], isCurrent) {
     }
     // מגבה אוטומטית את הפרויקט הקודם לארכיון המקומי כדי ששום עבודה לא תאבד לעולם
     if (state.cues.length > 0) {
+      saveCurrentProjectToPrevBibles();
       await saveProjectArchive({
         id: uid("proj"),
         name: state.subFileName || state.videoFile?.name || "פרויקט קודם",
@@ -564,6 +565,13 @@ async function loadSubtitleFile(file, fonts = [], isCurrent) {
     }
     $("projectStatusSub").textContent = `${state.videoFile ? state.videoFile.name + " • " : ""}${file.name} (${parsed.length} שורות)`;
     $("subtitleOverlayLayer").classList.remove("hidden");
+    const prevMatch = findMatchingPrevBible(file.name);
+    if (prevMatch && prevMatch.matchedSeries) {
+      const added = mergeBibleFromPrev(prevMatch, { fillGlossary: true });
+      if (added > 0) showToast(`🔗 נטענו ${added} שמות ומונחים מהפרק הקודם (${prevMatch.title}) לשמירה על עקביות.`, "info");
+    } else {
+      renderContinuityRow(0, "");
+    }
     persistAutosave();
     refreshAllViews();
     showToast(`📝 נטענו ${parsed.length} שורות כתוביות (${file.name})`, "success");
@@ -2320,6 +2328,125 @@ function syncQuickAi(settings = loadAiSettings()) {
 // Rebuild the project bible from the glossary + already-translated lines
 // and attach it to the run opts. Called before every batch, so whichever
 // model continues the run receives the identical names/genders.
+
+// 1.8.85: Smart cross-episode continuity memory (names, places, terms, genders, glossary)
+const PREV_BIBLE_STORE_KEY = "meir_substudio_prev_bibles_v1";
+const MAX_PREV_BIBLES = 6;
+let activeContinuitySource = "";
+
+function normalizeSeriesKey(name) {
+  return String(name || "")
+    .replace(/\.(ass|ssa|srt|vtt|sub|mkv|mp4|avi|webm)$/i, "")
+    .replace(/[_\s]+/g, " ")
+    .replace(/\b(s\d{1,2}e\d{1,3}|ep\s*\d{1,3}|episode\s*\d{1,3}|part\s*\d{1,2}|\d{1,3})\b.*$/i, "")
+    .replace(/\b(track\d*|eng|heb|he|dialog|final|v\d+|1080p|720p|480p|bluray|web[- ]?dl)\b.*$/i, "")
+    .replace(/[\[\](){}-]+/g, " ")
+    .trim()
+    .toLowerCase();
+}
+
+function loadPrevBibleList() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(PREV_BIBLE_STORE_KEY) || "[]");
+    return Array.isArray(raw) ? raw.filter((x) => x && x.bible && Array.isArray(x.bible.entries) && x.bible.entries.length > 0) : [];
+  } catch { return []; }
+}
+
+function saveCurrentProjectToPrevBibles({ exported = false, exportedName = "" } = {}) {
+  try {
+    const entries = cleanTranslationBible(state.translationBible)?.entries || [];
+    const glossary = ($("aiGlossaryInput")?.value || "").trim();
+    const title = (exportedName || $("aiContextTitle")?.value || state.subFileName || state.videoFile?.name || "").trim();
+    if (!title || (!entries.length && !glossary)) return;
+    const translatedCount = committedCues().filter((c) => c.original && isHebrewDialogue(c.text)).length;
+    if (!translatedCount && !glossary) return;
+    const seriesKey = normalizeSeriesKey(title);
+    const existing = loadPrevBibleList();
+    const prev = existing.find((item) => item.title === title);
+    const list = existing.filter((item) => item.title !== title);
+    const item = {
+      title,
+      seriesKey,
+      savedAt: Date.now(),
+      exportedAt: exported ? Date.now() : (prev?.exportedAt || 0),
+      lastExported: Boolean(exported || prev?.lastExported),
+      translatedCount,
+      glossary,
+      bible: { entries: entries.slice(0, 250) }
+    };
+    list.unshift(item);
+    // Keep last exported/downloaded file clearly ranked alongside recent items
+    localStorage.setItem(PREV_BIBLE_STORE_KEY, JSON.stringify(list.slice(0, MAX_PREV_BIBLES)));
+  } catch {}
+}
+
+function findMatchingPrevBible(currentTitle) {
+  const list = loadPrevBibleList();
+  if (!list.length) return null;
+  const others = list.filter((item) => item.title !== currentTitle);
+  if (!others.length) return null;
+  const byExportedFirst = [...others].sort((a, b) => (b.exportedAt || 0) - (a.exportedAt || 0) || (b.savedAt || 0) - (a.savedAt || 0));
+  const curKey = normalizeSeriesKey(currentTitle);
+  const sameSeries = curKey && byExportedFirst.find((item) => item.seriesKey && (item.seriesKey === curKey || item.seriesKey.includes(curKey) || curKey.includes(item.seriesKey)));
+  if (sameSeries) return { ...sameSeries, matchedSeries: true };
+  return { ...byExportedFirst[0], matchedSeries: false };
+}
+
+function renderContinuityRow(count = 0, sourceName = "") {
+  const row = $("aiContinuityRow");
+  const note = $("aiContinuityNote");
+  if (!row || !note) return;
+  if (count > 0 && sourceName) {
+    note.textContent = `🔗 עקביות מקובץ קודם: נטענו ${count} שמות/מקומות/מונחים מ־"${sourceName}".`;
+    row.classList.remove("hidden");
+  } else if (loadPrevBibleList().length > 0) {
+    note.textContent = `🔗 שמור פרויקט תרגום קודם זמין לייבוא שמות ומונחים.`;
+    row.classList.remove("hidden");
+  } else {
+    row.classList.add("hidden");
+  }
+}
+
+function mergeBibleFromPrev(prevItem, { fillGlossary = true } = {}) {
+  if (!prevItem?.bible?.entries?.length) return 0;
+  const curBible = cleanTranslationBible(state.translationBible);
+  const seen = new Set(curBible.entries.map((e) => `${String(e.source || "").toLowerCase()}`));
+  let added = 0;
+  for (const e of prevItem.bible.entries) {
+    const k = String(e.source || "").toLowerCase();
+    if (!k || seen.has(k) || !e.hebrew) continue;
+    curBible.entries.push({ ...e, origin: e.origin === "glossary" ? "glossary" : "prev-episode" });
+    seen.add(k);
+    added++;
+  }
+  if (added > 0) {
+    state.translationBible = cleanTranslationBible(curBible);
+    activeContinuitySource = prevItem.title;
+  }
+  if (fillGlossary && prevItem.glossary && !$("aiGlossaryInput")?.value.trim()) {
+    $("aiGlossaryInput").value = prevItem.glossary;
+  }
+  renderContinuityRow(added || curBible.entries.filter((e) => e.origin === "prev-episode").length, activeContinuitySource || prevItem.title);
+  return added;
+}
+
+$("btnAiPullPrevBible")?.addEventListener("click", () => {
+  const match = findMatchingPrevBible($("aiContextTitle")?.value || state.subFileName || "");
+  if (!match) return showToast("לא נמצא קובץ תרגום קודם שמור לייבוא.", "info");
+  const added = mergeBibleFromPrev(match, { fillGlossary: true });
+  persistAutosave();
+  showToast(added ? `יובאו ${added} שמות ומונחים מ־"${match.title}".` : `כל השמות והמונחים מ־"${match.title}" כבר קיימים.`, "success");
+});
+
+$("btnAiClearPrevBible")?.addEventListener("click", () => {
+  const curBible = cleanTranslationBible(state.translationBible);
+  state.translationBible = { entries: curBible.entries.filter((e) => e.origin !== "prev-episode") };
+  activeContinuitySource = "";
+  renderContinuityRow(0, "");
+  persistAutosave();
+  showToast("השמות שיובאו מהקובץ הקודם נוקו מהפרויקט הנוכחי.", "info");
+});
+
 function refreshTranslationBible(opts) {
   const pairs = committedCues().filter((c) => c.original && isHebrewDialogue(c.text))
     .map((c) => ({ en: c.original, he: c.text }));
@@ -2335,6 +2462,8 @@ function refreshTranslationBible(opts) {
     const log = $("aiProgressLog");
     if (log) log.textContent = note;
   };
+  saveCurrentProjectToPrevBibles();
+  renderContinuityRow(state.translationBible.entries.filter((e) => e.origin === "prev-episode").length, activeContinuitySource);
   return opts;
 }
 function getCurrentAiTranslateOpts() {
@@ -7535,18 +7664,24 @@ $("aiBgStatusOpen")?.addEventListener("click", () => {
   };
   $("btnExportAss").onclick = () => {
     if (!state.cues.length) return showToast("אין כתוביות לייצוא", "error");
-    triggerBlobDownload(getMainSubExportPayload("ass"), `${$("expBaseName").value.trim() || "subtitles_he"}.ass`, "text/plain;charset=utf-8");
-    showToast("🎨 קובץ ASS מעוצב הורד בהצלחה!", "success");
+    const outName = `${$("expBaseName").value.trim() || "subtitles_he"}.ass`;
+    triggerBlobDownload(getMainSubExportPayload("ass"), outName, "text/plain;charset=utf-8");
+    saveCurrentProjectToPrevBibles({ exported: true, exportedName: state.subFileName || outName });
+    showToast("🎨 קובץ ASS מעוצב הורד ונשמר כבסיס עקביות לפרק הבא!", "success");
   };
   $("btnExportSrt").onclick = () => {
     if (!state.cues.length) return showToast("אין כתוביות לייצוא", "error");
-    triggerBlobDownload("\uFEFF" + getMainSubExportPayload("srt"), `${$("expBaseName").value.trim() || "subtitles_he"}.srt`, "text/plain;charset=utf-8");
-    showToast("📄 קובץ SRT עברי תקני הורד בהצלחה!", "success");
+    const outName = `${$("expBaseName").value.trim() || "subtitles_he"}.srt`;
+    triggerBlobDownload("\uFEFF" + getMainSubExportPayload("srt"), outName, "text/plain;charset=utf-8");
+    saveCurrentProjectToPrevBibles({ exported: true, exportedName: state.subFileName || outName });
+    showToast("📄 קובץ SRT עברי תקני הורד ונשמר כבסיס עקביות לפרק הבא!", "success");
   };
   $("btnExportVtt").onclick = () => {
     if (!state.cues.length) return showToast("אין כתוביות לייצוא", "error");
-    triggerBlobDownload(getMainSubExportPayload("vtt"), `${$("expBaseName").value.trim() || "subtitles_he"}.vtt`, "text/vtt;charset=utf-8");
-    showToast("🌐 קובץ VTT הורד בהצלחה!", "success");
+    const outName = `${$("expBaseName").value.trim() || "subtitles_he"}.vtt`;
+    triggerBlobDownload(getMainSubExportPayload("vtt"), outName, "text/vtt;charset=utf-8");
+    saveCurrentProjectToPrevBibles({ exported: true, exportedName: state.subFileName || outName });
+    showToast("🌐 קובץ VTT הורד ונשמר כבסיס עקביות לפרק הבא!", "success");
   };
 
   const buildMkvOpts = () => {

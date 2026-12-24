@@ -14,7 +14,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Assistant:wght@400;600;700;800&family=Heebo:wght@400;600;700;800;900&family=Rubik:ital,wght@0,400;0,600;0,800;1,400;1,700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=1.8.83" />
+  <link rel="stylesheet" href="./styles.css?v=1.8.86" />
 </head>
 <body>
   <!-- פס טעינה עליון -->
@@ -580,7 +580,7 @@
     <div class="modal-box glass modal-lg ai-workspace">
       <div class="modal-header ai-workspace-head">
         <img class="site-icon" src="./icon.svg" alt="" aria-hidden="true" /><div class="modal-title-body"><h3 id="aiModalTitle">תרגום AI לעברית</h3><p class="small-note muted">אשר ספקים להרצה הזו, ואז התחל או המשך מהשורות החסרות.</p></div>
-        <span class="ai-free-pill" role="note">חינם בלבד · 1.8.83</span>
+        <span class="ai-free-pill" role="note">חינם בלבד · 1.8.86</span>
         <button type="button" class="icon-btn" aria-label="סגור חלון תרגום AI" data-close-modal="aiTranslateModal">✕</button>
       </div>
       <div id="aiWorkspaceBody" class="modal-body ai-workspace-body">
@@ -614,6 +614,13 @@
           <p id="aiBatchNotice" class="small-note ai-deck-notice" role="status"></p>
           <div id="aiStopActions" class="hidden" role="group" aria-label="פעולות אחרי עצירת תרגום"></div>
           <p id="aiPanelNotice" class="small-note ai-deck-notice" role="status"></p>
+          <div id="aiContinuityRow" class="ai-continuity-row hidden">
+            <span id="aiContinuityNote" class="small-note"></span>
+            <div class="btn-row">
+              <button type="button" id="btnAiPullPrevBible" class="btn btn-xs btn-glass">↺ ייבא שוב מקובץ קודם</button>
+              <button type="button" id="btnAiClearPrevBible" class="btn btn-xs btn-glass">✕ נקה עקביות</button>
+            </div>
+          </div>
           <details class="ai-route-details ai-qa-meta-details">
             <summary class="small-note">סדר מודלי בקרת איכות ופירוט מי תרגם מה</summary>
             <p class="small-note muted">סדר מודלי בקרת איכות (החזק ביותר ראשון): Gemini Helium / 4 Hydrogen / 3.8 Flash / 3.6 Flash ← Qwen4 Max / 3.8 Max ← Qwen3.5-397B ← GLM-5.3 ← Nemotron 3 Ultra ← GPT-Luna ← Mistral Large ← GLM-5.2 ← DeepSeek ← Kimi ← ואז השאר. בקרת האיכות נעולה למודלים החזקים בלבד ולעולם אינה מתפשרת על מודל חלש; אם כל המודלים החזקים ללא מכסה, השורות נשמרות בתור עד שיתפנה מודל חזק.</p>
@@ -1305,6 +1312,6 @@
   <!-- התראות צפות -->
   <div id="toastContainer" class="toast-container"></div>
 
-  <script type="module" src="./app.js?v=1.8.83"></script>
+  <script type="module" src="./app.js?v=1.8.86"></script>
 </body>
 </html>

@@ -1346,3 +1346,84 @@ button.qa-stat:hover { background: rgba(99,102,241,.30); }
 #aiBgStatus[data-phase="waiting"] .ai-bg-dot,
 #aiBgStatus[data-phase="slow"] .ai-bg-dot { background: #facc15; box-shadow: 0 0 8px rgba(250,204,21,0.75); }
 #aiBgStatus[data-phase="done"] .ai-bg-dot { background: #22c55e; animation: none; }
+
+/* 1.8.84: polished distinct color-coded top header buttons */
+.header-actions :is(.btn, .icon-btn) {
+  transition: transform .15s ease, box-shadow .18s ease, border-color .18s ease, filter .18s ease;
+  font-weight: 700;
+  border-radius: 12px;
+}
+.header-actions :is(.btn, .icon-btn):hover {
+  transform: translateY(-1px);
+  filter: brightness(1.1);
+}
+#btnOpenAccount {
+  background: linear-gradient(135deg, rgba(16,185,129,.22), rgba(5,150,105,.18));
+  border: 1px solid rgba(52,211,153,.52);
+  color: #d1fae5;
+}
+#btnOpenAccount:hover { box-shadow: 0 6px 18px rgba(16,185,129,.26); }
+#btnLoadVideo {
+  background: linear-gradient(135deg, rgba(14,165,233,.24), rgba(2,132,199,.18));
+  border: 1px solid rgba(56,189,248,.52);
+  color: #e0f2fe;
+}
+#btnLoadVideo:hover { box-shadow: 0 6px 18px rgba(14,165,233,.26); }
+#btnLoadSubs {
+  background: linear-gradient(135deg, rgba(20,184,166,.24), rgba(13,148,136,.18));
+  border: 1px solid rgba(45,212,191,.52);
+  color: #ccfbf1;
+}
+#btnLoadSubs:hover { box-shadow: 0 6px 18px rgba(20,184,166,.26); }
+#btnOpenAiModal {
+  background: linear-gradient(135deg, #6366f1, #8b5cf6);
+  border: 1px solid rgba(196,181,253,.65);
+  color: #fff;
+  box-shadow: 0 4px 14px rgba(99,102,241,.35);
+}
+#btnOpenAiModal:hover { box-shadow: 0 6px 20px rgba(124,58,237,.48); }
+#btnOpenQaModal {
+  background: linear-gradient(135deg, rgba(236,72,153,.24), rgba(190,24,93,.22));
+  border: 1px solid rgba(244,114,182,.58);
+  color: #fce7f3;
+}
+#btnOpenQaModal:hover { box-shadow: 0 6px 18px rgba(236,72,153,.28); }
+#btnOpenExportModal {
+  background: linear-gradient(135deg, #f59e0b, #ea580c);
+  border: 1px solid rgba(253,186,116,.7);
+  color: #fff7ed;
+  box-shadow: 0 4px 14px rgba(245,158,11,.32);
+}
+#btnOpenExportModal:hover { box-shadow: 0 6px 20px rgba(234,88,12,.45); }
+#btnToggleDrawer {
+  background: linear-gradient(135deg, rgba(59,130,246,.24), rgba(29,78,216,.22));
+  border: 1px solid rgba(96,165,250,.55);
+  color: #dbeafe;
+}
+#btnToggleDrawer:hover { box-shadow: 0 6px 18px rgba(59,130,246,.28); }
+#btnToggleDrawer .pill-count {
+  background: rgba(30,58,138,.85);
+  border: 1px solid rgba(147,197,253,.45);
+  color: #eff6ff;
+}
+#btnOpenSettings {
+  background: linear-gradient(135deg, rgba(148,163,184,.2), rgba(71,85,105,.22));
+  border: 1px solid rgba(203,213,225,.38);
+  color: #f1f5f9;
+}
+#btnOpenSettings:hover { box-shadow: 0 6px 16px rgba(148,163,184,.2); }
+
+/* 1.8.85: cross-episode continuity banner */
+.ai-continuity-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px;
+  border-radius: 10px;
+  background: rgba(16, 185, 129, 0.12);
+  border: 1px solid rgba(52, 211, 153, 0.35);
+  color: #d1fae5;
+}
+.ai-continuity-row.hidden { display: none; }
