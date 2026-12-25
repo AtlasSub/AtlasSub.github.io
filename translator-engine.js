@@ -21,13 +21,12 @@ const COHERE_BASE = "https://api.cohere.com/v2";
 const ALIBABA_BASE = "https://dashscope-intl.aliyuncs.com/compatible-mode/v1";
 const REQUESTY_BASE = "https://router.requesty.ai/v1";
 const ZAI_BASE = "https://api.z.ai/api/paas/v4";
-const LLM7_BASE = "https://api.llm7.io/v1";
 const GONKA_BASE = "https://proxy.gonkabroker.com/v1";
 const AION_BASE = "https://api.aionlabs.ai/v1";
 const HF_BASE = "https://router.huggingface.co/v1";
 export const isTabKeyProvider = (p) => p === "gemini" || p === "groq";
-export const isCuratedKeyProvider = (p) => isTabKeyProvider(p) || ["cohere", "alibaba", "requesty", "zai", "llm7", "gonka", "aion", "huggingface"].includes(p);
-export const AI_CLOUD_PROVIDERS = Object.freeze(["modelscope", "pollinations", "ovh", "classic", "openrouter", "gemini", "groq", "cohere", "alibaba", "requesty", "zai", "llm7", "gonka", "aion", "huggingface"]);
+export const isCuratedKeyProvider = (p) => isTabKeyProvider(p) || ["cohere", "alibaba", "requesty", "zai", "gonka", "aion", "huggingface"].includes(p);
+export const AI_CLOUD_PROVIDERS = Object.freeze(["modelscope", "pollinations", "ovh", "classic", "openrouter", "gemini", "groq", "cohere", "alibaba", "requesty", "zai", "gonka", "aion", "huggingface"]);
 const PROVIDERS = new Set([...AI_CLOUD_PROVIDERS, "local"]);
 // The paid external API-Provider path requires a suffix such as :DashScope.
 // ASCII owner/model IDs only; reject every suffix, escape, URL and extra segment.
@@ -71,10 +70,6 @@ const ALIBABA_MODELS = Object.freeze(["qwen4-max", "qwen3.8-max", "qwen3.8-flash
 // verified by preflight. Only these exact IDs are legal here so a paid
 // model can never be selected. NVIDIA routes may retain/train on prompts.
 const REQUESTY_MODELS = Object.freeze(["google/gemma-4-31b-it", "nvidia/nemotron-3-ultra-550b-a55b", "nvidia/nemotron-3.5-lightning-30b-a3b", "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning"]);
-// LLM7.io (from awesome-free-llm-apis, checked 2026-12-24): OpenAI-compatible,
-// works keyless/anonymous or with a free token. Free limits are undocumented
-// and dynamic and may change without notice.
-const LLM7_MODELS = Object.freeze(["default", "fast", "pro", "deepseek-v4.1-flash", "glm-5.3-flash", "gemini-3.1-pro", "deepseek-v4-flash:0731", "gpt-oss:20b", "mistral-Nemo-Instruct-2407"]);
 // Gonka Broker (from mnfst/awesome-free-llm-apis, checked 2026-12-24):
 // Permanent free tier ~1M tokens/month, renewed on the 1st of each month.
 // No credit card required (phone verification required).
@@ -88,15 +83,15 @@ const AION_MODELS = Object.freeze(["aion-labs/aion-3.0", "aion-labs/aion-3.0-min
 const HF_MODELS = Object.freeze(["deepseek-ai/DeepSeek-V4.1-Flash", "Qwen/Qwen3.8-27B", "openai/gpt-oss-120b", "google/gemma-4-31b-it", "zai-org/GLM-4.7-Flash"]);
 const OPENROUTER_FREE_ID = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,95}\/[A-Za-z0-9][A-Za-z0-9_.-]{0,95}:free$/;
 const OPENROUTER_KEY = /^sk-or-v1-[A-Za-z0-9_-]{1,480}$/;
-export const AI_MODELS = Object.freeze({ modelscope: MS_MODELS, pollinations: P_MODELS, ovh: OVH_MODELS, classic: CLASSIC_MODELS, openrouter: OR_MODELS, gemini: GEMINI_MODELS, groq: GROQ_MODELS, cohere: COHERE_MODELS, alibaba: ALIBABA_MODELS, requesty: REQUESTY_MODELS, zai: ZAI_MODELS, llm7: LLM7_MODELS, gonka: GONKA_MODELS, aion: AION_MODELS, huggingface: HF_MODELS, local: Object.freeze([]) });
-export const AI_KEY_LINKS = Object.freeze({ modelscope: "https://modelscope.cn/my/myaccesstoken", pollinations: "https://enter.pollinations.ai/keys", openrouter: "https://openrouter.ai/keys", gemini: "https://aistudio.google.com/apikey", groq: "https://console.groq.com/keys", cohere: "https://dashboard.cohere.com/api-keys", alibaba: "https://www.alibabacloud.com/help/en/model-studio/get-api-key", requesty: "https://app.requesty.ai/api-keys", zai: "https://z.ai/manage-apikey/apikey-list", llm7: "https://dash.llm7.io/", gonka: "https://gonkabroker.com/", aion: "https://api.aionlabs.ai/", huggingface: "https://huggingface.co/settings/tokens", ovh: "https://www.ovhcloud.com/en/public-cloud/ai-endpoints/" });
-export const AI_LABELS = Object.freeze({ modelscope: "ModelScope", pollinations: "Pollinations Quest", ovh: "OVHcloud", classic: "Pollinations Classic", openrouter: "OpenRouter", gemini: "Google Gemini", groq: "GroqCloud", cohere: "Cohere", alibaba: "Alibaba Model Studio", requesty: "Requesty", zai: "Z.AI (Zhipu GLM)", llm7: "LLM7.io", gonka: "Gonka Broker", aion: "Aion Labs", huggingface: "Hugging Face Router", perplexity: "Perplexity (ללא API חינמי)", local: "תרגום מקומי בדפדפן" });
+export const AI_MODELS = Object.freeze({ modelscope: MS_MODELS, pollinations: P_MODELS, ovh: OVH_MODELS, classic: CLASSIC_MODELS, openrouter: OR_MODELS, gemini: GEMINI_MODELS, groq: GROQ_MODELS, cohere: COHERE_MODELS, alibaba: ALIBABA_MODELS, requesty: REQUESTY_MODELS, zai: ZAI_MODELS, gonka: GONKA_MODELS, aion: AION_MODELS, huggingface: HF_MODELS, local: Object.freeze([]) });
+export const AI_KEY_LINKS = Object.freeze({ modelscope: "https://modelscope.cn/my/myaccesstoken", pollinations: "https://enter.pollinations.ai/keys", openrouter: "https://openrouter.ai/keys", gemini: "https://aistudio.google.com/apikey", groq: "https://console.groq.com/keys", cohere: "https://dashboard.cohere.com/api-keys", alibaba: "https://www.alibabacloud.com/help/en/model-studio/get-api-key", requesty: "https://app.requesty.ai/api-keys", zai: "https://z.ai/manage-apikey/apikey-list", gonka: "https://gonkabroker.com/", aion: "https://api.aionlabs.ai/", huggingface: "https://huggingface.co/settings/tokens", ovh: "https://www.ovhcloud.com/en/public-cloud/ai-endpoints/" });
+export const AI_LABELS = Object.freeze({ modelscope: "ModelScope", pollinations: "Pollinations Quest", ovh: "OVHcloud", classic: "Pollinations Classic", openrouter: "OpenRouter", gemini: "Google Gemini", groq: "GroqCloud", cohere: "Cohere", alibaba: "Alibaba Model Studio", requesty: "Requesty", zai: "Z.AI (Zhipu GLM)", gonka: "Gonka Broker", aion: "Aion Labs", huggingface: "Hugging Face Router", perplexity: "Perplexity (ללא API חינמי)", local: "תרגום מקומי בדפדפן" });
 // Same model (or closest equivalent) on several providers. Failover tries
 // these next, before dropping to a different model, so names/gender/style
 // stay consistent and a quota on one provider does not lose the model.
 export const MODEL_EQUIVALENTS = Object.freeze([
-  [["ovh","DeepSeek-V4.1-Flash-1017"],["modelscope","deepseek-ai/DeepSeek-V4.1-Flash-1017"],["pollinations","deepseek/deepseek-v4.1-flash-1017"],["alibaba","deepseek-v4.1-flash"],["llm7","deepseek-v4.1-flash"],["huggingface","deepseek-ai/DeepSeek-V4.1-Flash"]],
-  [["openrouter","z-ai/glm-5.3:free"],["pollinations","z-ai/glm-5.3-flash"],["modelscope","ZhipuAI/GLM-5.2"],["alibaba","glm-5.3"],["gonka","zai-org/GLM-5.3-Flash"],["llm7","glm-5.3-flash"]],
+  [["ovh","DeepSeek-V4.1-Flash-1017"],["modelscope","deepseek-ai/DeepSeek-V4.1-Flash-1017"],["pollinations","deepseek/deepseek-v4.1-flash-1017"],["alibaba","deepseek-v4.1-flash"],["huggingface","deepseek-ai/DeepSeek-V4.1-Flash"]],
+  [["openrouter","z-ai/glm-5.3:free"],["pollinations","z-ai/glm-5.3-flash"],["modelscope","ZhipuAI/GLM-5.2"],["alibaba","glm-5.3"],["gonka","zai-org/GLM-5.3-Flash"]],
   [["ovh","gemma-4-26b-a4b"],["openrouter","google/gemma-4-26b-a4b-it:free"],["openrouter","google/gemma-4-31b-it:free"],["huggingface","google/gemma-4-31b-it"]],
   [["modelscope","Qwen/Qwen3.8-27B"],["ovh","Qwen3.8-27B"],["groq","qwen/qwen3.8-27b"],["huggingface","Qwen/Qwen3.8-27B"]],
   [["ovh","gpt-oss-120b"],["groq","openai/gpt-oss-120b"],["huggingface","openai/gpt-oss-120b"]],
@@ -126,7 +121,6 @@ export const PROVIDER_QUOTA_FACTS = Object.freeze({
   requesty: { published: "מודלים חינמיים בלבד (מחיר 0) עובדים עם יתרה אפס ובלי אמצעי תשלום; מגבלה לארגון חדש 200 בקשות ליום ו־20 לדקה, משותף לכל המודלים החינמיים (נבדק 20.12.2026). האתר נועל רק את מזהי המודלים החינמיים. שים לב: מסלולי NVIDIA עשויים לשמור את הטקסט או להשתמש בו לאימון לפי תיעוד Requesty.", renewal: "המכסה היומית מתחדשת מדי יום; זמן איפוס מדויק לא פורסם.", checked: "20.12.2026" },
   zai: { published: "מודלי GLM Flash חינמיים קבועים (מחיר 0): glm-4.7-flash ו־glm-4.5-flash, בלי כרטיס. הספק לא מפרסם מכסה מספרית קבועה; יש מגבלת מקביליות דינמית לפי עומס וחשבון (נבדק 21.12.2026). האתר נועל רק את שני המזהים החינמיים.", renewal: "אין זמן חידוש מפורסם; מגבלת המקביליות מתפנה כשהבקשות מסתיימות.", checked: "21.12.2026" },
   classic: { published: "מסלול Legacy של Pollinations: מאז 15.12.2026 הספק עצמו דוחה כל בקשה (HTTP 400, Invalid model or alias: openai/gpt-6-luna:classic). זו תקלה בצד הספק, לא מכסה ולא מפתח.", renewal: "אין זמן חידוש כי זו לא מכסה; הספק לא פרסם מועד תיקון. מפתח לא יתקן את Classic — המפתח של Pollinations עובד במסלול Quest (gen.pollinations.ai), שהוא המסלול העובד.", checked: "19.12.2026" },
-  llm7: { published: "מפורסם/קהילתי (awesome-free-llm-apis): עובד גם ללא מפתח API דרך api.llm7.io/v1, או עם טוקן חינמי. הספק לא מפרסם כעת מכסה חינמית קבועה והגישה החינמית יכולה להשתנות.", renewal: "אין זמן חידוש מפורסם.", checked: "24.12.2026" },
   gonka: { published: "מפורסם (mnfst/awesome-free-llm-apis): מסלול חינמי קבוע של כ־1M טוקנים בחודש (משותף), ללא כרטיס אשראי (נדרש אימות טלפון).", renewal: "מתחדש ב־1 בכל חודש.", checked: "24.12.2026" },
   aion: { published: "מפורסם (mnfst/awesome-free-llm-apis): ספק ישראלי עם מסלול חינמי קבוע של 15 בקשות לדקה ו־20K טוקנים ליום לאחר אימות כרטיס (ללא חיוב).", renewal: "המכסה היומית מתחדשת מדי יום.", checked: "24.12.2026" },
   huggingface: { published: "חשוב: מאז סתיו 2026 Hugging Face הפסיקה את הקרדיט החודשי החינמי (0.10$ → 0$) לחשבונות Free ב־router.huggingface.co/v1. חשבון PRO כולל 2$/חודש; אחרת נדרשים קרדיטים בתשלום.", renewal: "קרדיט PRO מתחדש חודשית.", checked: "24.12.2026" },
@@ -331,7 +325,6 @@ const legalModel = (p, model) => p === "modelscope" ? isCommunityModel(model) : 
   : p === "alibaba" ? ALIBABA_MODELS.includes(model)
   : p === "requesty" ? REQUESTY_MODELS.includes(model)
   : p === "zai" ? ZAI_MODELS.includes(model)
-  : p === "llm7" ? LLM7_MODELS.includes(model)
   : p === "gonka" ? GONKA_MODELS.includes(model)
   : p === "aion" ? AION_MODELS.includes(model)
   : p === "huggingface" ? HF_MODELS.includes(model)
@@ -379,7 +372,6 @@ export function aiSelectionNotice(config) {
   if (config.provider === "requesty") return "רק מודלים חינמיים (מחיר 0), בלי כרטיס ובלי יתרה. מסלולי NVIDIA עשויים לשמור טקסט או להשתמש בו לאימון.";
   if (config.provider === "alibaba") return "מכסה חינמית זמנית (כמיליון טוקנים למודל, 90 יום, Singapore). הפעל Free Quota Only בקונסול Alibaba כדי שלא יתחיל חיוב כשהמכסה נגמרת.";
   if (config.provider === "cohere") return "Command A Translate חינמי עד מגבלת הקצב של המפתח. השתמש במפתח ניסיון חינמי; אל תפעיל חיוב.";
-  if (config.provider === "llm7") return "LLM7.io: עובד ללא מפתח (או עם טוקן חינמי). הגישה החינמית לא מתועדת רשמית ויכולה להשתנות ללא התראה.";
   if (config.provider === "gonka") return "Gonka Broker: כ־1M טוקנים בחודש חינם, ללא כרטיס (נדרש אימות טלפון). מתחדש ב־1 בכל חודש.";
   if (config.provider === "aion") return "Aion Labs (ישראל): 15 RPM / 20K TPD חינם אחרי אימות כרטיס ללא חיוב.";
   if (config.provider === "huggingface") return "שימו לב: Hugging Face הפסיקה את הקרדיט החינמי לחשבונות Free ב־router.huggingface.co/v1 (PRO מקבל $2/חודש; אחרת נדרש קרדיט בתשלום).";
@@ -687,8 +679,6 @@ export const DEFAULT_MODEL_ORDER = Object.freeze([
   ["pollinations", "deepseek/deepseek-v4.1-flash-1017"],
   ["gonka", "deepseek-ai/DeepSeek-V4-Flash-0731"],
   ["gonka", "zai-org/GLM-5.3-Flash"],
-  ["llm7", "deepseek-v4.1-flash"],
-  ["llm7", "glm-5.3-flash"],
   ["modelscope", "moonshotai/Kimi-K3.1-Pro"],
   ["alibaba", "qwen3.8-flash"],
   ["gemini", "gemini-3.5-flash-lite"],
@@ -729,8 +719,6 @@ export const QA_MODEL_ORDER = Object.freeze([
   ["pollinations", "deepseek/deepseek-v4.1-flash-1017"],
   ["gonka", "deepseek-ai/DeepSeek-V4-Flash-0731"],
   ["gonka", "zai-org/GLM-5.3-Flash"],
-  ["llm7", "deepseek-v4.1-flash"],
-  ["llm7", "glm-5.3-flash"],
   ["modelscope", "moonshotai/Kimi-K3.1-Pro"],
   ["alibaba", "qwen3.8-flash"],
   ["gemini", "gemini-3.5-flash-lite"],
@@ -785,7 +773,7 @@ export function translationBatchTimeoutMs(batchSize) {
   return Math.min(90000, 30000 + Math.max(1, batchSize) * 2000);
 }
 // Bump when the recommended default order changes, so untouched saved orders upgrade once.
-const ORDER_VERSION = 8; // 1.8.73: awesome-free-llm-apis (LLM7, Gonka, Aion) + Hugging Face Router + new OpenRouter free models
+const ORDER_VERSION = 9; // 1.9.6: removed LLM7.io (requires paid balance for API keys)
 export const STOCK_1861_MODEL_ORDER = Object.freeze([
   ["gemini", "gemini-3.8-flash"], ["alibaba", "qwen4-max"], ["alibaba", "qwen3.8-max"],
   ["ovh", "Qwen3.5-397B-A17B"], ["openrouter", "z-ai/glm-5.3:free"],
@@ -967,8 +955,8 @@ export function validateAiConfig(config) {
     if (config.key || (provider === "local" && config.model)) throw new AiRequestError("אסור לצרף מפתח למסלול זה.", { kind: "config" });
     return;
   }
-  if ((provider === "ovh" || provider === "llm7") && !config.key) return; // anonymous free route
-  if ((provider === "ovh" || provider === "llm7") && (typeof config.key !== "string" || !/^[!-~]{8,512}$/.test(config.key)))
+  if (provider === "ovh" && !config.key) return; // anonymous free route
+  if (provider === "ovh" && (typeof config.key !== "string" || !/^[!-~]{8,512}$/.test(config.key)))
     throw new AiRequestError(`מפתח ${AI_LABELS[provider]} לא תקין. הדבק מפתח מלא ללא רווחים או השאר ריק לשימוש אנונימי.`, { kind: "config" });
   if (!config.key) throw new AiRequestError(`חסר מפתח ${AI_LABELS[provider]}. ${isTabKeyProvider(provider)
     ? provider === "gemini" ? "שמור מפתח Google AI Studio בדפדפן הזה ואשר שהפרויקט במסלול החינמי." : "שמור מפתח GroqCloud בדפדפן הזה ואשר שהארגון במסלול החינמי."
@@ -1294,7 +1282,7 @@ export async function refreshProviderQuotas(settings = loadAiSettings(), signal)
       results[provider] = "paused";
       continue;
     }
-    if (Object.hasOwn(AI_KEY_LINKS, provider) && provider !== "ovh" && provider !== "llm7" && !config.key) {
+    if (Object.hasOwn(AI_KEY_LINKS, provider) && provider !== "ovh" && !config.key) {
       recordStatus(provider, config.model, { state: "key", kind: "config",
         reason: `חסר מפתח ${AI_LABELS[provider]}; בלי מפתח אין מכסה למדוד. הוסף מפתח חינמי כדי להפעיל.`,
         resetAtMs: 0, resetExact: false, nextRecheckAt: 0, checkedAt: now });
@@ -2404,7 +2392,12 @@ export function qaCheckLine({ en = "", he = "", dur = 0, bible = null, speaker =
     if (/[א-ת]{2,}ים[״"']?-[א-ת]/.test(dst)) add("name", "error", "שם זר עם מקף לא מקבל סיומת רבים עברית (ים); תעתק חלק־חלק, למשל מאקן-קי ולא מאקנים-קי");
   }
   if (!/["“”«»]/.test(src) && /[״"“”«»]/.test(dst)) add("punctuation", "error", "נוספו מרכאות בתרגום שאינן במקור");
-  if (/'{2,}|׳{2,}|''/.test(dst)) add("punctuation", "error", "רצף גרשיים מיותר בתרגום ('' / )");
+  if (/['’‘ʼʹ′″׳]{2,}|['’‘ʼʹ′″׳"״“”]+(?=[-־](?:סאמה|סאן|צ['’׳]?אן|קון|סנפאי|סנסיי|דונו|טאן))/.test(dst))
+    add("punctuation", "error", "רצף גרשיים/מרכאות מיותר בתרגום (למשל טאקרו''''-סאמה במקום טאקרו-סאמה)");
+  if (/\babandon(?:s|ed|ing)?\b/i.test(src) && /זונח|זונחת|זונחים|זונחות/.test(dst))
+    add("naturalness", "uncertain", "ניסוח נוקשה/מיושן (זונח); עדיף טבעי יותר כמו נוטש/עוזב/מפקיר");
+  if (/\beven if you say\b/i.test(src) && /גם אם אמרת(?![א-ת])/.test(dst))
+    add("faithfulness", "uncertain", "הסטת זמן: באנגלית הווה/תנאי (Even if you say), עדיף גם אם תגיד/תגידי או גם אם אתה אומר/את אומרת");
   if (!/[()]/.test(src) && /[()]/.test(dst)) add("punctuation", "error", "נוספו סוגריים בתרגום שאינם במקור");
   if (/\?{2,}|!{2,}|\?!|!\?/.test(dst) && !/\?!|!\?/.test(src)) add("punctuation", "error", "סימן שאלה/קריאה כפול בתרגום");
   if (/\?!|!\?/.test(src) && !/\?/.test(dst)) add("punctuation", "error", "במקור שאלה עם קריאה ובתרגום אין סימן שאלה");
@@ -2512,7 +2505,10 @@ export function qaAutoFixLine({ en = "", he = "", bible = null, speaker = "", ad
   const enLower = src.toLowerCase();
   // Punctuation fidelity (1.8.54): no added quotation marks vs source.
   if (!/["“”«»]/.test(src)) dst = dst.replace(/[״"“”«»]/g, "");
-  dst = dst.replace(/'{2,}/g, "").replace(/׳{2,}/g, "");
+  dst = dst
+    .replace(/['’‘ʼʹ′″׳]{2,}/g, "")
+    .replace(/['’‘ʼʹ′″׳"״“”]+(?=[-־](?:סאמה|סאן|צ['’׳]?אן|קון|סנפאי|סנסיי|דונו|טאן))/g, "")
+    .replace(/([א-ת])['’‘ʼʹ′″׳](?=[\s.,!?…-]|$)/g, (m, ch) => /[גזצדש]/.test(ch) ? m : ch);
   if (!/[()]/.test(src)) dst = dst.replace(/[()]/g, "").replace(/\s{2,}/g, " ").trim();
   if (!/\?!|!\?/.test(src)) dst = dst.replace(/\?{2,}/g, "?").replace(/!{2,}/g, "!").replace(/\?!|!\?/g, "?");
   if (/\?!/.test(src) && !/\?/.test(dst)) dst = dst.replace(/!*\s*$/, "?!");
@@ -2648,7 +2644,7 @@ export async function reviewTranslationBatch({ pairs, opts = {}, signal, config 
   const bibleEntries = cleanTranslationBible(opts.translationBible).entries;
   const system = [
     "You are a strict Hebrew subtitle QA reviewer. You receive English source lines with their Hebrew translations, the project translation_bible (binding name spellings and character genders), and neighboring context.",
-    "Check EVERY line for: (1) gender - explicitly verify EVERY second-person form (שתגיע/תגיע/תלך/תבוא, אתה/את, imperatives, adjectives) against the ADDRESSEE gender from bible, vocatives and dialogue flow; שתגיע to a woman is an error, correct is שתגיעי (or natural שתלכי); תלכי to a man is an error, correct is תלך. Also speaker and referenced-character gender - masculine/feminine agreement for speaker, addressee and each referenced character, independently; never slash forms; when gender is truly unknown the Hebrew must not assert it. (2) punctuation - correct Israeli Hebrew punctuation, never add quotation marks/parentheses/punctuation not in source, question keeps ?, exclamation keeps its force, no space before punctuation, no doubled punctuation, … for trailing off. (3) name - translation_bible spelling exactly, a full name is one person never split with ו (הימאגאמי קודמא, not הימאגאמי וקודמא), a name in the Hebrew that is not in the English line is a critical misalignment error, honorifics (-sama/-san/-chan/-kun/-senpai/-sensei) NEVER dropped, attached with hyphen in Hebrew (טאקרו-סאמה), one spelling all project; hyphenated foreign names transliterated part by part with hyphen, never Hebrew plural suffixes (Maken-Ki = מאקן-קי, never מאקנים-קי). (4) faithfulness - verify MEANING ALIGNMENT line by line: the Hebrew must say the same thing as THIS English line, not a neighboring or invented sentence; a fluent Hebrew sentence with different meaning is a critical error requiring full retranslation. Nothing added, omitted, softened or changed; explicit group address (you boys/girls) preserved (אתם הבנים/אתן הבנות); numbers, negations, names and who did what to whom exact. (5) incomplete/unnatural clause - a source cue ending mid-sentence (feel like/as if/that/to, no terminal punctuation) must stay open in Hebrew and connect to the next cue; 'כשאיתך לצדי יש בי תחושה' for 'Having you by my side makes me feel like' is a faithfulness+naturalness error (correct: 'כשאיתך לצדי, נדמה לי' + next cue 'שאוכל…'); flag any Hebrew ending in a bare noun/function word with its complement missing, and retranslate with context. (6) naturalness/register - natural correct Israeli Hebrew with slang/register fitting the scene (youth/anime dialogue should sound like real spoken Israeli Hebrew, not literal translation); rephrase when a literal rendering sounds unnatural, e.g. prefer את לא צריכה ללכת עד כדי כך over a stiff literal form, while keeping meaning exact. No English leftovers, no repeated words. (7) readability - at most 2 lines, readable length for the duration. (8) bidi - punctuation in logical order, balanced quotes and parentheses.",
+    "Check EVERY line for: (1) gender - explicitly verify EVERY second-person form (שתגיע/תגיע/תלך/תבוא, אתה/את, imperatives, adjectives) against the ADDRESSEE gender from bible, vocatives and dialogue flow; שתגיע to a woman is an error, correct is שתגיעי (or natural שתלכי); תלכי to a man is an error, correct is תלך. Also speaker and referenced-character gender - masculine/feminine agreement for speaker, addressee and each referenced character, independently; never slash forms; when gender is truly unknown the Hebrew must not assert it. (2) punctuation - correct Israeli Hebrew punctuation, never add quotation marks/parentheses/punctuation not in source, question keeps ?, exclamation keeps its force, no space before punctuation, no doubled punctuation, … for trailing off. (3) name - translation_bible spelling exactly, a full name is one person never split with ו (הימאגאמי קודמא, not הימאגאמי וקודמא), a name in the Hebrew that is not in the English line is a critical misalignment error, honorifics (-sama/-san/-chan/-kun/-senpai/-sensei) NEVER dropped, attached with hyphen in Hebrew (טאקרו-סאמה), one spelling all project; hyphenated foreign names transliterated part by part with hyphen, never Hebrew plural suffixes (Maken-Ki = מאקן-קי, never מאקנים-קי). (4) faithfulness - verify MEANING ALIGNMENT line by line: the Hebrew must say the same thing as THIS English line, not a neighboring or invented sentence; a fluent Hebrew sentence with different meaning is a critical error requiring full retranslation. Nothing added, omitted, softened or changed; explicit group address (you boys/girls) preserved (אתם הבנים/אתן הבנות); numbers, negations, names and who did what to whom exact. (5) incomplete/unnatural clause - a source cue ending mid-sentence (feel like/as if/that/to, no terminal punctuation) must stay open in Hebrew and connect to the next cue; 'כשאיתך לצדי יש בי תחושה' for 'Having you by my side makes me feel like' is a faithfulness+naturalness error (correct: 'כשאיתך לצדי, נדמה לי' + next cue 'שאוכל…'); flag any Hebrew ending in a bare noun/function word with its complement missing, and retranslate with context. (6) naturalness/register - natural correct Israeli Hebrew with slang/register fitting the scene (NEVER stiff/archaic phrasing like זונח for abandon — prefer נוטש/עוזב/מפקיר; NEVER repeated apostrophes/quotes like טאקרו''''-סאמה — always טאקרו-סאמה; verify tense matches English, e.g. Even if you say that -> גם אם תגיד/תגידי or אתה אומר/את אומרת, NOT past גם אם אמרת; verify EXACT singular vs plural for every verb/adjective/pronoun) (youth/anime dialogue should sound like real spoken Israeli Hebrew, not literal translation); rephrase when a literal rendering sounds unnatural, e.g. prefer את לא צריכה ללכת עד כדי כך over a stiff literal form, while keeping meaning exact. No English leftovers, no repeated words. (7) readability - at most 2 lines, readable length for the duration. (8) bidi - punctuation in logical order, balanced quotes and parentheses.",
     "Return ONLY lines that are actually wrong, as corrections with the full corrected Hebrew line and reason codes from: gender, punctuation, name, faithfulness, naturalness, readability, bidi. Do NOT return correct lines. Do NOT rewrite a line just to prefer another style; only fix real errors. If a line's gender cannot be determined from source, bible or context and the Hebrew asserts one, either rephrase naturally without asserting gender (correction, reason gender) or list it under uncertain with a short Hebrew reason. Never invent facts not in the source.",
     'Return only valid JSON: {"corrections":[{"i":0,"he":"התרגום המתוקן","reasons":["gender"]}],"uncertain":[{"i":1,"reason":"סיבה קצרה"}]}. No explanations or Markdown.',
     ...(opts.adjudicate ? [
@@ -2683,7 +2679,7 @@ function buildSystemPrompt(opts = {}) {
     "For character names, titles, honorifics and recurring terms, use the user's explicit glossary first, then keep the established Hebrew wording in continuity_examples and already translated reference_dialogue when the source refers to the same person or thing. The recurring field only points to a repeated source word or phrase; identify its Hebrew equivalent from the full example. Do not force a match if the meaning differs. If saved examples conflict, prefer the suggested continuity example unless the glossary specifies otherwise. A name that appears only in the glossary, instructions or context belongs there: never use it in a line whose source does not contain it, and never drop or replace a name the source line contains.",
     "Read consecutive dialogue as a scene. Keep meaning, names, register, jokes, ambiguity, negation and numbers. Translate idioms by what they mean in context rather than literally. Preserve who knew what and when; do not add facts or spoilers from the title or later cues. Maintain continuity across split sentences, but do not move a line's meaning to a different index or add a break marker solely because a cue changed.",
     "Write the translation in Hebrew script only. Translate ordinary words, titles and terms into natural Hebrew. Transliterate proper names and terms that must keep their identity, with consistent Hebrew spelling across the whole text; when the glossary gives a spelling, always use it. Never leave leftover romanized or Latin-script fragments from the source, and never mix scripts within a word. Keep only intentional literals exactly as-is: URLs, codes, identifiers and similar non-words. The romanized-Japanese rule above still applies to actual Japanese phrases in mixed lines.",
-    "Choose Hebrew gender and number independently for the speaker (first person), the addressee or group (second person), and each referenced character (third person). For example, if a woman speaks to a known man about another woman, use feminine first-person agreement where marked, masculine singular second-person agreement, and feminine third-person agreement. Do not apply the speaker's gender to the other roles.",
+    "NEVER emit repeated apostrophes/geresh/quotes inside words or before honorifics (write טאקרו-סאמה, NEVER טאקרו''''-סאמה or \"טאקרו\"-סאמה). Match English tense strictly (do not turn present/conditional 'Even if you say that' into past 'גם אם אמרת'). Prefer natural spoken Israeli Hebrew over stiff/archaic verbs (use נוטש/עוזב/מפקיר instead of זונח for abandon). Choose Hebrew gender AND singular/plural number independently and accurately for the speaker (first person), the addressee or group (second person), and each referenced character (third person). For example, if a woman speaks to a known man about another woman, use feminine first-person agreement where marked, masculine singular second-person agreement, and feminine third-person agreement. Do not apply the speaker's gender to the other roles.",
     "For character forms, explicit user glossary and character notes win. Otherwise link an explicit pronoun, relationship or form of address to a character only when the source context makes that link clear. Speaker tags can identify who is speaking, not whom a pronoun or 'you' refers to; a name alone is not evidence of gender or number. Use established Hebrew forms from character_context, continuity_examples and reference_dialogue for the same person in the same role only when compatible with direct evidence. These examples may contain a previous translation's guess, so do not repeat unsupported or conflicting gender as fact.",
     "If evidence is weak, contradictory or missing, prefer natural Hebrew that does not assert an unknown gender or number whenever the Hebrew stays natural, rather than guessing (for example, 'יש לך זמן?' for an ambiguous 'Do you have time?' or 'אין לי כוח' for 'I have no energy'). Do not add speaker labels, invent relationships, change meaning, or explain your inference in the output.",
     "Use the provided aim_chars as a soft visible-character budget from the cue duration. Prefer up to 2 lines and 42 characters per line. Condense redundant fillers before sacrificing meaning. Keep speaker turns distinct. Do not delete negations, numbers, names, or plot facts just to fit. Keep numeric identifiers, gate numbers, timestamps and exact quantities unchanged in value; use digits for explicit numeric identifiers.",
@@ -2778,7 +2774,7 @@ export function salvageRows(rawText, subset) {
 
 const CHAT_ENDPOINTS = Object.freeze({ modelscope: `${MODELSCOPE_BASE}/chat/completions`, ovh: `${OVH_BASE}/chat/completions`,
   classic: `${CLASSIC_BASE}/openai`, pollinations: `${POLL_BASE}/v1/chat/completions`, openrouter: `${OPENROUTER_BASE}/chat/completions`,
-  groq: `${GROQ_BASE}/chat/completions`, alibaba: `${ALIBABA_BASE}/chat/completions`, requesty: `${REQUESTY_BASE}/chat/completions`, zai: `${ZAI_BASE}/chat/completions`, llm7: `${LLM7_BASE}/chat/completions`, gonka: `${GONKA_BASE}/chat/completions`, aion: `${AION_BASE}/chat/completions`, huggingface: `${HF_BASE}/chat/completions`, cohere: `${COHERE_BASE}/chat` });
+  groq: `${GROQ_BASE}/chat/completions`, alibaba: `${ALIBABA_BASE}/chat/completions`, requesty: `${REQUESTY_BASE}/chat/completions`, zai: `${ZAI_BASE}/chat/completions`, gonka: `${GONKA_BASE}/chat/completions`, aion: `${AION_BASE}/chat/completions`, huggingface: `${HF_BASE}/chat/completions`, cohere: `${COHERE_BASE}/chat` });
 const GEMINI_CUE_SCHEMA = {
   type: "ARRAY", items: { type: "OBJECT", properties: { i: { type: "INTEGER" }, he: { type: "STRING" } }, required: ["i", "he"] }
 };

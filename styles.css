@@ -1566,3 +1566,19 @@ button.qa-stat:hover { background: rgba(99,102,241,.30); }
   border: 1px solid rgba(74, 222, 128, 0.6);
   color: #bbf7d0;
 }
+
+/* 1.9.6: Hide all floating status overlays in fullscreen so nothing obstructs viewing */
+#playerShell:fullscreen #aiVideoStatus,
+#playerShell.player-expanded #aiVideoStatus,
+#playerShell:fullscreen .ai-video-status,
+#playerShell.player-expanded .ai-video-status,
+:fullscreen #aiVideoStatus,
+:fullscreen .ai-video-status,
+:fullscreen #aiBgStatus,
+:fullscreen #topActivityBar,
+body:has(#playerShell:fullscreen) #aiBgStatus,
+body:has(#playerShell:fullscreen) #topActivityBar,
+body:has(#playerShell.player-expanded) #aiBgStatus,
+body:has(#playerShell.player-expanded) #topActivityBar {
+  display: none !important;
+}

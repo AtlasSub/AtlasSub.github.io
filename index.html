@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net https://accounts.google.com/gsi/client https://apis.google.com 'wasm-unsafe-eval'; connect-src 'self' https://api-inference.modelscope.cn https://openrouter.ai https://generativelanguage.googleapis.com https://api.groq.com https://api.cohere.com https://dashscope-intl.aliyuncs.com https://router.requesty.ai https://api.z.ai https://api.llm7.io https://proxy.gonkabroker.com https://api.aionlabs.ai https://router.huggingface.co https://gen.pollinations.ai https://text.pollinations.ai https://oai.endpoints.kepler.ai.cloud.ovh.net https://catalog.endpoints.ai.ovh.net https://cdn.jsdelivr.net https://accounts.google.com/gsi/ https://openidconnect.googleapis.com/v1/userinfo https://www.googleapis.com/drive/v3/ https://www.googleapis.com/upload/drive/v3/ https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firestore.googleapis.com; frame-src https://accounts.google.com/gsi/ https://meir-substudio.firebaseapp.com/__/auth/ https://atlassub-7ca3b.firebaseapp.com/__/auth/; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: blob: https://fonts.gstatic.com; img-src 'self' data: blob: https://*.googleusercontent.com; media-src 'self' blob:; worker-src 'self' blob:; base-uri 'none'; form-action 'none'; object-src 'none'" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net https://accounts.google.com/gsi/client https://apis.google.com 'wasm-unsafe-eval'; connect-src 'self' https://api-inference.modelscope.cn https://openrouter.ai https://generativelanguage.googleapis.com https://api.groq.com https://api.cohere.com https://dashscope-intl.aliyuncs.com https://router.requesty.ai https://api.z.ai https://proxy.gonkabroker.com https://api.aionlabs.ai https://router.huggingface.co https://gen.pollinations.ai https://text.pollinations.ai https://oai.endpoints.kepler.ai.cloud.ovh.net https://catalog.endpoints.ai.ovh.net https://cdn.jsdelivr.net https://accounts.google.com/gsi/ https://openidconnect.googleapis.com/v1/userinfo https://www.googleapis.com/drive/v3/ https://www.googleapis.com/upload/drive/v3/ https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firestore.googleapis.com; frame-src https://accounts.google.com/gsi/ https://meir-substudio.firebaseapp.com/__/auth/ https://atlassub-7ca3b.firebaseapp.com/__/auth/; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: blob: https://fonts.gstatic.com; img-src 'self' data: blob: https://*.googleusercontent.com; media-src 'self' blob:; worker-src 'self' blob:; base-uri 'none'; form-action 'none'; object-src 'none'" />
   <meta name="theme-color" content="#090d16" />
   <meta name="description" content="AtlasSub — סטודיו מקצועי לתרגום, עריכה, עיצוב ואיחוד כתוביות לסרטים וסדרות מאנגלית לעברית תקנית." />
   <meta name="author" content="מאיר חדד (Meir Hadad)" />
@@ -14,7 +14,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Assistant:wght@400;600;700;800&family=Heebo:wght@400;600;700;800;900&family=Rubik:ital,wght@0,400;0,600;0,800;1,400;1,700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=1.9.5" />
+  <link rel="stylesheet" href="./styles.css?v=1.9.6" />
 </head>
 <body>
   <!-- פס טעינה עליון -->
@@ -580,7 +580,7 @@
     <div class="modal-box glass modal-lg ai-workspace">
       <div class="modal-header ai-workspace-head">
         <img class="site-icon" src="./icon.svg" alt="" aria-hidden="true" /><div class="modal-title-body"><h3 id="aiModalTitle">תרגום AI לעברית</h3><p class="small-note muted">אשר ספקים להרצה הזו, ואז התחל או המשך מהשורות החסרות.</p></div>
-        <span class="ai-free-pill" role="note">חינם בלבד · 1.9.5</span>
+        <span class="ai-free-pill" role="note">חינם בלבד · 1.9.6</span>
         <button type="button" class="icon-btn" aria-label="סגור חלון תרגום AI" data-close-modal="aiTranslateModal">✕</button>
       </div>
       <div id="aiWorkspaceBody" class="modal-body ai-workspace-body">
@@ -683,7 +683,6 @@
               <option value="alibaba">Alibaba Model Studio · Qwen Max, מכסה חינמית זמנית</option>
               <option value="requesty">Requesty · מודלים חינמיים בלבד</option>
               <option value="zai">Z.AI · GLM Flash חינמי קבוע</option>
-              <option value="llm7">LLM7.io · חינמי ללא מפתח (או טוקן)</option>
               <option value="gonka">Gonka Broker · 1M טוקנים/חודש חינם</option>
               <option value="aion">Aion Labs · ישראלי, חינמי קבוע</option>
               <option value="huggingface">Hugging Face Router · נדרש קרדיט/PRO</option>
@@ -760,12 +759,6 @@
               <input type="password" id="setZaiKey" autocomplete="off" data-1p-ignore data-lpignore="true" data-bwignore="true" spellcheck="false" autocapitalize="none" maxlength="512" class="input-glass" dir="ltr" placeholder="הדבק מפתח Z.AI" />
               <p class="small-note muted">רק glm-4.7-flash ו־glm-4.5-flash החינמיים (מחיר 0), בלי כרטיס. צור מפתח <b dir="ltr">Standard</b>, לא Coding Plan.</p>
             </div>
-            <div id="setLlm7KeyGroup" class="form-group" hidden>
-              <div class="api-key-header"><label for="setLlm7Key">LLM7.io API Key (אופציונלי)</label>
-                <a class="api-key-link" href="https://dash.llm7.io/" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">קבל טוקן מ-LLM7.io ↗</a></div>
-              <input type="password" id="setLlm7Key" autocomplete="off" data-1p-ignore data-lpignore="true" data-bwignore="true" spellcheck="false" autocapitalize="none" maxlength="512" class="input-glass" dir="ltr" placeholder="השאר ריק לחינמי אנונימי או הדבק טוקן" />
-              <p class="small-note muted">עובד גם ללא מפתח דרך <b dir="ltr">api.llm7.io/v1</b> (מ־<a href="https://github.com/mnfst/awesome-free-llm-apis" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">awesome-free-llm-apis</a>). הגישה החינמית אינה מתועדת רשמית ויכולה להשתנות.</p>
-            </div>
             <div id="setGonkaKeyGroup" class="form-group" hidden>
               <div class="api-key-header"><label for="setGonkaKey">Gonka Broker API Key</label>
                 <a class="api-key-link" href="https://gonkabroker.com/" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">צור מפתח ב-Gonka Broker ↗</a></div>
@@ -820,6 +813,7 @@
             <a id="deeplQuickOpen" class="btn btn-sm btn-glass" href="https://www.deepl.com/en/translator/l/en/he" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer" aria-describedby="aiManualHelp">פתח את DeepL ↗</a>
             <a id="instinctQuickOpen" class="btn btn-sm btn-glass" href="https://t.me/instinct_telegram_bot" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer" aria-describedby="aiManualHelp">פתח צ׳אט Instinct בטלגרם ↗</a>
             <a id="museQuickOpen" class="btn btn-sm btn-glass" href="https://muse.ai/" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer" aria-describedby="aiManualHelp">פתח צ׳אט Muse של Meta ↗</a>
+            <a id="geminiQuickOpen" class="btn btn-sm btn-glass" href="https://gemini.google.com/app" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer" aria-describedby="aiManualHelp">פתח צ׳אט Gemini של Google ↗</a>
           </div>
         </section>
         <details class="ai-group" id="aiFallbackSection">
@@ -1343,6 +1337,6 @@
   <!-- התראות צפות -->
   <div id="toastContainer" class="toast-container"></div>
 
-  <script type="module" src="./app.js?v=1.9.5"></script>
+  <script type="module" src="./app.js?v=1.9.6"></script>
 </body>
 </html>
