@@ -6,7 +6,7 @@ import {
   analyzeSubtitlesQa, isAssSource, parseAssDocument, exportAssDocument, isHebrewDialogue, cueDisplayDirection, cueReadingMetrics, subtitleReadingLimit, countSubtitleChars,
   looksUntranslatedEnglish, isPreservedRomaji, findPreservedRomaji, findMissingAssDialogue, QA_LINE_LIMIT, QA_MIN_DURATION, QA_MAX_DURATION, QA_MAX_AUTO_OVERLAP, qaLineWrap
 } from "./subtitle-engine.js";
-import { loadAiSettings, saveAiSettings, resetRecommendedAiSettings, translateProjectCues as translateCueBatch, prepareTranslationScene, testAiConnection, checkOpenRouterQuota, describeOpenRouterQuota, validateAiConfig, AI_MODELS, AI_KEY_LINKS, AI_LABELS, checkFreeCloudConfig, legacyAiSettingsPresent, MODEL_NOTES, aiModelLabel, aiSelectionNotice, resolveAiConfig, buildTranslationPlan, buildRankedTranslationPlan, nextPlanStepIndex, fallbackFailureKind, sanitizeModelOrder, DEFAULT_MODEL_ORDER, MAX_MODEL_ORDER, fetchProviderModels, listAiCredentials, maskAiCredential, credentialRotationAllowed, isTabKeyProvider, setTabAiCredential, GEMINI_LOCAL_KEY, AI_CLOUD_PROVIDERS, DEFAULT_AI_CUSTOM_INSTRUCTIONS, migrateAiInstructions, CLASSIC_PROJECT_PAUSED, planStepBlockKind, deriveEstablishedNames, buildTranslationBible, bibleEstablishedNames, cleanTranslationBible, GROQ_LOCAL_KEY, sameModelRoutes, PROVIDER_QUOTA_INFO, PROVIDER_QUOTA_FACTS, getProviderStatus, getModelStatus, effectiveStatus, describeRouteStatus, describeQuotaLine, formatCountdown, refreshProviderQuotas, recordRouteFailure, providerCooldownUntil, modelTemporarilyUnavailable, providerCoolingDown, aiRouteLimit, qaCheckLine, qaAutoFixLine, inferAddresseeGender, reviewTranslationBatch, bibleVersion, QA_CATEGORIES, QA_MODEL_ORDER, qaModelRank, qaModelTier, isStrongQaDecisionModel, qaBatchTimeoutMs, translationBatchTimeoutMs } from "./translator-engine.js?v=1.9.6";
+import { loadAiSettings, saveAiSettings, resetRecommendedAiSettings, translateProjectCues as translateCueBatch, prepareTranslationScene, testAiConnection, checkOpenRouterQuota, describeOpenRouterQuota, validateAiConfig, AI_MODELS, AI_KEY_LINKS, AI_LABELS, checkFreeCloudConfig, legacyAiSettingsPresent, MODEL_NOTES, aiModelLabel, aiSelectionNotice, resolveAiConfig, buildTranslationPlan, buildRankedTranslationPlan, nextPlanStepIndex, fallbackFailureKind, sanitizeModelOrder, DEFAULT_MODEL_ORDER, MAX_MODEL_ORDER, fetchProviderModels, listAiCredentials, maskAiCredential, credentialRotationAllowed, isTabKeyProvider, setTabAiCredential, GEMINI_LOCAL_KEY, AI_CLOUD_PROVIDERS, DEFAULT_AI_CUSTOM_INSTRUCTIONS, migrateAiInstructions, CLASSIC_PROJECT_PAUSED, planStepBlockKind, deriveEstablishedNames, buildTranslationBible, bibleEstablishedNames, cleanTranslationBible, GROQ_LOCAL_KEY, sameModelRoutes, PROVIDER_QUOTA_INFO, PROVIDER_QUOTA_FACTS, getProviderStatus, getModelStatus, effectiveStatus, describeRouteStatus, describeQuotaLine, formatCountdown, refreshProviderQuotas, recordRouteFailure, providerCooldownUntil, modelTemporarilyUnavailable, providerCoolingDown, aiRouteLimit, qaCheckLine, qaAutoFixLine, inferAddresseeGender, reviewTranslationBatch, bibleVersion, QA_CATEGORIES, QA_MODEL_ORDER, qaModelRank, qaModelTier, isStrongQaDecisionModel, qaBatchTimeoutMs, translationBatchTimeoutMs } from "./translator-engine.js?v=1.9.8";
 import {
   BROWSER_MUX_SAFE_LIMIT_BYTES, triggerBlobDownload,
   muxMkvInBrowser, exportUnlimitedMkvMuxBundle
@@ -6999,6 +6999,145 @@ function bindEvents() {
       update("failed", `בדיקה אחרונה נכשלה (${at}): ${label}. ${describeAiTestError(err)} לא הופעל גיבוי.`);
     } finally { if (aiTestController === ctrl) aiTestController = null; }
   }
+  const KEY_AUDIT_STORAGE = "meir_substudio_key_audit_v1";
+  let allKeysTestCtrl = null;
+  function keyAuditFixHint(provider, err, isQuota) {
+    const msg = String(err?.message || err || "");
+    if (isQuota) return "המפתח תקין — רק המכסה התמלאה זמנית. המתן לחידוש או אשר ספק חינמי נוסף בינתיים.";
+    if (provider === "modelscope" && /403|אישר גישה|permission|access|auth|לא אושר/i.test(msg))
+      return "ודא שחשבון ModelScope קושר ואומת מול Alibaba Cloud, והעתק Token תקף חדש.";
+    if (/401|unauthorized|invalid.*key|api.?key|מפתח.*שגוי|פג/i.test(msg))
+      return "המפתח שגוי, פג או לא הועתק במלואו — הפק מפתח חדש, הדבק ושמור.";
+    if (/403|forbidden|permission|access|אישר גישה|הרשאה/i.test(msg))
+      return "אין למפתח הרשאה למודל הזה (או חסימת אזור/חשבון). בדוק הרשאות מפתח או נסה מודל אחר.";
+    if (/404|model.*not.*found|לא נמצא/i.test(msg))
+      return "המודל הנבחר כבר לא זמין אצל הספק. בחר מודל אחר ברשימת הספק.";
+    if (/timeout|network|fetch|failed to fetch|cors|חיבור|רשת/i.test(msg))
+      return "בעיית חיבור רגעית, VPN או חוסם תוספים. נסה שוב או החלף רשת/כבה VPN לבדיקה.";
+    return "בדוק שהמפתח שלם ותקף בחשבון הספק, ושיש גישה למודל החינמי הנבחר.";
+  }
+  function renderAllKeysAudit(report) {
+    const box = $("allApiKeysResult");
+    if (!box) return;
+    if (!report || !Array.isArray(report.items) || !report.items.length) {
+      box.classList.add("hidden");
+      box.replaceChildren();
+      return;
+    }
+    box.classList.remove("hidden");
+    box.replaceChildren();
+    const okCount = report.items.filter((x) => x.status === "ok").length;
+    const quotaCount = report.items.filter((x) => x.status === "quota").length;
+    const failCount = report.items.filter((x) => x.status === "fail").length;
+    const head = document.createElement("div");
+    head.className = "all-keys-summary";
+    head.textContent = `נבדקו ${report.items.length} ספקים (${report.at || ""}): ✅ ${okCount} תקינים · ⏳ ${quotaCount} במכסה · ❌ ${failCount} עם בעיה`;
+    box.appendChild(head);
+    for (const item of report.items) {
+      const row = document.createElement("div");
+      row.className = `all-keys-row ${item.status === "ok" ? "is-ok" : item.status === "quota" ? "is-quota" : "is-fail"}`;
+      const rHead = document.createElement("div");
+      rHead.className = "all-keys-row-head";
+      const title = document.createElement("span");
+      title.textContent = `${item.label}${item.masked ? ` (${item.masked})` : ""}`;
+      const badge = document.createElement("span");
+      badge.className = "all-keys-badge";
+      badge.textContent = item.status === "ok" ? `✅ תקין (${item.ms}ms)` : item.status === "quota" ? "⏳ תקין · במכסה" : "❌ בעיה";
+      rHead.append(title, badge);
+      const det = document.createElement("div");
+      det.className = "all-keys-row-detail";
+      det.textContent = item.detail || "";
+      row.append(rHead, det);
+      if (item.fix) {
+        const fixEl = document.createElement("div");
+        fixEl.className = "all-keys-row-fix";
+        fixEl.textContent = `🛠 איך לתקן: ${item.fix} `;
+        const link = item.link || AI_KEY_LINKS?.[item.provider];
+        if (link && item.status === "fail") {
+          const a = document.createElement("a");
+          a.href = link;
+          a.target = "_blank";
+          a.rel = "noopener noreferrer";
+          a.referrerPolicy = "no-referrer";
+          a.className = "all-keys-fix-link";
+          a.textContent = "פתח דף מפתחות ↗";
+          fixEl.appendChild(a);
+        }
+        row.appendChild(fixEl);
+      }
+      box.appendChild(row);
+    }
+  }
+  async function runTestAllSavedApiKeys() {
+    const btn = $("btnTestAllApiKeys");
+    if (allKeysTestCtrl) {
+      allKeysTestCtrl.abort();
+      allKeysTestCtrl = null;
+      if (btn) btn.textContent = "🔍 בדוק את כל המפתחות השמורים";
+      return;
+    }
+    const settings = loadAiSettings();
+    const targets = [];
+    for (const provider of AI_CLOUD_PROVIDERS) {
+      if (provider === "local" || provider === "classic") continue;
+      const creds = listAiCredentials(settings, provider);
+      if (!creds.length && provider !== "ovh") continue;
+      const active = creds.find((c) => c.active) || creds[0] || null;
+      targets.push({ provider, masked: active ? maskAiCredential(active.value) : "אנונימי" });
+    }
+    if (!targets.length) {
+      renderAllKeysAudit({ at: new Date().toLocaleTimeString("he-IL", { hour: "2-digit", minute: "2-digit" }), items: [{ label: "לא נמצאו מפתחות שמורים", masked: "", status: "fail", detail: "הוסף מפתח API אחד לפחות ואז הפעל את הבדיקה." }] });
+      return;
+    }
+    const ctrl = allKeysTestCtrl = new AbortController();
+    const items = [];
+    const at = new Date().toLocaleString("he-IL", { dateStyle: "short", timeStyle: "short" });
+    if (btn) btn.textContent = `⏹ עצור בדיקה (0/${targets.length})`;
+    try {
+      for (let idx = 0; idx < targets.length; idx++) {
+        if (ctrl.signal.aborted) break;
+        const { provider, masked } = targets[idx];
+        if (btn) btn.textContent = `⏹ עצור בדיקה (${idx + 1}/${targets.length}) · ${AI_LABELS[provider] || provider}`;
+        const t0 = performance.now();
+        let config = null;
+        let modelName = "";
+        try {
+          config = resolveAiConfig(settings, provider);
+          modelName = aiModelLabel(config);
+          await testAiConnection(config, ctrl.signal);
+          items.push({ provider, label: AI_LABELS[provider] || provider, masked, status: "ok", ms: Math.round(performance.now() - t0), detail: `מחובר ופעיל דרך ${modelName}` });
+        } catch (err) {
+          if (ctrl.signal.aborted) break;
+          const msg = String(err?.message || err || "");
+          const isQuota = /429|quota|rate|limit|cooldown|מכסה|קירור|המתנה/i.test(msg) || err?.kind === "quota" || err?.kind === "rate_limit";
+          items.push({
+            provider,
+            label: AI_LABELS[provider] || provider,
+            masked,
+            status: isQuota ? "quota" : "fail",
+            ms: Math.round(performance.now() - t0),
+            detail: `${modelName || AI_LABELS[provider] || provider}: ${describeAiTestError(err)}`,
+            fix: keyAuditFixHint(provider, err, isQuota),
+            link: AI_KEY_LINKS?.[provider] || ""
+          });
+        }
+        renderAllKeysAudit({ at, items });
+        if (idx + 1 < targets.length && !ctrl.signal.aborted) {
+          await new Promise((r) => setTimeout(r, 350));
+        }
+      }
+      try { localStorage.setItem(KEY_AUDIT_STORAGE, JSON.stringify({ at, items })); } catch {}
+    } finally {
+      if (allKeysTestCtrl === ctrl) allKeysTestCtrl = null;
+      if (btn) btn.textContent = "🔍 בדוק את כל המפתחות השמורים";
+    }
+  }
+  try {
+    const savedAudit = JSON.parse(localStorage.getItem(KEY_AUDIT_STORAGE) || "null");
+    if (savedAudit?.items?.length) renderAllKeysAudit(savedAudit);
+  } catch {}
+  $("btnTestAllApiKeys")?.addEventListener("click", () => { void runTestAllSavedApiKeys(); });
+
   async function runOpenRouterQuotaCheck() {
     if ($("aiProviderQuick").value !== "openrouter") return;
     resetAiTest();
@@ -8234,7 +8373,7 @@ $("aiBgStatusOpen")?.addEventListener("click", () => {
         const {ai,ass} = prefs;
         const safeAi = Object.fromEntries(['provider','autoFallback','rankedMode','modelOrder','localLast','stickyRoute',...AI_CLOUD_PROVIDERS.map(p => `${p}Model`)].map(k => [k,ai[k]]));
         const recovery = JSON.stringify(buildFullBackup({project:projectBackupObject(buildSessionSnapshot()),
-          archives, settings:{ai:safeAi,ass,player:mediaControls.soundPreferences(),export:exportOptions(),playbackRate:prefs.playbackRate}, previewFontsBase64:encodeBackupFonts(localAssFonts).data, sealedKeys:null, appVersion: "1.9.6"}));
+          archives, settings:{ai:safeAi,ass,player:mediaControls.soundPreferences(),export:exportOptions(),playbackRate:prefs.playbackRate}, previewFontsBase64:encodeBackupFonts(localAssFonts).data, sealedKeys:null, appVersion: "1.9.8"}));
         assertNoPlainSecrets(recovery, knownSecrets());
         if (archives.length > 60 || new Blob([recovery]).size > SITE_BACKUP_LIMIT) throw new Error('עותק הבטיחות המקומי גדול מדי. לא בוצע שחזור.');
         clearTimeout(saveTimer);
@@ -8292,7 +8431,7 @@ $("aiBgStatusOpen")?.addEventListener("click", () => {
         .map((row) => ({ id: row.id, kind: row.kind, name: row.name || "", cueCount: row.cueCount || 0, updatedAt: row.updatedAt || "", snapshot: projectBackupObject(row.snapshot) }));
       if (archives.length > 60) throw new BackupError("יש יותר מ-60 פריטים בארכיון ובגרסאות בשם. אפשר לייצא את הפרויקט הפתוח בנפרד; דבר לא נמחק.");
       const backup = buildFullBackup({ project: projectBackupObject(buildSessionSnapshot()), settings: { ai, ass: { typography, legacyRtl }, player, export:exportOptions(), playbackRate:Number($("playbackRateSel").value) || 1 },
-        archives, previewFontsBase64: encodeBackupFonts(localAssFonts).data, sealedKeys, appVersion: "1.9.6" });
+        archives, previewFontsBase64: encodeBackupFonts(localAssFonts).data, sealedKeys, appVersion: "1.9.8" });
       const textOut = JSON.stringify(backup);
       assertNoPlainSecrets(textOut, allSecrets);
       if (textOut.length > SITE_BACKUP_LIMIT) throw new BackupError("הגיבוי גדול מהמגבלה (192 MB). ייצא את הפרויקט והארכיון בנפרד.");
