@@ -1586,6 +1586,8 @@ body:has(#playerShell.player-expanded) #topActivityBar {
 /* 1.9.7: All saved API keys batch audit */
 .all-keys-audit { margin-top: 10px; display: flex; flex-direction: column; gap: 8px; }
 .all-keys-result {
+  max-height: 360px;
+  overflow-y: auto;
   background: rgba(15, 23, 42, 0.72);
   border: 1px solid rgba(148, 163, 184, 0.25);
   border-radius: 10px;

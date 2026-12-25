@@ -6,7 +6,7 @@ import {
   analyzeSubtitlesQa, isAssSource, parseAssDocument, exportAssDocument, isHebrewDialogue, cueDisplayDirection, cueReadingMetrics, subtitleReadingLimit, countSubtitleChars,
   looksUntranslatedEnglish, isPreservedRomaji, findPreservedRomaji, findMissingAssDialogue, QA_LINE_LIMIT, QA_MIN_DURATION, QA_MAX_DURATION, QA_MAX_AUTO_OVERLAP, qaLineWrap
 } from "./subtitle-engine.js";
-import { loadAiSettings, saveAiSettings, resetRecommendedAiSettings, translateProjectCues as translateCueBatch, prepareTranslationScene, testAiConnection, checkOpenRouterQuota, describeOpenRouterQuota, validateAiConfig, AI_MODELS, AI_KEY_LINKS, AI_LABELS, checkFreeCloudConfig, legacyAiSettingsPresent, MODEL_NOTES, aiModelLabel, aiSelectionNotice, resolveAiConfig, buildTranslationPlan, buildRankedTranslationPlan, nextPlanStepIndex, fallbackFailureKind, sanitizeModelOrder, DEFAULT_MODEL_ORDER, MAX_MODEL_ORDER, fetchProviderModels, listAiCredentials, maskAiCredential, credentialRotationAllowed, isTabKeyProvider, setTabAiCredential, GEMINI_LOCAL_KEY, AI_CLOUD_PROVIDERS, DEFAULT_AI_CUSTOM_INSTRUCTIONS, migrateAiInstructions, CLASSIC_PROJECT_PAUSED, planStepBlockKind, deriveEstablishedNames, buildTranslationBible, bibleEstablishedNames, cleanTranslationBible, GROQ_LOCAL_KEY, sameModelRoutes, PROVIDER_QUOTA_INFO, PROVIDER_QUOTA_FACTS, getProviderStatus, getModelStatus, effectiveStatus, describeRouteStatus, describeQuotaLine, formatCountdown, refreshProviderQuotas, recordRouteFailure, providerCooldownUntil, modelTemporarilyUnavailable, providerCoolingDown, aiRouteLimit, qaCheckLine, qaAutoFixLine, inferAddresseeGender, reviewTranslationBatch, bibleVersion, QA_CATEGORIES, QA_MODEL_ORDER, qaModelRank, qaModelTier, isStrongQaDecisionModel, qaBatchTimeoutMs, translationBatchTimeoutMs } from "./translator-engine.js?v=1.9.8";
+import { loadAiSettings, saveAiSettings, resetRecommendedAiSettings, translateProjectCues as translateCueBatch, prepareTranslationScene, testAiConnection, checkOpenRouterQuota, describeOpenRouterQuota, validateAiConfig, AI_MODELS, AI_KEY_LINKS, AI_LABELS, checkFreeCloudConfig, legacyAiSettingsPresent, MODEL_NOTES, aiModelLabel, aiSelectionNotice, resolveAiConfig, buildTranslationPlan, buildRankedTranslationPlan, nextPlanStepIndex, fallbackFailureKind, sanitizeModelOrder, DEFAULT_MODEL_ORDER, MAX_MODEL_ORDER, fetchProviderModels, listAiCredentials, maskAiCredential, credentialRotationAllowed, isTabKeyProvider, setTabAiCredential, GEMINI_LOCAL_KEY, AI_CLOUD_PROVIDERS, DEFAULT_AI_CUSTOM_INSTRUCTIONS, migrateAiInstructions, CLASSIC_PROJECT_PAUSED, planStepBlockKind, deriveEstablishedNames, buildTranslationBible, bibleEstablishedNames, cleanTranslationBible, GROQ_LOCAL_KEY, sameModelRoutes, PROVIDER_QUOTA_INFO, PROVIDER_QUOTA_FACTS, getProviderStatus, getModelStatus, effectiveStatus, describeRouteStatus, describeQuotaLine, formatCountdown, refreshProviderQuotas, recordRouteFailure, providerCooldownUntil, modelTemporarilyUnavailable, providerCoolingDown, aiRouteLimit, qaCheckLine, qaAutoFixLine, inferAddresseeGender, reviewTranslationBatch, bibleVersion, QA_CATEGORIES, QA_MODEL_ORDER, qaModelRank, qaModelTier, isStrongQaDecisionModel, qaBatchTimeoutMs, translationBatchTimeoutMs } from "./translator-engine.js?v=1.9.9";
 import {
   BROWSER_MUX_SAFE_LIMIT_BYTES, triggerBlobDownload,
   muxMkvInBrowser, exportUnlimitedMkvMuxBundle
@@ -7080,10 +7080,12 @@ function bindEvents() {
     const targets = [];
     for (const provider of AI_CLOUD_PROVIDERS) {
       if (provider === "local" || provider === "classic") continue;
-      const creds = listAiCredentials(settings, provider);
+      const creds = listAiCredentials(provider, settings);
       if (!creds.length && provider !== "ovh") continue;
-      const active = creds.find((c) => c.active) || creds[0] || null;
-      targets.push({ provider, masked: active ? maskAiCredential(active.value) : "אנונימי" });
+      const activeKey = (settings[`${provider}Key`] && creds.includes(settings[`${provider}Key`]))
+        ? settings[`${provider}Key`]
+        : (creds[0] || "");
+      targets.push({ provider, key: activeKey, masked: activeKey ? maskAiCredential(activeKey) : "אנונימי" });
     }
     if (!targets.length) {
       renderAllKeysAudit({ at: new Date().toLocaleTimeString("he-IL", { hour: "2-digit", minute: "2-digit" }), items: [{ label: "לא נמצאו מפתחות שמורים", masked: "", status: "fail", detail: "הוסף מפתח API אחד לפחות ואז הפעל את הבדיקה." }] });
@@ -7096,13 +7098,14 @@ function bindEvents() {
     try {
       for (let idx = 0; idx < targets.length; idx++) {
         if (ctrl.signal.aborted) break;
-        const { provider, masked } = targets[idx];
+        const { provider, key, masked } = targets[idx];
         if (btn) btn.textContent = `⏹ עצור בדיקה (${idx + 1}/${targets.length}) · ${AI_LABELS[provider] || provider}`;
         const t0 = performance.now();
         let config = null;
         let modelName = "";
         try {
           config = resolveAiConfig(settings, provider);
+          if (key) config = { ...config, key };
           modelName = aiModelLabel(config);
           await testAiConnection(config, ctrl.signal);
           items.push({ provider, label: AI_LABELS[provider] || provider, masked, status: "ok", ms: Math.round(performance.now() - t0), detail: `מחובר ופעיל דרך ${modelName}` });
@@ -7110,13 +7113,15 @@ function bindEvents() {
           if (ctrl.signal.aborted) break;
           const msg = String(err?.message || err || "");
           const isQuota = /429|quota|rate|limit|cooldown|מכסה|קירור|המתנה/i.test(msg) || err?.kind === "quota" || err?.kind === "rate_limit";
+          const resetMs = err?.resetAtMs || getProviderStatus(provider)?.resetAtMs || 0;
+          const resetTxt = resetMs > Date.now() ? ` · חידוש מדווח: ${fmtResetAt(resetMs)}` : "";
           items.push({
             provider,
             label: AI_LABELS[provider] || provider,
             masked,
             status: isQuota ? "quota" : "fail",
             ms: Math.round(performance.now() - t0),
-            detail: `${modelName || AI_LABELS[provider] || provider}: ${describeAiTestError(err)}`,
+            detail: `${modelName || AI_LABELS[provider] || provider}: ${describeAiTestError(err)}${resetTxt}`,
             fix: keyAuditFixHint(provider, err, isQuota),
             link: AI_KEY_LINKS?.[provider] || ""
           });
@@ -8373,7 +8378,7 @@ $("aiBgStatusOpen")?.addEventListener("click", () => {
         const {ai,ass} = prefs;
         const safeAi = Object.fromEntries(['provider','autoFallback','rankedMode','modelOrder','localLast','stickyRoute',...AI_CLOUD_PROVIDERS.map(p => `${p}Model`)].map(k => [k,ai[k]]));
         const recovery = JSON.stringify(buildFullBackup({project:projectBackupObject(buildSessionSnapshot()),
-          archives, settings:{ai:safeAi,ass,player:mediaControls.soundPreferences(),export:exportOptions(),playbackRate:prefs.playbackRate}, previewFontsBase64:encodeBackupFonts(localAssFonts).data, sealedKeys:null, appVersion: "1.9.8"}));
+          archives, settings:{ai:safeAi,ass,player:mediaControls.soundPreferences(),export:exportOptions(),playbackRate:prefs.playbackRate}, previewFontsBase64:encodeBackupFonts(localAssFonts).data, sealedKeys:null, appVersion: "1.9.9"}));
         assertNoPlainSecrets(recovery, knownSecrets());
         if (archives.length > 60 || new Blob([recovery]).size > SITE_BACKUP_LIMIT) throw new Error('עותק הבטיחות המקומי גדול מדי. לא בוצע שחזור.');
         clearTimeout(saveTimer);
@@ -8431,7 +8436,7 @@ $("aiBgStatusOpen")?.addEventListener("click", () => {
         .map((row) => ({ id: row.id, kind: row.kind, name: row.name || "", cueCount: row.cueCount || 0, updatedAt: row.updatedAt || "", snapshot: projectBackupObject(row.snapshot) }));
       if (archives.length > 60) throw new BackupError("יש יותר מ-60 פריטים בארכיון ובגרסאות בשם. אפשר לייצא את הפרויקט הפתוח בנפרד; דבר לא נמחק.");
       const backup = buildFullBackup({ project: projectBackupObject(buildSessionSnapshot()), settings: { ai, ass: { typography, legacyRtl }, player, export:exportOptions(), playbackRate:Number($("playbackRateSel").value) || 1 },
-        archives, previewFontsBase64: encodeBackupFonts(localAssFonts).data, sealedKeys, appVersion: "1.9.8" });
+        archives, previewFontsBase64: encodeBackupFonts(localAssFonts).data, sealedKeys, appVersion: "1.9.9" });
       const textOut = JSON.stringify(backup);
       assertNoPlainSecrets(textOut, allSecrets);
       if (textOut.length > SITE_BACKUP_LIMIT) throw new BackupError("הגיבוי גדול מהמגבלה (192 MB). ייצא את הפרויקט והארכיון בנפרד.");
