@@ -6,7 +6,7 @@ import {
   analyzeSubtitlesQa, isAssSource, parseAssDocument, exportAssDocument, isHebrewDialogue, cueDisplayDirection, cueReadingMetrics, subtitleReadingLimit, countSubtitleChars,
   looksUntranslatedEnglish, isPreservedRomaji, findPreservedRomaji, findMissingAssDialogue, QA_LINE_LIMIT, QA_MIN_DURATION, QA_MAX_DURATION, QA_MAX_AUTO_OVERLAP, qaLineWrap
 } from "./subtitle-engine.js";
-import { loadAiSettings, saveAiSettings, resetRecommendedAiSettings, translateProjectCues as translateCueBatch, prepareTranslationScene, testAiConnection, checkOpenRouterQuota, describeOpenRouterQuota, validateAiConfig, AI_MODELS, AI_KEY_LINKS, AI_LABELS, checkFreeCloudConfig, legacyAiSettingsPresent, MODEL_NOTES, aiModelLabel, aiSelectionNotice, resolveAiConfig, buildTranslationPlan, buildRankedTranslationPlan, nextPlanStepIndex, fallbackFailureKind, sanitizeModelOrder, DEFAULT_MODEL_ORDER, MAX_MODEL_ORDER, fetchProviderModels, listAiCredentials, maskAiCredential, credentialRotationAllowed, isTabKeyProvider, setTabAiCredential, GEMINI_LOCAL_KEY, AI_CLOUD_PROVIDERS, DEFAULT_AI_CUSTOM_INSTRUCTIONS, migrateAiInstructions, CLASSIC_PROJECT_PAUSED, planStepBlockKind, deriveEstablishedNames, buildTranslationBible, bibleEstablishedNames, cleanTranslationBible, GROQ_LOCAL_KEY, sameModelRoutes, PROVIDER_QUOTA_INFO, PROVIDER_QUOTA_FACTS, getProviderStatus, getModelStatus, effectiveStatus, describeRouteStatus, describeQuotaLine, formatCountdown, refreshProviderQuotas, recordRouteFailure, providerCooldownUntil, modelTemporarilyUnavailable, providerCoolingDown, aiRouteLimit, qaCheckLine, qaAutoFixLine, inferAddresseeGender, reviewTranslationBatch, bibleVersion, QA_CATEGORIES, QA_MODEL_ORDER, qaModelRank, qaModelTier, isStrongQaDecisionModel, qaBatchTimeoutMs, translationBatchTimeoutMs } from "./translator-engine.js?v=1.9.9";
+import { loadAiSettings, saveAiSettings, resetRecommendedAiSettings, translateProjectCues as translateCueBatch, prepareTranslationScene, testAiConnection, checkOpenRouterQuota, describeOpenRouterQuota, validateAiConfig, AI_MODELS, AI_KEY_LINKS, AI_LABELS, checkFreeCloudConfig, legacyAiSettingsPresent, MODEL_NOTES, aiModelLabel, aiSelectionNotice, resolveAiConfig, buildTranslationPlan, buildRankedTranslationPlan, nextPlanStepIndex, fallbackFailureKind, sanitizeModelOrder, DEFAULT_MODEL_ORDER, MAX_MODEL_ORDER, fetchProviderModels, listAiCredentials, maskAiCredential, credentialRotationAllowed, isTabKeyProvider, setTabAiCredential, GEMINI_LOCAL_KEY, AI_CLOUD_PROVIDERS, DEFAULT_AI_CUSTOM_INSTRUCTIONS, migrateAiInstructions, CLASSIC_PROJECT_PAUSED, planStepBlockKind, deriveEstablishedNames, buildTranslationBible, bibleEstablishedNames, cleanTranslationBible, GROQ_LOCAL_KEY, sameModelRoutes, PROVIDER_QUOTA_INFO, PROVIDER_QUOTA_FACTS, getProviderStatus, getModelStatus, effectiveStatus, describeRouteStatus, describeQuotaLine, formatCountdown, refreshProviderQuotas, recordRouteFailure, providerCooldownUntil, modelTemporarilyUnavailable, providerCoolingDown, aiRouteLimit, qaCheckLine, qaAutoFixLine, inferAddresseeGender, reviewTranslationBatch, bibleVersion, QA_CATEGORIES, QA_MODEL_ORDER, qaModelRank, qaModelTier, isStrongQaDecisionModel, qaBatchTimeoutMs, translationBatchTimeoutMs } from "./translator-engine.js?v=1.9.10";
 import {
   BROWSER_MUX_SAFE_LIMIT_BYTES, triggerBlobDownload,
   muxMkvInBrowser, exportUnlimitedMkvMuxBundle
@@ -7001,20 +7001,93 @@ function bindEvents() {
   }
   const KEY_AUDIT_STORAGE = "meir_substudio_key_audit_v1";
   let allKeysTestCtrl = null;
-  function keyAuditFixHint(provider, err, isQuota) {
+  function classifyKeyAuditError(provider, err, isAnon) {
+    const kind = String(err?.kind || "");
+    const status = Number(err?.status || 0);
     const msg = String(err?.message || err || "");
-    if (isQuota) return "המפתח תקין — רק המכסה התמלאה זמנית. המתן לחידוש או אשר ספק חינמי נוסף בינתיים.";
-    if (provider === "modelscope" && /403|אישר גישה|permission|access|auth|לא אושר/i.test(msg))
-      return "ודא שחשבון ModelScope קושר ואומת מול Alibaba Cloud, והעתק Token תקף חדש.";
-    if (/401|unauthorized|invalid.*key|api.?key|מפתח.*שגוי|פג/i.test(msg))
-      return "המפתח שגוי, פג או לא הועתק במלואו — הפק מפתח חדש, הדבק ושמור.";
-    if (/403|forbidden|permission|access|אישר גישה|הרשאה/i.test(msg))
-      return "אין למפתח הרשאה למודל הזה (או חסימת אזור/חשבון). בדוק הרשאות מפתח או נסה מודל אחר.";
-    if (/404|model.*not.*found|לא נמצא/i.test(msg))
-      return "המודל הנבחר כבר לא זמין אצל הספק. בחר מודל אחר ברשימת הספק.";
-    if (/timeout|network|fetch|failed to fetch|cors|חיבור|רשת/i.test(msg))
-      return "בעיית חיבור רגעית, VPN או חוסם תוספים. נסה שוב או החלף רשת/כבה VPN לבדיקה.";
-    return "בדוק שהמפתח שלם ותקף בחשבון הספק, ושיש גישה למודל החינמי הנבחר.";
+    const codeTag = [status ? `HTTP ${status}` : "", kind].filter(Boolean).join(" · ");
+    if (["ovh_long_quota", "quota", "account_quota", "ratelimit", "classic_wait"].includes(kind)
+        || status === 429
+        || /429|quota|rate|limit|cooldown|מכסה|מכסת|קירור|המתנה/i.test(msg)) {
+      return {
+        status: "quota",
+        badge: isAnon ? "⏳ מכסה אנונימית מלאה" : "⏳ תקין · במכסה",
+        codeTag: codeTag || "quota",
+        fix: kind === "ovh_long_quota" || (provider === "ovh" && isAnon)
+          ? "המכסה האנונימית של OVH מלאה (לפי הספק). אין מפתח לתקן — עבור למודל/ספק אחר או המתן למועד החידוש המדווח."
+          : "המפתח עצמו תקין — רק המכסה הזמנית התמלאה. המתן לחידוש או בחר ספק חינמי אחר בינתיים."
+      };
+    }
+    if (kind === "bad_response" || /לא החזיר דוגמת תרגום תקינה/.test(msg)) {
+      return {
+        status: "quota",
+        badge: "⚠ חיבור תקין · פורמט שגוי",
+        codeTag: codeTag || "bad_response",
+        fix: "המפתח והחיבור עבדו, אבל המודל הזה לא החזיר פורמט תרגום תקין. נסה לבחור מודל אחר אצל אותו ספק."
+      };
+    }
+    if (kind === "billing") {
+      return {
+        status: "fail",
+        badge: "🚫 מגבלת חיוב",
+        codeTag: codeTag || "billing",
+        fix: "הספק חסם בגלל מגבלת חיוב/יתרה (AtlasSub לא יעבור למסלול בתשלום). בטל אישור לספק הזה או בדוק אם קיים מסלול חינמי."
+      };
+    }
+    if (provider === "modelscope" && (status === 403 || kind === "auth" || /אישר גישה|permission|access/i.test(msg))) {
+      return {
+        status: "fail",
+        badge: "❌ גישה נדחתה (ModelScope)",
+        codeTag: codeTag || "HTTP 403",
+        fix: "חשבון ModelScope דורש קישור ואימות מול חשבון Alibaba Cloud, והפקת Access Token חדש לאחר האימות."
+      };
+    }
+    if (status === 403) {
+      return {
+        status: "fail",
+        badge: "❌ אין הרשאה (403)",
+        codeTag: codeTag || "HTTP 403",
+        fix: "המפתח קיים אבל הספק חסם גישה (הרשאות מודל, אימות חשבון או הגבלת אזור/VPN). בדוק הרשאות בדף המפתחות או נסה מודל אחר."
+      };
+    }
+    if (kind === "auth" || status === 401) {
+      return {
+        status: "fail",
+        badge: "❌ מפתח שגוי/פג",
+        codeTag: codeTag || "HTTP 401 · auth",
+        fix: "הספק דחה את המפתח עצמו (שגוי, פג או לא הועתק במלואו). הפק מפתח חדש, הדבק ושמור."
+      };
+    }
+    if (kind === "model_gone" || status === 404) {
+      return {
+        status: "fail",
+        badge: "❌ מודל לא זמין",
+        codeTag: codeTag || "HTTP 404 · model_gone",
+        fix: "המפתח תקף ככל הנראה, אבל המודל הנבחר הוסר או אינו זמין יותר אצל הספק. החלף מודל בקטלוג הספק."
+      };
+    }
+    if (kind === "server" || (status >= 500 && status < 600)) {
+      return {
+        status: "quota",
+        badge: "⚠ תקלת שרת זמנית",
+        codeTag: codeTag || "server",
+        fix: "זו תקלה בצד השרת של הספק — לא בעיה במפתח שלך. נסה שוב בעוד כמה דקות."
+      };
+    }
+    if (["network", "timeout"].includes(kind) || /timeout|network|failed to fetch|cors|חיבור|רשת/i.test(msg)) {
+      return {
+        status: "quota",
+        badge: "⚠ בעיית רשת/זמן",
+        codeTag: codeTag || "network",
+        fix: "לא התקבלה תשובה בזמן מהספק (לרוב VPN, אינטרנט או חוסם תוספים). נסה שוב או כבה VPN לבדיקה."
+      };
+    }
+    return {
+      status: "fail",
+      badge: "❌ בעיה",
+      codeTag: codeTag || "unknown",
+      fix: `פרטים טכניים: ${msg.slice(0, 140) || "לא התקבלה תשובה תקינה"}. בדוק הגדרות/מפתח אצל הספק.`
+    };
   }
   function renderAllKeysAudit(report) {
     const box = $("allApiKeysResult");
@@ -7042,18 +7115,18 @@ function bindEvents() {
       title.textContent = `${item.label}${item.masked ? ` (${item.masked})` : ""}`;
       const badge = document.createElement("span");
       badge.className = "all-keys-badge";
-      badge.textContent = item.status === "ok" ? `✅ תקין (${item.ms}ms)` : item.status === "quota" ? "⏳ תקין · במכסה" : "❌ בעיה";
+      badge.textContent = item.badge || (item.status === "ok" ? `✅ תקין (${item.ms}ms)` : item.status === "quota" ? "⏳ תקין · במכסה" : "❌ בעיה");
       rHead.append(title, badge);
       const det = document.createElement("div");
       det.className = "all-keys-row-detail";
-      det.textContent = item.detail || "";
+      det.textContent = `${item.codeTag ? `[${item.codeTag}] ` : ""}${item.detail || ""}`;
       row.append(rHead, det);
       if (item.fix) {
         const fixEl = document.createElement("div");
         fixEl.className = "all-keys-row-fix";
         fixEl.textContent = `🛠 איך לתקן: ${item.fix} `;
         const link = item.link || AI_KEY_LINKS?.[item.provider];
-        if (link && item.status === "fail") {
+        if (link && item.status === "fail" && item.masked !== "אנונימי") {
           const a = document.createElement("a");
           a.href = link;
           a.target = "_blank";
@@ -7111,18 +7184,19 @@ function bindEvents() {
           items.push({ provider, label: AI_LABELS[provider] || provider, masked, status: "ok", ms: Math.round(performance.now() - t0), detail: `מחובר ופעיל דרך ${modelName}` });
         } catch (err) {
           if (ctrl.signal.aborted) break;
-          const msg = String(err?.message || err || "");
-          const isQuota = /429|quota|rate|limit|cooldown|מכסה|קירור|המתנה/i.test(msg) || err?.kind === "quota" || err?.kind === "rate_limit";
+          const cls = classifyKeyAuditError(provider, err, !key);
           const resetMs = err?.resetAtMs || getProviderStatus(provider)?.resetAtMs || 0;
           const resetTxt = resetMs > Date.now() ? ` · חידוש מדווח: ${fmtResetAt(resetMs)}` : "";
           items.push({
             provider,
             label: AI_LABELS[provider] || provider,
             masked,
-            status: isQuota ? "quota" : "fail",
+            status: cls.status,
+            badge: cls.badge,
+            codeTag: cls.codeTag,
             ms: Math.round(performance.now() - t0),
             detail: `${modelName || AI_LABELS[provider] || provider}: ${describeAiTestError(err)}${resetTxt}`,
-            fix: keyAuditFixHint(provider, err, isQuota),
+            fix: cls.fix,
             link: AI_KEY_LINKS?.[provider] || ""
           });
         }
@@ -8378,7 +8452,7 @@ $("aiBgStatusOpen")?.addEventListener("click", () => {
         const {ai,ass} = prefs;
         const safeAi = Object.fromEntries(['provider','autoFallback','rankedMode','modelOrder','localLast','stickyRoute',...AI_CLOUD_PROVIDERS.map(p => `${p}Model`)].map(k => [k,ai[k]]));
         const recovery = JSON.stringify(buildFullBackup({project:projectBackupObject(buildSessionSnapshot()),
-          archives, settings:{ai:safeAi,ass,player:mediaControls.soundPreferences(),export:exportOptions(),playbackRate:prefs.playbackRate}, previewFontsBase64:encodeBackupFonts(localAssFonts).data, sealedKeys:null, appVersion: "1.9.9"}));
+          archives, settings:{ai:safeAi,ass,player:mediaControls.soundPreferences(),export:exportOptions(),playbackRate:prefs.playbackRate}, previewFontsBase64:encodeBackupFonts(localAssFonts).data, sealedKeys:null, appVersion: "1.9.10"}));
         assertNoPlainSecrets(recovery, knownSecrets());
         if (archives.length > 60 || new Blob([recovery]).size > SITE_BACKUP_LIMIT) throw new Error('עותק הבטיחות המקומי גדול מדי. לא בוצע שחזור.');
         clearTimeout(saveTimer);
@@ -8436,7 +8510,7 @@ $("aiBgStatusOpen")?.addEventListener("click", () => {
         .map((row) => ({ id: row.id, kind: row.kind, name: row.name || "", cueCount: row.cueCount || 0, updatedAt: row.updatedAt || "", snapshot: projectBackupObject(row.snapshot) }));
       if (archives.length > 60) throw new BackupError("יש יותר מ-60 פריטים בארכיון ובגרסאות בשם. אפשר לייצא את הפרויקט הפתוח בנפרד; דבר לא נמחק.");
       const backup = buildFullBackup({ project: projectBackupObject(buildSessionSnapshot()), settings: { ai, ass: { typography, legacyRtl }, player, export:exportOptions(), playbackRate:Number($("playbackRateSel").value) || 1 },
-        archives, previewFontsBase64: encodeBackupFonts(localAssFonts).data, sealedKeys, appVersion: "1.9.9" });
+        archives, previewFontsBase64: encodeBackupFonts(localAssFonts).data, sealedKeys, appVersion: "1.9.10" });
       const textOut = JSON.stringify(backup);
       assertNoPlainSecrets(textOut, allSecrets);
       if (textOut.length > SITE_BACKUP_LIMIT) throw new BackupError("הגיבוי גדול מהמגבלה (192 MB). ייצא את הפרויקט והארכיון בנפרד.");
