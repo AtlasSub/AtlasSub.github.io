@@ -6,7 +6,7 @@ import {
   analyzeSubtitlesQa, isAssSource, parseAssDocument, exportAssDocument, isHebrewDialogue, cueDisplayDirection, cueReadingMetrics, subtitleReadingLimit, countSubtitleChars,
   looksUntranslatedEnglish, isPreservedRomaji, findPreservedRomaji, findMissingAssDialogue, QA_LINE_LIMIT, QA_MIN_DURATION, QA_MAX_DURATION, QA_MAX_AUTO_OVERLAP, qaLineWrap
 } from "./subtitle-engine.js";
-import { loadAiSettings, saveAiSettings, resetRecommendedAiSettings, translateProjectCues as translateCueBatch, prepareTranslationScene, testAiConnection, checkOpenRouterQuota, describeOpenRouterQuota, validateAiConfig, AI_MODELS, AI_KEY_LINKS, AI_LABELS, checkFreeCloudConfig, legacyAiSettingsPresent, MODEL_NOTES, aiModelLabel, aiSelectionNotice, resolveAiConfig, buildTranslationPlan, buildRankedTranslationPlan, nextPlanStepIndex, fallbackFailureKind, sanitizeModelOrder, DEFAULT_MODEL_ORDER, MAX_MODEL_ORDER, fetchProviderModels, listAiCredentials, maskAiCredential, credentialRotationAllowed, isTabKeyProvider, setTabAiCredential, GEMINI_LOCAL_KEY, AI_CLOUD_PROVIDERS, DEFAULT_AI_CUSTOM_INSTRUCTIONS, migrateAiInstructions, CLASSIC_PROJECT_PAUSED, planStepBlockKind, deriveEstablishedNames, buildTranslationBible, bibleEstablishedNames, cleanTranslationBible, GROQ_LOCAL_KEY, sameModelRoutes, PROVIDER_QUOTA_INFO, PROVIDER_QUOTA_FACTS, getProviderStatus, getModelStatus, effectiveStatus, describeRouteStatus, describeQuotaLine, formatCountdown, refreshProviderQuotas, recordRouteFailure, providerCooldownUntil, modelTemporarilyUnavailable, providerCoolingDown, aiRouteLimit, qaCheckLine, qaAutoFixLine, inferAddresseeGender, reviewTranslationBatch, bibleVersion, QA_CATEGORIES, QA_MODEL_ORDER, qaModelRank, qaModelTier, isStrongQaDecisionModel, qaBatchTimeoutMs, translationBatchTimeoutMs } from "./translator-engine.js?v=1.9.12";
+import { loadAiSettings, saveAiSettings, resetRecommendedAiSettings, translateProjectCues as translateCueBatch, prepareTranslationScene, testAiConnection, checkOpenRouterQuota, describeOpenRouterQuota, validateAiConfig, AI_MODELS, AI_KEY_LINKS, AI_LABELS, checkFreeCloudConfig, legacyAiSettingsPresent, MODEL_NOTES, aiModelLabel, aiSelectionNotice, resolveAiConfig, buildTranslationPlan, buildRankedTranslationPlan, nextPlanStepIndex, fallbackFailureKind, sanitizeModelOrder, DEFAULT_MODEL_ORDER, MAX_MODEL_ORDER, fetchProviderModels, listAiCredentials, maskAiCredential, credentialRotationAllowed, isTabKeyProvider, setTabAiCredential, GEMINI_LOCAL_KEY, AI_CLOUD_PROVIDERS, DEFAULT_AI_CUSTOM_INSTRUCTIONS, migrateAiInstructions, CLASSIC_PROJECT_PAUSED, planStepBlockKind, deriveEstablishedNames, buildTranslationBible, bibleEstablishedNames, cleanTranslationBible, GROQ_LOCAL_KEY, sameModelRoutes, PROVIDER_QUOTA_INFO, PROVIDER_QUOTA_FACTS, getProviderStatus, getModelStatus, effectiveStatus, describeRouteStatus, describeQuotaLine, formatCountdown, refreshProviderQuotas, recordRouteFailure, providerCooldownUntil, modelTemporarilyUnavailable, providerCoolingDown, aiRouteLimit, qaCheckLine, qaAutoFixLine, inferAddresseeGender, reviewTranslationBatch, bibleVersion, QA_CATEGORIES, QA_MODEL_ORDER, qaModelRank, qaModelTier, isStrongQaDecisionModel, qaBatchTimeoutMs, translationBatchTimeoutMs, routeWaitingUntil } from "./translator-engine.js?v=1.9.14";
 import {
   BROWSER_MUX_SAFE_LIMIT_BYTES, triggerBlobDownload,
   muxMkvInBrowser, exportUnlimitedMkvMuxBundle
@@ -1625,7 +1625,7 @@ function approvalCandidates(settings = loadAiSettings(), opts = getCurrentAiTran
 function defaultApproval(candidate, settings, opts, candidates = []) {
   if (candidate.status !== "ready") return false;
   if (candidate.provider === "local") return settings.localLast || (!opts.rankedMode && opts.provider === "local");
-  if (settings.crossCloudV182) return candidate.inOrder || candidate.isPicker;
+  if (settings.crossCloudV182) return candidate.provider !== "classic";
   const primary = opts.rankedMode ? sanitizeModelOrder(settings.modelOrder)[0]?.provider : opts.provider;
   if (candidate.provider === primary) return true;
   // Quality-first order can start with a provider that has no key yet.
@@ -1735,6 +1735,12 @@ function aiPlan(settings = loadAiSettings(), opts = getCurrentAiTranslateOpts(),
     const skipped = aiRouteLimit(step);
     return skipped ? { ...step, skipped, blockedKind: "unavailable" } : step;
   });
+  // Routes with a provider-stated quota/cooldown return time in the future
+  // move to the end (stable): the run starts with a route that can answer
+  // now instead of burning its first attempts on an exhausted quota. They
+  // stay in the plan as last-resort failover, never silently dropped.
+  steps = [...steps.filter((step) => step.skipped || !routeWaitingUntil(step.provider, step.model)),
+           ...steps.filter((step) => !step.skipped && routeWaitingUntil(step.provider, step.model))];
   if (!opts.autoFallback) {
     // One route only, but it is the first approved route that can actually
     // start — a paused or keyless first row must not block the whole run.
@@ -2918,6 +2924,12 @@ function qaReviewRoutes(approvedProviders, translatorConfig = null) {
   if (sorted.some((s) => !ovhAnon(s))) sorted = sorted.filter((s) => !ovhAnon(s));
   // Strict QA policy (1.8.81): NEVER let a weak/low-tier model run QA.
   sorted = sorted.filter((s) => isStrongQaDecisionModel(s.provider, s.model));
+  // A tier-1 route the provider already reported as waiting on quota (with
+  // an exact future return time) must not be tried first while another
+  // tier-1 route can answer now; it stays available when it is the only
+  // strong route, and the skipped-strong report still names it + its return.
+  if (sorted.some((s) => !routeWaitingUntil(s.provider, s.model)))
+    sorted = sorted.filter((s) => !routeWaitingUntil(s.provider, s.model));
   if (!translatorConfig) return sorted;
   // Strongest QA model first (1.8.54): prefer a different reviewer only
   // when it is not weaker than the translator's tier; never drop from a
@@ -3033,7 +3045,7 @@ async function runQaReview(entries, { approvedProviders, translatorConfig = null
   };
   const firstReviewers = new Set();
   const provisionalIdx = new Set();
-  const applyBatchResult = (batch, pairs, config, { corrections, uncertain, names }) => {
+  const applyBatchResult = (batch, pairs, config, { corrections, uncertain, names, missing = [] }) => {
     firstReviewers.add(config.provider);
     const strongDecision = isStrongQaDecisionModel(config.provider, config.model);
     // 1.8.72: a non-strong model never decides. Its corrections and
@@ -3108,6 +3120,12 @@ async function runQaReview(entries, { approvedProviders, translatorConfig = null
     }
     for (const u of uncertain)
       if (byIdx.has(u.i) && !correctedIds.has(u.i)) addProblem(byIdx.get(u.i), u.reason);
+    // No verdict = not checked. A second strong reviewer decides these;
+    // they are never silently marked correct.
+    for (const i of missing)
+      if (byIdx.has(i) && !correctedIds.has(i))
+        addProblem(byIdx.get(i),
+          "המבקר הראשון לא החזיר הכרעה לשורה זו; בדוק אותה מול המקור מילה־מילה, כולל ניסוח ותווים נוספים, ותקן כל טעות", "", "no-verdict");
     for (const entry of batch) {
       report.checked++;
       report.aiChecked++;
@@ -3117,7 +3135,14 @@ async function runQaReview(entries, { approvedProviders, translatorConfig = null
       if (correctedIds.has(entry.idx)) bm.fixed++;
       bm.errors += qaCheckLine(qaLineArgs(entry.cue, entry.idx)).filter((x) => x.severity === "error").length;
       if (qaModelTier(config.provider, config.model) >= 3) report.weakChecked++;
-      if (correctedIds.has(entry.idx)) continue;
+      if (correctedIds.has(entry.idx)) {
+        // A correction can itself introduce an error: a second strong
+        // reviewer verifies every corrected line against the source.
+        addProblem(entry,
+          "אמת את התיקון מול המקור מילה־מילה: משמעות, מגדר, שמות, מספרים, שלילה, פיסוק, ניסוח טבעי ותווים נוספים. אם התיקון שגוי או לא טבעי, החזר נוסח מתוקן", "", "verify-correction");
+        entry.cue.qaReview = { ...(entry.cue.qaReview || {}), status: "pending" };
+        continue;
+      }
       const issues = qaCheckLine(qaLineArgs(entry.cue, entry.idx));
       for (const issue of issues.filter((x) => x.severity !== "fixable"))
         addProblem(entry, issue.detail, "", "deterministic");
@@ -3131,6 +3156,21 @@ async function runQaReview(entries, { approvedProviders, translatorConfig = null
       const weakWaiting = entry.cue.qaReview?.translatorTier >= 3
         && qaModelTier(config.provider, config.model) >= 3;
       if (weakWaiting) report.weakWaiting++;
+      // Risky lines that the first reviewer passed clean still get an
+      // independent second strong review (different provider first):
+      // numbers, negations, names, long/complex lines and any line with
+      // a deterministic uncertainty are where a single pass misses most.
+      if (!problems.has(entry.idx)) {
+        const en = entry.cue.original || "", he = entry.cue.text || "";
+        const risky = issues.some((x) => x.severity === "uncertain")
+          || /\d/.test(en) || /\b(not|no|never|none|nothing|nobody|nowhere|neither|nor|without)\b/i.test(en)
+          || /\b[A-Z][a-z]{2,}\b/.test(en.slice(1))
+          || en.split(/\s+/).filter(Boolean).length >= 12
+          || he.split("\n").some((l) => l.length > 42)
+          || /[A-Za-z]/.test(he);
+        if (risky) addProblem(entry,
+          "בדיקה שנייה עצמאית מול המקור מילה־מילה: חפש טעות שהמבקר הראשון עלול היה לפספס - משמעות, מגדר ומספר, שמות, מספרים, שלילה, זמן, פיסוק, ניסוח לא טבעי ותווים או מילים שנוספו. תקן כל טעות; אם השורה תקינה לגמרי אל תחזיר תיקון", "", "verify-risky");
+      }
       entry.cue.qaReview = { status: problems.has(entry.idx) || weakWaiting ? "pending" : "checked",
         bibleVersion: version, at: new Date().toISOString(),
         fixes: entry.cue.qaReview?.fixes || [], uncertain: [],
@@ -3188,7 +3228,7 @@ async function runQaReview(entries, { approvedProviders, translatorConfig = null
     return names;
   }
   // Batch ladder per QA route (1.8.54): shrink on watchdog timeout.
-  const qaBatchLadder = [20, 10, 5, 3, 1];
+  const qaBatchLadder = [30, 20, 10, 5, 3, 1];
   const routeBatchSize = new Map();
   const routeFailures = [];
   qaActiveWorkers.clear();
@@ -3224,7 +3264,10 @@ async function runQaReview(entries, { approvedProviders, translatorConfig = null
       // Strongest QA model first; a second worker only takes a route that
       // is not weaker than tier 2 while a stronger route is busy, so weak
       // models never dilute QA quality just for parallelism.
-      const busyProviders = new Set([...qaLive.current.values()].map((c) => c.provider));
+      const busyRoutes = new Set([...qaLive.current.values()].map((c) => c.routeId));
+      const busyPerProvider = new Map();
+      for (const c of qaLive.current.values())
+        busyPerProvider.set(c.provider, (busyPerProvider.get(c.provider) || 0) + 1);
       // 1.8.72: while any tier-1 decision route is alive, ONLY it
       // reviews (second worker = another strong provider, never a
       // weaker model for parallelism). Weaker routes pre-screen
@@ -3232,13 +3275,19 @@ async function runQaReview(entries, { approvedProviders, translatorConfig = null
       const strongAlive = alive.filter((r) => isStrongQaDecisionModel(r.provider, r.model));
       if (!strongAlive.length) return;
       const pool = strongAlive;
-      const step = pool.find((r) => !busyProviders.has(r.provider))
-        || (workerId === 0 && !strongAlive.length ? pool[0] : null);
+      // Parallel tier-1 routes: prefer a provider with nothing in flight,
+      // then a second model of a busy provider (per-model quotas make this
+      // a real speedup when only one strong provider is approved). Never
+      // more than 2 in flight per provider, never a weaker tier.
+      const step = pool.find((r) => !busyPerProvider.has(r.provider))
+        || pool.find((r) => !busyRoutes.has(`${r.provider}:${r.model}`)
+            && (busyPerProvider.get(r.provider) || 0) < 2)
+        || null;
       if (!step) return;
       const settings = loadAiSettings();
       const config = resolveAiConfig({ ...settings, [`${step.provider}Model`]: step.model }, step.provider);
       const routeId = `${step.provider}:${step.model}`;
-      const size = routeBatchSize.get(routeId) || (step.provider === "cohere" ? 8 : 20);
+      const size = routeBatchSize.get(routeId) || (step.provider === "cohere" ? 8 : 30);
       // A weak reviewer never checks a weak-translated line (1.8.55):
       // those wait in queue for a strong model, not "אין הערות".
       let batch;
@@ -3251,7 +3300,7 @@ async function runQaReview(entries, { approvedProviders, translatorConfig = null
       const label = aiModelLabel(config);
       const from = Math.min(...batch.map((e) => e.idx)) + 1;
       const to = Math.max(...batch.map((e) => e.idx)) + 1;
-      qaLive.current.set(workerId, { provider: step.provider, label, from, to,
+      qaLive.current.set(workerId, { provider: step.provider, routeId, label, from, to,
         size: batch.length, since: Date.now(),
         state: step.provider === "ovh" && !config.key ? "ממתין לקצב OVH אנונימי ואז שולח" : "שולח וממתין לתשובה" });
       renderQaLive();
@@ -3291,6 +3340,8 @@ async function runQaReview(entries, { approvedProviders, translatorConfig = null
           const smaller = qaBatchLadder.find((n) => n < batch.length);
           if (smaller) {
             routeBatchSize.set(routeId, smaller);
+            const at = routes.findIndex((r) => qaRouteKey(r) === routeId);
+            if (at >= 0 && routes.length > 1) routes.push(routes.splice(at, 1)[0]);
             qaLiveEvent(`⏱️ ${label} לא ענה תוך ${Math.round(timeoutMs / 1000)} שנ׳ על שורות ${from}–${to} (אצווה ${batch.length}). מקטין אצווה ל־${smaller} ומנסה שוב; אם ייתקע שוב, עובר למודל QA הבא.`);
             onProgress?.(qaLiveText(), report.checked, todo.length);
             continue;
@@ -3300,6 +3351,11 @@ async function runQaReview(entries, { approvedProviders, translatorConfig = null
           qaLiveEvent(`⏱️ ${label} נתקע גם באצווה קטנה. עובר למודל QA הבא בסדר האיכות.`);
         } else {
           deadRoutes.add(routeId);
+          // Account-wide quota (e.g. OpenRouter daily free requests) is
+          // shared by every model of that provider: do not burn attempts
+          // on its sibling tier-1 routes in this run.
+          if (err?.kind === "account_quota")
+            for (const r of routes) if (r.provider === step.provider) deadRoutes.add(qaRouteKey(r));
           routeFailures.push({ label, reason: shortFailReason(err), provider: step.provider,
             resetAtMs: err?.resetAtMs || getProviderStatus(step.provider)?.resetAtMs || providerCooldownUntil(step.provider) || 0 });
           qaLiveEvent(`🔍 ${label} לא זמין כרגע (${shortFailReason(err)}). עובר למודל QA הבא בסדר האיכות; מה שלא ייבדק יישאר בתור.`);
@@ -3320,9 +3376,11 @@ async function runQaReview(entries, { approvedProviders, translatorConfig = null
       }
     }
   };
-  const fastProviders = new Set(routes.filter((r) => r.provider !== "ovh"
-    || resolveAiConfig(loadAiSettings(), "ovh").key).map((r) => r.provider));
-  const workerCount = Math.min(2, fastProviders.size || 1);
+  const fastRoutes = routes.filter((r) => r.provider !== "ovh"
+    || resolveAiConfig(loadAiSettings(), "ovh").key);
+  // Up to 4 parallel tier-1 workers (max 2 per provider, enforced in the
+  // worker): QA speed comes from parallel strong routes, not weaker ones.
+  const workerCount = Math.min(4, fastRoutes.length || 1);
   syncQaSkipButtons();
   await Promise.all(Array.from({ length: workerCount }, (_, i) => worker(i)));
   qaSkipCallback = null;
@@ -3366,8 +3424,10 @@ async function runQaReview(entries, { approvedProviders, translatorConfig = null
     // No weak adjudication after 48h, no Flash-Lite/Cohere verdict:
     // if no strong route is alive the problems queue for renewal.
     let ordered = alive.filter((r) => isStrongQaDecisionModel(r.provider, r.model))
-      .sort((a, b) => (qaModelRank(a.provider, a.model) - qaModelRank(b.provider, b.model))
-        || ((firstReviewers.has(a.provider) ? 1 : 0) - (firstReviewers.has(b.provider) ? 1 : 0)));
+      // Independent second reviewer first (different provider than the
+      // first pass), strongest first within that group.
+      .sort((a, b) => ((firstReviewers.has(a.provider) ? 1 : 0) - (firstReviewers.has(b.provider) ? 1 : 0))
+        || (qaModelRank(a.provider, a.model) - qaModelRank(b.provider, b.model)));
     if (!ordered.length) {
       const strongerWaiting = report.skippedStrong.filter((x) => x.resetAtMs > Date.now());
       const strongerDead = routeFailures.filter((f) => f.resetAtMs > Date.now());
@@ -3389,9 +3449,9 @@ async function runQaReview(entries, { approvedProviders, translatorConfig = null
       || resolveAiConfig(loadAiSettings(), "ovh").key);
     if (!nonPaced.length) return;
     ordered = nonPaced;
-    for (let at = 0; at < pendingProblems.length; at += 10) {
+    for (let at = 0; at < pendingProblems.length; at += 15) {
       if (signal?.aborted) return;
-      const batchProblems = pendingProblems.slice(at, at + 10)
+      const batchProblems = pendingProblems.slice(at, at + 15)
         .filter((problem) => problems.has(problem.entry.idx));
       if (!batchProblems.length) continue;
       let done = false;
@@ -3426,6 +3486,9 @@ async function runQaReview(entries, { approvedProviders, translatorConfig = null
           for (const problem of batchProblems) {
             const correction = result.corrections.find((c) => c.i === problem.entry.idx);
             if (!correction) {
+              // No verdict from the second reviewer either: keep the
+              // problem for the next round instead of settling it.
+              if ((result.missing || []).includes(problem.entry.idx)) continue;
               if (!issueCount(problem.entry)) settleProblem(problem, "המבקר השני אישר שהשורה תקינה");
               continue;
             }
@@ -3472,7 +3535,7 @@ async function runQaReview(entries, { approvedProviders, translatorConfig = null
   problems.clear();
   const unresolvedProvisional = [...provisionalIdx].filter((idx) =>
     ["pending", "uncertain"].includes(state.cues[idx]?.qaReview?.status)).length;
-  report.pending = queue.length + unresolvedProvisional;
+  report.pending = queue.length + unresolvedProvisional + (report.adjudicationQueued || 0);
   for (const { cue } of queue)
     cue.qaReview = { ...(cue.qaReview || {}), status: "pending", bibleVersion: version, uncertain: cue.qaReview?.uncertain || [] };
   try {
@@ -3482,8 +3545,9 @@ async function runQaReview(entries, { approvedProviders, translatorConfig = null
   } catch {}
   report.genderUnknown = report.uncertain.filter((u) => /מגדר|זכר|נקבה/.test(u.reason)).length;
   if (report.pending) {
-    const future = routeFailures.map((f) => f.resetAtMs).filter((t) => t > Date.now());
-    report.blockedUntil = future.length ? Math.min(...future) : 0;
+    const future = [...routeFailures.map((f) => f.resetAtMs),
+      ...(report.skippedStrong || []).map((x) => x.resetAtMs)].filter((t) => t > Date.now());
+    report.blockedUntil = future.length ? Math.min(...future) : (report.blockedUntil || 0);
     const reasons = routeFailures.map((f) => `${f.label}: ${f.reason}`).join(" · ");
     report.blockedReason = `בקרת האיכות ממתינה למודל QA חזק: ${report.pending} שורות בתור לבדיקה חוזרת/הכרעה${report.provisionalChecked ? ` (${report.provisionalChecked} נבדקו זמנית במודל לא־חזק, בלי תיקונים)` : ""}${reasons ? ` (${reasons})` : ""}` +
       (report.blockedUntil
@@ -3546,6 +3610,8 @@ async function runQaButton() {
   }
   const approved = currentApprovals(loadAiSettings(), opts);
   if (!qaReviewRoutes(approved).length) {
+    const resets = qaSkippedStrongRoutes(approved, []).map((x) => x.resetAtMs).filter((t) => t > Date.now());
+    armContinuation(resets.length ? Math.min(...resets) : 0);
     setStatus("בקרת איכות AI נעולה למודלים החזקים והמדויקים בלבד (לא מתפשרת על מודל חלש). אשר ספק חזק זמין ברשימה למעלה (למשל Gemini / Qwen / GLM-5.3 / Nemotron 3 Ultra) או המתן לחידוש המכסה — כל השורות נשמרות בתור.");
     return showToast("אשר ספק אחד לפחות לבקרת איכות AI.", "info");
   }
@@ -4294,7 +4360,7 @@ function armContinuation(blockedUntil = 0) {
   const hasExact = reportedCandidates.length > 0;
   const transientOnly = [...providerFailures.values()].length > 0
     && [...providerFailures.values()].every((f) => ["server", "timeout", "ratelimit", "provider_cooldown", "bad_reply", "network"].includes(f.failure));
-  const recheckMs = transientOnly ? 5 * 60 * 1000 : 15 * 60 * 1000;
+  const recheckMs = transientOnly ? 5 * 60 * 1000 : 10 * 60 * 1000;
   const at = hasExact ? Math.min(...reportedCandidates) : now + recheckMs;
   const source = hasExact ? "reported" : "recheck";
   const whom = waitingForWhom();
@@ -4655,6 +4721,8 @@ async function runBatchAiTranslation({ resume = false, alt = null } = {}) {
       : keyless.length
         ? `חסר מפתח ל־${keyless.join(", ")}. זה לא עניין של אישור: הוסף מפתח לספק אחד מהם, או סמן ספק מוכן אחר ברשימת האישורים.`
         : plan.length ? `${plan[0].label}: ${plan[0].skipped || "אין מסלול חינמי מאושר"}` : "הרשימה ריקה. הוסף מודל או עבור לבחירה ידנית.";
+    const waiting = plan.map((step) => routeWaitingUntil(step.provider, step.model)).filter((t) => t > Date.now());
+    if (waiting.length) armContinuation(Math.min(...waiting));
     reportNotStarted(note, plan);
     return;
   }
@@ -4711,7 +4779,7 @@ async function runBatchAiTranslation({ resume = false, alt = null } = {}) {
   // 30 -> 20 -> 15 -> 10 -> 7 -> 5 -> 3 -> 2 -> 1 until it works, so a run
   // never stalls on batch size. The working size is remembered per route,
   // persisted across runs, and steps back up cautiously after successes.
-  const BATCH_LADDER = [30, 20, 15, 10, 7, 5, 3, 2, 1];
+  const BATCH_LADDER = [35, 30, 20, 15, 10, 7, 5, 3, 2, 1];
   const BATCH_SIZES_KEY = "meir_substudio_batch_sizes_v1";
   const routeSizes = new Map();
   try {
@@ -4723,7 +4791,7 @@ async function runBatchAiTranslation({ resume = false, alt = null } = {}) {
   const persistRouteSizes = () => { try { localStorage.setItem(BATCH_SIZES_KEY, JSON.stringify(Object.fromEntries(routeSizes))); } catch {} };
   const routeKeyOf = (cfg) => `${cfg.provider}:${cfg.model}`;
   const ladderSizeFor = (cfg) => {
-    const cap = cfg.provider === "cohere" ? 10 : 30; // Cohere 8k input window
+    const cap = cfg.provider === "cohere" ? 10 : 35; // Cohere 8k input window
     const remembered = routeSizes.get(routeKeyOf(cfg));
     return Math.min(cap, remembered || cap, Math.max(1, batchSize));
   };
@@ -4966,6 +5034,21 @@ async function runBatchAiTranslation({ resume = false, alt = null } = {}) {
           }
           const malformed = err?.kind === "bad_response";
           const slow = err?.kind === "timeout";
+          if (slow && betterRouteAvailable && group.items.length > 1) {
+            const nextIdx = nextPlanStepIndex(runnable, stepIdx, "timeout",
+              (step) => opts.autoFallback && loadAiSettings().autoFallback && fallbackStillApproved(step), blockedProviders);
+            if (nextIdx < runnable.length) {
+              switchEvents.push(`${aiModelLabel(config)}: לא ענה בזמן על ${group.items.length} שורות, ולכן עוברים מיד למסלול המאושר הבא באותו גודל אצווה במקום להקטין ולחכות שוב.`);
+              renderFallbackEvents(switchEvents);
+              failedRoutes.add(`${config.provider}:${config.model}`);
+              softFailedSteps.add(stepIdx);
+              const fromLabel = aiModelLabel(config);
+              stepIdx = nextIdx;
+              config = resolveAiConfig({ ...settings, [`${runnable[stepIdx].provider}Model`]: runnable[stepIdx].model }, runnable[stepIdx].provider);
+              noteSwitch(fromLabel, aiModelLabel(config));
+              continue;
+            }
+          }
           if ((malformed || slow || err?.kind === "batch_size") && fallbackStillApproved(runnable[stepIdx])) {
             if (malformed && betterRouteAvailable) malformedRecoveryUsed.add(stepIdx);
             // Stay on the active model: split the failed group into smaller
@@ -5112,7 +5195,7 @@ async function runBatchAiTranslation({ resume = false, alt = null } = {}) {
             const wins = (routeSuccesses.get(rk) || 0) + 1;
             routeSuccesses.set(rk, wins);
             const current = ladderSizeFor(config);
-            const cap = config.provider === "cohere" ? 10 : 30;
+            const cap = config.provider === "cohere" ? 10 : 35;
             if (wins >= (current <= 3 ? 4 : 2) && current < cap) {
               const up = [...BATCH_LADDER].reverse().find((size) => size > current && size <= cap);
               if (up) { setRouteSize(config, up); routeSuccesses.set(rk, 0);
@@ -8451,7 +8534,7 @@ $("aiBgStatusOpen")?.addEventListener("click", () => {
         const {ai,ass} = prefs;
         const safeAi = Object.fromEntries(['provider','autoFallback','rankedMode','modelOrder','localLast','stickyRoute',...AI_CLOUD_PROVIDERS.map(p => `${p}Model`)].map(k => [k,ai[k]]));
         const recovery = JSON.stringify(buildFullBackup({project:projectBackupObject(buildSessionSnapshot()),
-          archives, settings:{ai:safeAi,ass,player:mediaControls.soundPreferences(),export:exportOptions(),playbackRate:prefs.playbackRate}, previewFontsBase64:encodeBackupFonts(localAssFonts).data, sealedKeys:null, appVersion: "1.9.12"}));
+          archives, settings:{ai:safeAi,ass,player:mediaControls.soundPreferences(),export:exportOptions(),playbackRate:prefs.playbackRate}, previewFontsBase64:encodeBackupFonts(localAssFonts).data, sealedKeys:null, appVersion: "1.9.14"}));
         assertNoPlainSecrets(recovery, knownSecrets());
         if (archives.length > 60 || new Blob([recovery]).size > SITE_BACKUP_LIMIT) throw new Error('עותק הבטיחות המקומי גדול מדי. לא בוצע שחזור.');
         clearTimeout(saveTimer);
@@ -8509,7 +8592,7 @@ $("aiBgStatusOpen")?.addEventListener("click", () => {
         .map((row) => ({ id: row.id, kind: row.kind, name: row.name || "", cueCount: row.cueCount || 0, updatedAt: row.updatedAt || "", snapshot: projectBackupObject(row.snapshot) }));
       if (archives.length > 60) throw new BackupError("יש יותר מ-60 פריטים בארכיון ובגרסאות בשם. אפשר לייצא את הפרויקט הפתוח בנפרד; דבר לא נמחק.");
       const backup = buildFullBackup({ project: projectBackupObject(buildSessionSnapshot()), settings: { ai, ass: { typography, legacyRtl }, player, export:exportOptions(), playbackRate:Number($("playbackRateSel").value) || 1 },
-        archives, previewFontsBase64: encodeBackupFonts(localAssFonts).data, sealedKeys, appVersion: "1.9.12" });
+        archives, previewFontsBase64: encodeBackupFonts(localAssFonts).data, sealedKeys, appVersion: "1.9.14" });
       const textOut = JSON.stringify(backup);
       assertNoPlainSecrets(textOut, allSecrets);
       if (textOut.length > SITE_BACKUP_LIMIT) throw new BackupError("הגיבוי גדול מהמגבלה (192 MB). ייצא את הפרויקט והארכיון בנפרד.");

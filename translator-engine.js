@@ -659,6 +659,7 @@ export const DEFAULT_MODEL_ORDER = Object.freeze([
   ["gemini", "gemini-3.6-flash"],
   ["ovh", "Qwen3.5-397B-A17B"],
   ["openrouter", "z-ai/glm-5.3:free"],
+  ["pollinations", "z-ai/glm-5.3-flash"],
   ["openrouter", "nvidia/nemotron-3-ultra-550b-a55b:free"],
   ["pollinations", "openai/gpt-6-luna"],
   ["pollinations", "mistralai/mistral-large-4"],
@@ -668,6 +669,11 @@ export const DEFAULT_MODEL_ORDER = Object.freeze([
   ["gonka", "deepseek-ai/DeepSeek-V4-Flash-0731"],
   ["gonka", "zai-org/GLM-5.3-Flash"],
   ["modelscope", "moonshotai/Kimi-K3.1-Pro"],
+  ["modelscope", "Qwen/Qwen3.8-27B"],
+  ["modelscope", "deepseek-ai/DeepSeek-V4-Pro-0813"],
+  ["modelscope", "MiniMax/MiniMax-M3"],
+  ["pollinations", "moonshotai/kimi-k3.1-pro"],
+  ["pollinations", "minimax/minimax-m3"],
   ["gemini", "gemini-3.5-flash-lite"],
   ["gemini", "gemini-3.1-flash-lite"],
   ["groq", "qwen/qwen3.8-27b"],
@@ -696,6 +702,7 @@ export const QA_MODEL_ORDER = Object.freeze([
   ["gemini", "gemini-3.6-flash"],
   ["ovh", "Qwen3.5-397B-A17B"],
   ["openrouter", "z-ai/glm-5.3:free"],
+  ["pollinations", "z-ai/glm-5.3-flash"],
   ["openrouter", "nvidia/nemotron-3-ultra-550b-a55b:free"],
   ["pollinations", "openai/gpt-6-luna"],
   ["pollinations", "mistralai/mistral-large-4"],
@@ -733,7 +740,7 @@ export function qaModelTier(provider, model) {
   // Requesty) is still a strong decision model, and a mid model does
   // not become strong by sitting high in one provider's list.
   if (/gemini-helium|gemini-4-hydrogen|gemini-3\.[68]-flash|qwen4-max|qwen3\.8-max|Qwen3\.5-397B|glm-5\.3|nemotron-3-ultra|gpt-6-luna|mistral-large-4/i.test(m)) return 1;
-  if (/GLM-5\.2|DeepSeek-V4|Kimi-K3|qwen3\.8-flash|qwen3\.8-27b|gemma-4-31b/i.test(m)) return 2;
+  if (/GLM-5\.2|DeepSeek-V4|Kimi-K3|MiniMax-M3|qwen3\.8-flash|qwen3\.8-27b|gemma-4-31b/i.test(m)) return 2;
   const rank = qaModelRank(provider, model);
   return rank < 11 ? 1 : rank < 19 ? 2 : 3;
 }
@@ -747,7 +754,7 @@ export function isStrongQaDecisionModel(provider, model) {
 // request must never sit silent for minutes: past this, abort, shrink the
 // batch ladder and fail over, with the reason shown in the UI.
 export function qaBatchTimeoutMs(batchSize) {
-  return Math.min(90000, 30000 + Math.max(1, batchSize) * 2000);
+  return Math.min(90000, 30000 + Math.max(1, batchSize) * 1500);
 }
 // Translation watchdog (1.8.56): same budget as QA. The old 75s+2.5s/line
 // (150s for 30) plus a plain-format retry meant one silent Gemini request
@@ -757,7 +764,7 @@ export function translationBatchTimeoutMs(batchSize) {
   return Math.min(90000, 30000 + Math.max(1, batchSize) * 2000);
 }
 // Bump when the recommended default order changes, so untouched saved orders upgrade once.
-const ORDER_VERSION = 10; // 1.9.12: removed Alibaba Model Studio (requires payment method)
+const ORDER_VERSION = 11; // 1.9.14: strong-backup rows added to the ranked order
 export const STOCK_1861_MODEL_ORDER = Object.freeze([
   ["gemini", "gemini-3.8-flash"], ["ovh", "Qwen3.5-397B-A17B"], ["openrouter", "z-ai/glm-5.3:free"],
   ["pollinations", "openai/gpt-6-luna"], ["pollinations", "mistralai/mistral-large-4"],
@@ -768,6 +775,22 @@ export const STOCK_1861_MODEL_ORDER = Object.freeze([
   ["openrouter", "google/gemma-4-26b-a4b-it:free"], ["requesty", "google/gemma-4-31b-it"],
   ["requesty", "nvidia/nemotron-3-ultra-550b-a55b"], ["groq", "openai/gpt-oss-120b"],
   ["ovh", "Mistral-Small-3.2-24B-Instruct-2506"], ["cohere", "command-a-translate-08-2025"], ["local", ""]
+].map(([provider, model]) => Object.freeze({ provider, model })));
+export const STOCK_1913_MODEL_ORDER = Object.freeze([
+  ["gemini", "gemini-helium"], ["gemini", "gemini-4-hydrogen"], ["gemini", "gemini-3.8-flash"],
+  ["gemini", "gemini-3.6-flash"], ["ovh", "Qwen3.5-397B-A17B"], ["openrouter", "z-ai/glm-5.3:free"],
+  ["pollinations", "z-ai/glm-5.3-flash"], ["openrouter", "nvidia/nemotron-3-ultra-550b-a55b:free"],
+  ["pollinations", "openai/gpt-6-luna"], ["pollinations", "mistralai/mistral-large-4"],
+  ["modelscope", "ZhipuAI/GLM-5.2"], ["modelscope", "deepseek-ai/DeepSeek-V4.1-Flash-1017"],
+  ["pollinations", "deepseek/deepseek-v4.1-flash-1017"], ["gonka", "deepseek-ai/DeepSeek-V4-Flash-0731"],
+  ["gonka", "zai-org/GLM-5.3-Flash"], ["modelscope", "moonshotai/Kimi-K3.1-Pro"],
+  ["gemini", "gemini-3.5-flash-lite"], ["gemini", "gemini-3.1-flash-lite"], ["groq", "qwen/qwen3.8-27b"],
+  ["openrouter", "google/gemma-4-31b-it:free"], ["openrouter", "google/gemma-4-26b-a4b-it:free"],
+  ["openrouter", "particle-ai/particle-1:free"], ["openrouter", "openrouter/free"],
+  ["requesty", "google/gemma-4-31b-it"], ["requesty", "nvidia/nemotron-3-ultra-550b-a55b"],
+  ["aion", "aion-labs/aion-3.0"], ["groq", "openai/gpt-oss-120b"],
+  ["ovh", "Mistral-Small-3.2-24B-Instruct-2506"], ["zai", "glm-4.7-flash"],
+  ["cohere", "command-a-translate-08-2025"], ["local", ""]
 ].map(([provider, model]) => Object.freeze({ provider, model })));
 export const MAX_MODEL_ORDER = 50;
 const modelId = ({ provider, model }) => `${provider}:${model}`;
@@ -891,7 +914,7 @@ function migrateAiSettings(raw) {
       const migratedLegacy = LEGACY_DEFAULT_MODEL_ORDER.map((r) => r.provider === "classic"
         ? { provider: "pollinations", model: "openai/gpt-6-luna" } : r);
       if (sameOrder(rawRows, LEGACY_DEFAULT_MODEL_ORDER) || sameOrder(saved, migratedLegacy)
-        || sameOrder(saved, PREVIOUS_DEFAULT_MODEL_ORDER) || sameOrder(saved, STOCK_1848_MODEL_ORDER) || sameOrder(saved, STOCK_1861_MODEL_ORDER) || sameOrder(saved, STOCK_1872_MODEL_ORDER)) { raw.modelOrder = DEFAULT_MODEL_ORDER.map((row) => ({ ...row })); changed = true; }
+        || sameOrder(saved, PREVIOUS_DEFAULT_MODEL_ORDER) || sameOrder(saved, STOCK_1848_MODEL_ORDER) || sameOrder(saved, STOCK_1861_MODEL_ORDER) || sameOrder(saved, STOCK_1872_MODEL_ORDER) || sameOrder(saved, STOCK_1913_MODEL_ORDER)) { raw.modelOrder = DEFAULT_MODEL_ORDER.map((row) => ({ ...row })); changed = true; }
     }
     raw.orderVersion = ORDER_VERSION;
     changed = true;
@@ -1031,7 +1054,8 @@ export function buildRankedTranslationPlan(settings = loadAiSettings(), { crossC
   const approved = approvedSet(approvedProviders);
   const baseOrder = sanitizeModelOrder(settings.modelOrder);
   const sticky = settings.stickyRoute;
-  const order = sticky ? [sticky, ...baseOrder.filter((r) => !(r.provider === sticky.provider && r.model === sticky.model))] : baseOrder;
+  const stickyStrong = sticky && qaModelTier(sticky.provider, sticky.model) <= 2;
+  const order = stickyStrong ? [sticky, ...baseOrder.filter((r) => !(r.provider === sticky.provider && r.model === sticky.model))] : baseOrder;
   const primary = order[0]?.provider;
   // With an explicit approval list every saved row stays visible: approved
   // providers run in saved order and switch automatically, unapproved ones
@@ -1202,6 +1226,17 @@ function requireFreeTabKey(config) {
   }
 }
 
+// Preflight results cached in memory only (never persisted): the Quest
+// attestation and the OpenRouter daily-quota read used to run before EVERY
+// batch, adding a full HTTP round-trip to each one. The key itself is the
+// cache key, so a changed key is always re-attested immediately; a quota
+// that runs out mid-window still surfaces as the provider's own 429 on the
+// real request and is handled by the normal failover.
+const preflightCache = new Map();
+function preflightFresh(kind, key, ttlMs) {
+  const hit = preflightCache.get(`${kind}:${key}`);
+  return hit && Date.now() - hit.at < ttlMs ? hit : null;
+}
 export async function checkFreeCloudConfig(config, signal) {
   validateAiConfig(config);
   if (config.provider === "local") return;
@@ -1211,9 +1246,19 @@ export async function checkFreeCloudConfig(config, signal) {
   if (!catalog.models.some((entry) => entry.id === config.model)) {
     throw new AiRequestError("המודל אינו מופיע כעת בקטלוג החינם של הספק. לא נשלחו אליו כתוביות.", { kind: "model_gone" });
   }
-  if (config.provider === "pollinations") await attestQuestKey(config.key, signal);
+  if (config.provider === "pollinations") {
+    if (!preflightFresh("quest", config.key, 15 * 60000)) {
+      await attestQuestKey(config.key, signal);
+      preflightCache.set(`quest:${config.key}`, { at: Date.now() });
+    }
+  }
   if (config.provider === "openrouter") {
-    const quota = await checkOpenRouterQuota(config.key, signal);
+    const cached = preflightFresh("or-quota", config.key, 90000);
+    const quota = cached && cached.quota && cached.quota.remaining > 1
+      ? { ...cached.quota, remaining: --cached.quota.remaining, used: cached.quota.used + 1 }
+      : await checkOpenRouterQuota(config.key, signal);
+    if (!cached || quota !== cached.quota)
+      preflightCache.set(`or-quota:${config.key}`, { at: Date.now(), quota });
     if (quota?.remaining === 0) {
       const resetAtMs = orNextUtcDay();
       const err = new AiRequestError(`OpenRouter: המכסה החינמית היומית נגמרה (${quota.used}/${quota.limit} בקשות). איפוס ב-00:00 UTC (${orTime(resetAtMs)} לפי שעון המכשיר). לא נשלח טקסט לתרגום.`, { kind: "account_quota", retryAfterMs: Math.max(0, resetAtMs - Date.now()) });
@@ -2443,6 +2488,35 @@ export function qaCheckLine({ en = "", he = "", dur = 0, bible = null, speaker =
     if (words[i] === words[i - 1] && words[i].length > 2 && !["לא", "כן"].includes(words[i])) {
       add("naturalness", "fixable", `המילה "${words[i]}" חוזרת פעמיים ברצף`); break;
     }
+  // Added characters: symbols/emoji/currency/brackets that are not in the
+  // source are never legitimate subtitle Hebrew - flag, never silently pass.
+  const addedSymbols = [...new Set([...dst].filter((ch) =>
+    /[\[\]{}<>*#@\\~^=_+|%$€£¥\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/u.test(ch) && !src.includes(ch)))];
+  if (addedSymbols.length)
+    add("punctuation", "error", `נוספו תווים שאינם במקור: ${addedSymbols.slice(0, 6).join(" ")}`);
+  // Digits must match the source exactly; a digit where the source spelled
+  // the number out is verified by the model reviewer, not assumed.
+  const srcDigits = src.match(/\d+(?:[.,:]\d+)*/g) || [];
+  const dstDigits = dst.match(/\d+(?:[.,:]\d+)*/g) || [];
+  if (srcDigits.length && JSON.stringify(srcDigits) !== JSON.stringify(dstDigits))
+    add("faithfulness", "error", `המספרים בתרגום (${dstDigits.join(", ") || "אין"}) אינם תואמים למקור (${srcDigits.join(", ")})`);
+  else if (!srcDigits.length && dstDigits.length)
+    add("faithfulness", "uncertain", "בתרגום יש ספרות אבל במקור אין; ודא שהמספר נכון ולא נוסף");
+  // Hebrew final-letter spelling: a word may not end in מ/נ/צ/פ/כ and may
+  // not contain ם/ן/ץ/ף/ך in the middle. Deterministic, catches a whole
+  // class of phrasing/spelling errors a model reviewer can skim past.
+  for (const token of dst.split(/[^א-ת]+/).filter((t) => t.length >= 2)) {
+    if (/[מנצפכ]$/.test(token)) {
+      add("naturalness", "error", `שגיאת אות סופית במילה "${token}"`); break;
+    }
+    if (/[םןץףך]./.test(token)) {
+      add("naturalness", "error", `אות סופית באמצע המילה "${token}"`); break;
+    }
+  }
+  // Mixed-script word (Hebrew glued to Latin/digits) is always an error.
+  if (/[א-ת][A-Za-z0-9]|[A-Za-z0-9][א-ת]/.test(dst))
+    add("naturalness", "error", "מילה מעורבת עברית ולועזית/ספרות בלי רווח");
+  if (/\s{2,}/.test(dst)) add("punctuation", "fixable", "רווח כפול בתרגום");
   // Readability: line length / CPS (only when duration is known).
   const lines = dst.split("\n");
   if (lines.length > 2) add("readability", "uncertain", "יותר משתי שורות בכתובית");
@@ -2566,12 +2640,13 @@ const QA_REVIEW_SCHEMA = {
     uncertain: { type: "ARRAY", items: { type: "OBJECT",
       properties: { i: { type: "INTEGER" }, reason: { type: "STRING" } },
       required: ["i", "reason"] } },
+    checked: { type: "ARRAY", items: { type: "INTEGER" } },
     names: { type: "ARRAY", items: { type: "OBJECT",
       properties: { source: { type: "STRING" }, hebrew: { type: "STRING" },
         gender: { type: "STRING" }, kind: { type: "STRING" } },
       required: ["source", "hebrew"] } }
   },
-  required: ["corrections"]
+  required: ["corrections", "checked"]
 };
 function parseQaReview(raw, pairs) {
   const expected = new Set(pairs.map((p) => Number(p.i)));
@@ -2604,7 +2679,15 @@ function parseQaReview(raw, pairs) {
         gender: ["masculine", "feminine"].includes(row?.gender) ? row.gender : "unknown",
         kind: ["person", "place", "term"].includes(row?.kind) ? row.kind : "person" }] : [];
     });
-    return { corrections, uncertain, names };
+    const checked = [...new Set((Array.isArray(parsed.checked) ? parsed.checked : [])
+      .map(Number).filter((i) => expected.has(i)))];
+    const accounted = new Set([...checked, ...corrections.map((c) => c.i),
+      ...uncertain.map((u) => u.i)]);
+    // A line with no verdict was not proven checked. It is reported as
+    // missing so the caller sends it to a second reviewer instead of
+    // silently marking it correct.
+    const missing = [...expected].filter((i) => !accounted.has(i));
+    return { corrections, uncertain, names, checked, missing };
   }
   // Salvage correction objects from a malformed reply.
   for (const m of clean.matchAll(/"i"\s*:\s*(\d+)\s*,\s*"he"\s*:\s*"((?:[^"\\]|\\.)*)"/g)) {
@@ -2612,24 +2695,47 @@ function parseQaReview(raw, pairs) {
   }
   if (!corrections.length && !/"corrections"\s*:\s*\[\s*\]/.test(clean))
     throw new AiRequestError("מודל הביקורת לא החזיר תשובה תקינה.", { kind: "bad_response", retryable: true });
-  return { corrections, uncertain, names: [] };
+  const accounted = new Set(corrections.map((c) => c.i));
+  return { corrections, uncertain, names: [], checked: [],
+    missing: [...expected].filter((i) => !accounted.has(i)) };
 }
 // Model review pass: strongest approved model re-reads EN+HE pairs with the
 // bible and returns ONLY corrections (with reason codes) + uncertain lines.
 // It never rewrites a correct line; the caller re-checks every correction
 // deterministically before applying it.
+// Keep only bible/glossary entries that can matter for THIS batch: a name
+// or term that appears in the batch text, or a character with known gender
+// (gender agreement is needed even when the name is not in the line).
+function relevantBibleEntries(entries, texts) {
+  const hay = texts.join("\n").toLowerCase();
+  return entries.filter((e) => (e.gender && e.gender !== "unknown")
+    || (e.source && hay.includes(String(e.source).toLowerCase()))
+    || (e.hebrew && hay.includes(String(e.hebrew).toLowerCase())));
+}
+function relevantGlossary(glossary, texts, limit) {
+  const raw = String(glossary || "").slice(0, limit);
+  const lines = raw.split("\n").filter((line) => line.trim());
+  if (!lines.length || lines.some((line) => !line.includes("="))) return raw;
+  const hay = texts.join("\n").toLowerCase();
+  const kept = lines.filter((line) => {
+    const term = line.split("=")[0].trim().toLowerCase();
+    return term && hay.includes(term);
+  });
+  return kept.join("\n");
+}
 export async function reviewTranslationBatch({ pairs, opts = {}, signal, config }) {
   config = { provider: config?.provider, model: config?.model, key: config?.key };
   validateAiConfig(config);
   if (config.provider === "local" || config.provider === "classic")
     throw new AiRequestError("ביקורת איכות דורשת מודל ענן מאושר.", { kind: "config" });
   if (!pairs.length) return { corrections: [], uncertain: [], names: [] };
-  const bibleEntries = cleanTranslationBible(opts.translationBible).entries;
+  const bibleEntries = relevantBibleEntries(cleanTranslationBible(opts.translationBible).entries,
+    pairs.flatMap((p) => [p.en || "", p.he || ""]));
   const system = [
     "You are a strict Hebrew subtitle QA reviewer. You receive English source lines with their Hebrew translations, the project translation_bible (binding name spellings and character genders), and neighboring context.",
-    "Check EVERY line for: (1) gender - explicitly verify EVERY second-person form (שתגיע/תגיע/תלך/תבוא, אתה/את, imperatives, adjectives) against the ADDRESSEE gender from bible, vocatives and dialogue flow; שתגיע to a woman is an error, correct is שתגיעי (or natural שתלכי); תלכי to a man is an error, correct is תלך. Also speaker and referenced-character gender - masculine/feminine agreement for speaker, addressee and each referenced character, independently; never slash forms; when gender is truly unknown the Hebrew must not assert it. (2) punctuation - correct Israeli Hebrew punctuation, never add quotation marks/parentheses/punctuation not in source, question keeps ?, exclamation keeps its force, no space before punctuation, no doubled punctuation, … for trailing off. (3) name - translation_bible spelling exactly, a full name is one person never split with ו (הימאגאמי קודמא, not הימאגאמי וקודמא), a name in the Hebrew that is not in the English line is a critical misalignment error, honorifics (-sama/-san/-chan/-kun/-senpai/-sensei) NEVER dropped, attached with hyphen in Hebrew (טאקרו-סאמה), one spelling all project; hyphenated foreign names transliterated part by part with hyphen, never Hebrew plural suffixes (Maken-Ki = מאקן-קי, never מאקנים-קי). (4) faithfulness - verify MEANING ALIGNMENT line by line: the Hebrew must say the same thing as THIS English line, not a neighboring or invented sentence; a fluent Hebrew sentence with different meaning is a critical error requiring full retranslation. Nothing added, omitted, softened or changed; explicit group address (you boys/girls) preserved (אתם הבנים/אתן הבנות); numbers, negations, names and who did what to whom exact. (5) incomplete/unnatural clause - a source cue ending mid-sentence (feel like/as if/that/to, no terminal punctuation) must stay open in Hebrew and connect to the next cue; 'כשאיתך לצדי יש בי תחושה' for 'Having you by my side makes me feel like' is a faithfulness+naturalness error (correct: 'כשאיתך לצדי, נדמה לי' + next cue 'שאוכל…'); flag any Hebrew ending in a bare noun/function word with its complement missing, and retranslate with context. (6) naturalness/register - natural correct Israeli Hebrew with slang/register fitting the scene (NEVER stiff/archaic phrasing like זונח for abandon — prefer נוטש/עוזב/מפקיר; NEVER repeated apostrophes/quotes like טאקרו''''-סאמה — always טאקרו-סאמה; verify tense matches English, e.g. Even if you say that -> גם אם תגיד/תגידי or אתה אומר/את אומרת, NOT past גם אם אמרת; verify EXACT singular vs plural for every verb/adjective/pronoun) (youth/anime dialogue should sound like real spoken Israeli Hebrew, not literal translation); rephrase when a literal rendering sounds unnatural, e.g. prefer את לא צריכה ללכת עד כדי כך over a stiff literal form, while keeping meaning exact. No English leftovers, no repeated words. (7) readability - at most 2 lines, readable length for the duration. (8) bidi - punctuation in logical order, balanced quotes and parentheses.",
-    "Return ONLY lines that are actually wrong, as corrections with the full corrected Hebrew line and reason codes from: gender, punctuation, name, faithfulness, naturalness, readability, bidi. Do NOT return correct lines. Do NOT rewrite a line just to prefer another style; only fix real errors. If a line's gender cannot be determined from source, bible or context and the Hebrew asserts one, either rephrase naturally without asserting gender (correction, reason gender) or list it under uncertain with a short Hebrew reason. Never invent facts not in the source.",
-    'Return only valid JSON: {"corrections":[{"i":0,"he":"התרגום המתוקן","reasons":["gender"]}],"uncertain":[{"i":1,"reason":"סיבה קצרה"}]}. No explanations or Markdown.',
+    "Check EVERY line for: (1) gender - explicitly verify EVERY second-person form (שתגיע/תגיע/תלך/תבוא, אתה/את, imperatives, adjectives) against the ADDRESSEE gender from bible, vocatives and dialogue flow; שתגיע to a woman is an error, correct is שתגיעי (or natural שתלכי); תלכי to a man is an error, correct is תלך. Also speaker and referenced-character gender - masculine/feminine agreement for speaker, addressee and each referenced character, independently; never slash forms; when gender is truly unknown the Hebrew must not assert it. (2) punctuation - correct Israeli Hebrew punctuation, never add quotation marks/parentheses/punctuation not in source, question keeps ?, exclamation keeps its force, no space before punctuation, no doubled punctuation, … for trailing off. (3) name - translation_bible spelling exactly, a full name is one person never split with ו (הימאגאמי קודמא, not הימאגאמי וקודמא), a name in the Hebrew that is not in the English line is a critical misalignment error, honorifics (-sama/-san/-chan/-kun/-senpai/-sensei) NEVER dropped, attached with hyphen in Hebrew (טאקרו-סאמה), one spelling all project; hyphenated foreign names transliterated part by part with hyphen, never Hebrew plural suffixes (Maken-Ki = מאקן-קי, never מאקנים-קי). (4) faithfulness - verify MEANING ALIGNMENT line by line: the Hebrew must say the same thing as THIS English line, not a neighboring or invented sentence; a fluent Hebrew sentence with different meaning is a critical error requiring full retranslation. Nothing added, omitted, softened or changed; explicit group address (you boys/girls) preserved (אתם הבנים/אתן הבנות); numbers, negations, names and who did what to whom exact. (5) incomplete/unnatural clause - a source cue ending mid-sentence (feel like/as if/that/to, no terminal punctuation) must stay open in Hebrew and connect to the next cue; 'כשאיתך לצדי יש בי תחושה' for 'Having you by my side makes me feel like' is a faithfulness+naturalness error (correct: 'כשאיתך לצדי, נדמה לי' + next cue 'שאוכל…'); flag any Hebrew ending in a bare noun/function word with its complement missing, and retranslate with context. (6) naturalness/register - natural correct Israeli Hebrew with slang/register fitting the scene (NEVER stiff/archaic phrasing like זונח for abandon — prefer נוטש/עוזב/מפקיר; NEVER repeated apostrophes/quotes like טאקרו''''-סאמה — always טאקרו-סאמה; verify tense matches English, e.g. Even if you say that -> גם אם תגיד/תגידי or אתה אומר/את אומרת, NOT past גם אם אמרת; verify EXACT singular vs plural for every verb/adjective/pronoun) (youth/anime dialogue should sound like real spoken Israeli Hebrew, not literal translation); rephrase when a literal rendering sounds unnatural, e.g. prefer את לא צריכה ללכת עד כדי כך over a stiff literal form, while keeping meaning exact. No English leftovers, no repeated words. (7) readability - at most 2 lines, readable length for the duration. (8) bidi - punctuation in logical order, balanced quotes and parentheses. (9) added content - ANY word, name, number, symbol, emoji, bracket, quote or character in the Hebrew that the English line does not justify is an error, however small. (10) phrasing - awkward, stiff, literal or unnatural Israeli Hebrew is an error even when the meaning is roughly right: wrong collocation, wrong preposition, wrong definiteness (ה), wrong tense, wrong singular/plural, agreement errors, final-letter spelling errors, and calques from English must all be corrected to natural spoken Hebrew without changing meaning. Compare EVERY Hebrew line word by word against its English source line; assume the translator may have made a subtle mistake and look for it.",
+    "Account for EVERY input line exactly once: wrong lines go in corrections with the full corrected Hebrew line and reason codes from: gender, punctuation, name, faithfulness, naturalness, readability, bidi; lines you verified word-by-word against the source and found fully correct go in checked as their i values; lines you cannot decide go in uncertain. A line in none of the three lists is treated as unchecked and sent to another reviewer. Do NOT rewrite a correct line just to prefer another style; only fix real errors, including real phrasing errors. If a line's gender cannot be determined from source, bible or context and the Hebrew asserts one, either rephrase naturally without asserting gender (correction, reason gender) or list it under uncertain with a short Hebrew reason. Never invent facts not in the source.",
+    'Return only valid JSON: {"corrections":[{"i":0,"he":"התרגום המתוקן","reasons":["gender"]}],"checked":[2,3],"uncertain":[{"i":1,"reason":"סיבה קצרה"}]}. No explanations or Markdown.',
     ...(opts.adjudicate ? [
       "ADJUDICATION PASS: each line carries a problem found by a first reviewer or by deterministic checks, and some carry a proposed correction that was rejected with the rejection reason. Resolve EVERY line yourself: return a correction for every line that needs any change, fixing the stated problem and the rejection reason. Do not return uncertain unless the source itself is genuinely ambiguous in a way no natural Hebrew phrasing can avoid.",
       "Gender unclear: decide from speaker, context and bible; if still ambiguous, rewrite naturally so Hebrew does not assert gender (never slash forms). Name not in bible or spelling variant: choose ONE Hebrew spelling, use it in the correction, and also return it under names as {source, hebrew, gender, kind} so it is added to the project bible and applied project-wide. Line longer than 46 chars or CPS too high: shorten the phrasing preserving all meaning, names, numbers and negations, at most 2 lines of 46 chars.",
@@ -2639,12 +2745,27 @@ export async function reviewTranslationBatch({ pairs, opts = {}, signal, config 
   const payload = {
     ...(opts.title ? { title: String(opts.title).slice(0, 500) } : {}),
     ...(bibleEntries.length ? { translation_bible: bibleEntries.map(({ source, hebrew, gender, kind }) => ({ source, hebrew, gender, kind })) } : {}),
-    ...(opts.glossary ? { glossary: String(opts.glossary).slice(0, 6000) } : {}),
-    review_these_lines: pairs.map((p) => ({ i: Number(p.i), en: p.en, he: p.he,
-      ...(p.dur ? { dur: p.dur } : {}), ...(p.speaker ? { speaker: p.speaker } : {}), ...(p.addresseeGender ? { addressee_gender: p.addresseeGender } : {}),
-      ...(p.problem ? { problem: String(p.problem).slice(0, 600) } : {}),
-      ...(p.proposed ? { proposed_correction: String(p.proposed).slice(0, 600) } : {}),
-      ...(p.context ? { context: p.context } : {}) }))
+    ...(() => { const g = relevantGlossary(opts.glossary, pairs.flatMap((p) => [p.en || "", p.he || ""]), 6000);
+      return g ? { glossary: g } : {}; })(),
+    review_these_lines: (() => {
+      // Context lines that are themselves in this batch are already in the
+      // payload; repeating them per line multiplied request size several
+      // times over. Keep only outside-batch neighbours, capped, and drop
+      // empty/unknown fields.
+      const inBatch = new Set(pairs.map((p) => `${p.en}\u0000${p.he}`));
+      return pairs.map((p) => {
+        const context = (p.context || [])
+          .filter((c) => c && (c.en || c.he) && !inBatch.has(`${c.en || ""}\u0000${c.he || ""}`))
+          .slice(-4)
+          .map((c) => ({ en: c.en || "", he: c.he || "", ...(c.speaker ? { speaker: c.speaker } : {}) }));
+        return { i: Number(p.i), en: p.en, he: p.he,
+          ...(p.dur ? { dur: p.dur } : {}), ...(p.speaker ? { speaker: p.speaker } : {}),
+          ...(p.addresseeGender && p.addresseeGender !== "unknown" ? { addressee_gender: p.addresseeGender } : {}),
+          ...(p.problem ? { problem: String(p.problem).slice(0, 600) } : {}),
+          ...(p.proposed ? { proposed_correction: String(p.proposed).slice(0, 600) } : {}),
+          ...(context.length ? { context } : {}) };
+      });
+    })()
   };
   const raw = await callFreeChat(system, JSON.stringify(payload), config, signal,
     { ...opts, responseSchema: QA_REVIEW_SCHEMA, timeoutMs: opts.timeoutMs || qaBatchTimeoutMs(pairs.length) });
@@ -2840,6 +2961,19 @@ export function aiRouteLimit(config) {
   return config.provider === "ovh" && !config.key ? ovhQuotaError(config.model)?.message || "" : "";
 }
 export const providerCoolingDown = (provider) => (providerRetryUntil.get(provider) || 0) > Date.now();
+// Provider-stated return time for a route that is known to be waiting on
+// quota/cooldown (0 when not waiting or no exact time was reported).
+// Lets the planner start with routes that can answer NOW instead of
+// burning attempts on a route the provider already said is exhausted.
+export function routeWaitingUntil(provider, model) {
+  const now = Date.now();
+  let until = providerRetryUntil.get(provider) || 0;
+  for (const entry of [getProviderStatus(provider), model ? getModelStatus(provider, model) : null]) {
+    if (entry && (entry.state === "waiting" || entry.state === "unavailable")
+        && entry.resetAtMs > now) until = Math.max(until, entry.resetAtMs);
+  }
+  return until > now ? until : 0;
+}
 function guardProviderCooldown(provider) {
   const remaining = (providerRetryUntil.get(provider) || 0) - Date.now();
   if (remaining > 0) throw Object.assign(new AiRequestError("זמן ההמתנה שהספק ביקש עדיין לא הסתיים.", { status: 429, kind: "provider_cooldown", retryAfterMs: remaining }), { retryAfterFromHeader: true });
@@ -3017,12 +3151,15 @@ export async function translateCueBatch({ items, context = [], continuity = [], 
   }
 
   const sysPrompt = buildSystemPrompt(opts);
-  const bibleEntries = cleanTranslationBible(opts.translationBible).entries
-    .filter((e) => opts.shareTranslated !== false || e.origin === "glossary");
+  const bibleEntries = relevantBibleEntries(cleanTranslationBible(opts.translationBible).entries
+      .filter((e) => opts.shareTranslated !== false || e.origin === "glossary"),
+    [...items.map((item) => item.en || ""), ...context.map((c) => c.en || "")]);
   const payloadFor = (subset) => {
     const payload = {
       ...(opts.title ? { title: String(opts.title).slice(0, 500) } : {}),
-      ...(opts.glossary ? { glossary: String(opts.glossary).slice(0, 12000) } : {}),
+      ...(() => { const g = relevantGlossary(opts.glossary,
+          [...subset.map((item) => item.en || ""), ...context.map((c) => c.en || "")], 12000);
+        return g ? { glossary: g } : {}; })(),
       ...(opts.establishedNames?.size && opts.shareTranslated !== false ? { established_names: Object.fromEntries([...opts.establishedNames.values()].slice(0, 80).map((e) => [e.display, e.spellings])) } : {}),
       ...(bibleEntries.length ? { translation_bible: bibleEntries.map(({ source, hebrew, gender, kind }) => ({ source, hebrew, gender, kind })) } : {}),
       reference_dialogue: context,
@@ -3102,14 +3239,18 @@ export async function translateCueBatch({ items, context = [], continuity = [], 
   if (missing.length && config.provider !== "classic") {
     // Retry only the missing/invalid ids immediately, in tiny groups of 3,
     // so a 1-of-7 reply does not burn the rest of the chain.
-    for (let at = 0; at < missing.length; at += 3) {
-      const chunk = missing.slice(at, at + 3);
-      try {
-        const retry = await requestRows(chunk,
-          "The previous reply missed or invalidated some lines. Translate ONLY the lines in translate_these_lines now, every one of them, with Hebrew text in each.");
+    const missingChunks = [];
+    for (let at = 0; at < missing.length; at += 3) missingChunks.push(missing.slice(at, at + 3));
+    for (let at = 0; at < missingChunks.length; at += 3) {
+      const wave = missingChunks.slice(at, at + 3);
+      const results = await Promise.all(wave.map((chunk) => requestRows(chunk,
+        "The previous reply missed or invalidated some lines. Translate ONLY the lines in translate_these_lines now, every one of them, with Hebrew text in each.")
+        .catch(() => null)));
+      for (const retry of results) {
+        if (!retry) continue;
         const have = new Set(output.map((r) => r.i));
         output = [...output, ...retry.rows.filter((r) => !have.has(r.i))];
-      } catch { /* keep the valid rows; caller requeues the missing ids */ }
+      }
     }
     const have = new Set(output.map((r) => r.i));
     missing = items.filter((item) => !have.has(Number(item.i)));
@@ -3219,6 +3360,8 @@ export async function translateCueBatch({ items, context = [], continuity = [], 
 }
 function rememberStickyRoute(config, opts) {
   if (opts?.noSticky || config.provider === "classic") return;
+  // A weak last-resort success must not become the uniform first choice.
+  if (qaModelTier(config.provider, config.model) >= 3) return;
   try { saveAiSettings({ provider: config.provider, [`${config.provider}Model`]: config.model, stickyRoute: { provider: config.provider, model: config.model } }); } catch {}
 }
 
