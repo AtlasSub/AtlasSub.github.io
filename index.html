@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net https://accounts.google.com/gsi/client https://apis.google.com 'wasm-unsafe-eval'; connect-src 'self' https://api-inference.modelscope.cn https://openrouter.ai https://generativelanguage.googleapis.com https://api.groq.com https://api.cohere.com https://router.requesty.ai https://api.z.ai https://proxy.gonkabroker.com https://api.aionlabs.ai https://router.huggingface.co https://gen.pollinations.ai https://text.pollinations.ai https://oai.endpoints.kepler.ai.cloud.ovh.net https://catalog.endpoints.ai.ovh.net https://cdn.jsdelivr.net https://accounts.google.com/gsi/ https://openidconnect.googleapis.com/v1/userinfo https://www.googleapis.com/drive/v3/ https://www.googleapis.com/upload/drive/v3/ https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firestore.googleapis.com; frame-src https://accounts.google.com/gsi/ https://meir-substudio.firebaseapp.com/__/auth/ https://atlassub-7ca3b.firebaseapp.com/__/auth/; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: blob: https://fonts.gstatic.com; img-src 'self' data: blob: https://*.googleusercontent.com; media-src 'self' blob:; worker-src 'self' blob:; base-uri 'none'; form-action 'none'; object-src 'none'" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net https://accounts.google.com/gsi/client https://apis.google.com 'wasm-unsafe-eval'; connect-src 'self' https://api-inference.modelscope.cn https://openrouter.ai https://generativelanguage.googleapis.com https://api.groq.com https://api.cohere.com https://router.requesty.ai https://api.z.ai https://proxy.gonkabroker.com https://api.aionlabs.ai https://router.huggingface.co https://gen.pollinations.ai http://localhost:* http://127.0.0.1:* https://oai.endpoints.kepler.ai.cloud.ovh.net https://catalog.endpoints.ai.ovh.net https://cdn.jsdelivr.net https://accounts.google.com/gsi/ https://openidconnect.googleapis.com/v1/userinfo https://www.googleapis.com/drive/v3/ https://www.googleapis.com/upload/drive/v3/ https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firestore.googleapis.com; frame-src https://accounts.google.com/gsi/ https://meir-substudio.firebaseapp.com/__/auth/ https://atlassub-7ca3b.firebaseapp.com/__/auth/; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: blob: https://fonts.gstatic.com; img-src 'self' data: blob: https://*.googleusercontent.com; media-src 'self' blob:; worker-src 'self' blob:; base-uri 'none'; form-action 'none'; object-src 'none'" />
   <meta name="theme-color" content="#090d16" />
   <meta name="description" content="AtlasSub — סטודיו מקצועי לתרגום, עריכה, עיצוב ואיחוד כתוביות לסרטים וסדרות מאנגלית לעברית תקנית." />
   <meta name="author" content="מאיר חדד (Meir Hadad)" />
@@ -14,7 +14,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Assistant:wght@400;600;700;800&family=Heebo:wght@400;600;700;800;900&family=Rubik:ital,wght@0,400;0,600;0,800;1,400;1,700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=1.9.14" />
+  <link rel="stylesheet" href="./styles.css?v=1.9.13" />
 </head>
 <body>
   <!-- פס טעינה עליון -->
@@ -580,7 +580,7 @@
     <div class="modal-box glass modal-lg ai-workspace">
       <div class="modal-header ai-workspace-head">
         <img class="site-icon" src="./icon.svg" alt="" aria-hidden="true" /><div class="modal-title-body"><h3 id="aiModalTitle">תרגום AI לעברית</h3><p class="small-note muted">אשר ספקים להרצה הזו, ואז התחל או המשך מהשורות החסרות.</p></div>
-        <span class="ai-free-pill" role="note">חינם בלבד · 1.9.14</span>
+        <span class="ai-free-pill" role="note">חינם בלבד · 1.9.13</span>
         <button type="button" class="icon-btn" aria-label="סגור חלון תרגום AI" data-close-modal="aiTranslateModal">✕</button>
       </div>
       <div id="aiWorkspaceBody" class="modal-body ai-workspace-body">
@@ -675,7 +675,6 @@
               <option value="modelscope">ModelScope · קהילה חינמית</option>
               <option value="pollinations">Pollinations · מפתח Quest בלבד</option>
               <option value="ovh">OVHcloud · אנונימי ומוגבל</option>
-              <option value="classic">Pollinations Classic · בדיקת דוגמה בלבד</option>
               <option value="gemini">Google Gemini · ישיר, עם מפתח</option>
               <option value="groq">GroqCloud · ישיר, עם מפתח</option>
               <option value="openrouter">OpenRouter · מודלים בחינם בלבד</option>
@@ -684,7 +683,8 @@
               <option value="zai">Z.AI · GLM Flash חינמי קבוע</option>
               <option value="gonka">Gonka Broker · 1M טוקנים/חודש חינם</option>
               <option value="aion">Aion Labs · ישראלי, חינמי קבוע</option>
-              <option value="huggingface">Hugging Face Router · נדרש קרדיט/PRO</option>
+              <option value="huggingface">Hugging Face Router · PRO / בתשלום</option>
+              <option value="custom">שרת OpenAI תואם · OmniRoute / מותאם</option>
               <option value="perplexity">Perplexity · מידע בלבד (אין API חינמי)</option>
               <option value="local">תרגום מקומי בדפדפן · ללא מפתח</option>
             </select>
@@ -769,6 +769,15 @@
                 <a class="api-key-link" href="https://huggingface.co/settings/tokens" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">צור טוקן ב-Hugging Face ↗</a></div>
               <input type="password" id="setHuggingfaceKey" autocomplete="off" data-1p-ignore data-lpignore="true" data-bwignore="true" spellcheck="false" autocapitalize="none" maxlength="512" class="input-glass" dir="ltr" placeholder="hf_…" />
               <p class="small-note muted">מחובר ל־<b dir="ltr">router.huggingface.co/v1</b>. שימו לב: מאז סתיו 2026 חשבונות Free לא מקבלים קרדיט חודשי חינמי (PRO כולל $2/חודש; אחרת נדרש קרדיט בתשלום).</p>
+            </div>
+            <div id="setCustomEndpointGroup" class="form-group" hidden>
+              <label for="setCustomBaseUrl">כתובת שרת OpenAI תואם (OmniRoute / VPS)</label>
+              <input type="url" id="setCustomBaseUrl" autocomplete="off" spellcheck="false" class="input-glass" dir="ltr" placeholder="http://localhost:20128/v1" />
+              <label for="setCustomModel" style="margin-top:6px;display:block;">מזהה מודל (למשל auto)</label>
+              <input type="text" id="setCustomModel" autocomplete="off" spellcheck="false" class="input-glass" dir="ltr" placeholder="auto" />
+              <label for="setCustomKey" style="margin-top:6px;display:block;">API Key (אופציונלי)</label>
+              <input type="password" id="setCustomKey" autocomplete="off" data-1p-ignore data-lpignore="true" data-bwignore="true" spellcheck="false" class="input-glass" dir="ltr" placeholder="אופציונלי ל־OmniRoute מקומי" />
+              <p class="small-note muted">מיועד לחיבור חיצוני לשרת <b dir="ltr">OmniRoute</b> מקומי או VPS ב־HTTPS. לא מופעל כברירת מחדל.</p>
             </div>
             <div id="setOvhKeyGroup" class="form-group" hidden>
               <div class="api-key-header"><label for="setOvhKey">OVHcloud API Key (אופציונלי)</label>
@@ -936,7 +945,7 @@
             <p id="aiCompareCaption" class="small-note muted"></p>
             <div class="form-grid-2">
               <div class="form-group"><label for="aiCompareProvider">ספק למודל ב׳</label>
-                <select id="aiCompareProvider" class="input-glass"><option value="modelscope">ModelScope</option><option value="pollinations">Pollinations Quest</option><option value="ovh">OVHcloud</option><option value="classic">Pollinations Classic</option><option value="gemini">Google Gemini</option><option value="groq">GroqCloud</option><option value="openrouter">OpenRouter</option></select>
+                <select id="aiCompareProvider" class="input-glass"><option value="modelscope">ModelScope</option><option value="pollinations">Pollinations Quest</option><option value="ovh">OVHcloud</option><option value="gemini">Google Gemini</option><option value="groq">GroqCloud</option><option value="openrouter">OpenRouter</option></select>
               </div>
               <div class="form-group"><label for="aiCompareModel">מזהה מודל ב׳</label>
                 <input id="aiCompareModel" class="input-glass" dir="ltr" placeholder="בחר מהרשימה או הזן מזהה" maxlength="160" list="aiCompareModelsList" autocomplete="off" />
@@ -1334,6 +1343,6 @@
   <!-- התראות צפות -->
   <div id="toastContainer" class="toast-container"></div>
 
-  <script type="module" src="./app.js?v=1.9.14"></script>
+  <script type="module" src="./app.js?v=1.9.13"></script>
 </body>
 </html>
