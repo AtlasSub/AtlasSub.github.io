@@ -6,7 +6,7 @@ import {
   analyzeSubtitlesQa, isAssSource, parseAssDocument, exportAssDocument, isHebrewDialogue, cueDisplayDirection, cueReadingMetrics, subtitleReadingLimit, countSubtitleChars,
   looksUntranslatedEnglish, isPreservedRomaji, findPreservedRomaji, findMissingAssDialogue, QA_LINE_LIMIT, QA_MIN_DURATION, QA_MAX_DURATION, QA_MAX_AUTO_OVERLAP, qaLineWrap
 } from "./subtitle-engine.js";
-import { loadAiSettings, saveAiSettings, resetRecommendedAiSettings, translateProjectCues as translateCueBatch, prepareTranslationScene, testAiConnection, checkOpenRouterQuota, describeOpenRouterQuota, validateAiConfig, AI_MODELS, AI_KEY_LINKS, AI_LABELS, checkFreeCloudConfig, legacyAiSettingsPresent, MODEL_NOTES, aiModelLabel, aiSelectionNotice, resolveAiConfig, buildTranslationPlan, buildRankedTranslationPlan, nextPlanStepIndex, fallbackFailureKind, sanitizeModelOrder, DEFAULT_MODEL_ORDER, MAX_MODEL_ORDER, fetchProviderModels, listAiCredentials, maskAiCredential, credentialRotationAllowed, isTabKeyProvider, setTabAiCredential, GEMINI_LOCAL_KEY, AI_CLOUD_PROVIDERS, DEFAULT_AI_CUSTOM_INSTRUCTIONS, migrateAiInstructions, CLASSIC_PROJECT_PAUSED, planStepBlockKind, deriveEstablishedNames, buildTranslationBible, bibleEstablishedNames, cleanTranslationBible, GROQ_LOCAL_KEY, sameModelRoutes, PROVIDER_QUOTA_INFO, PROVIDER_QUOTA_FACTS, getProviderStatus, getModelStatus, effectiveStatus, describeRouteStatus, describeQuotaLine, formatCountdown, refreshProviderQuotas, recordRouteFailure, providerCooldownUntil, modelTemporarilyUnavailable, providerCoolingDown, aiRouteLimit, qaCheckLine, qaAutoFixLine, inferAddresseeGender, reviewTranslationBatch, bibleVersion, QA_CATEGORIES, QA_MODEL_ORDER, qaModelRank, qaModelTier, isStrongQaDecisionModel, qaBatchTimeoutMs, translationBatchTimeoutMs } from "./translator-engine.js?v=1.9.13";
+import { loadAiSettings, saveAiSettings, resetRecommendedAiSettings, translateProjectCues as translateCueBatch, prepareTranslationScene, testAiConnection, checkOpenRouterQuota, describeOpenRouterQuota, validateAiConfig, AI_MODELS, AI_KEY_LINKS, AI_LABELS, checkFreeCloudConfig, legacyAiSettingsPresent, MODEL_NOTES, aiModelLabel, aiSelectionNotice, resolveAiConfig, buildTranslationPlan, buildRankedTranslationPlan, nextPlanStepIndex, fallbackFailureKind, sanitizeModelOrder, DEFAULT_MODEL_ORDER, MAX_MODEL_ORDER, fetchProviderModels, listAiCredentials, maskAiCredential, credentialRotationAllowed, isTabKeyProvider, setTabAiCredential, GEMINI_LOCAL_KEY, AI_CLOUD_PROVIDERS, DEFAULT_AI_CUSTOM_INSTRUCTIONS, migrateAiInstructions, CLASSIC_PROJECT_PAUSED, planStepBlockKind, deriveEstablishedNames, buildTranslationBible, bibleEstablishedNames, cleanTranslationBible, GROQ_LOCAL_KEY, sameModelRoutes, PROVIDER_QUOTA_INFO, PROVIDER_QUOTA_FACTS, getProviderStatus, getModelStatus, effectiveStatus, describeRouteStatus, describeQuotaLine, formatCountdown, refreshProviderQuotas, recordRouteFailure, providerCooldownUntil, modelTemporarilyUnavailable, providerCoolingDown, aiRouteLimit, qaCheckLine, qaAutoFixLine, inferAddresseeGender, reviewTranslationBatch, bibleVersion, QA_CATEGORIES, QA_MODEL_ORDER, qaModelRank, qaModelTier, isStrongQaDecisionModel, qaBatchTimeoutMs, translationBatchTimeoutMs } from "./translator-engine.js?v=1.9.14";
 import {
   BROWSER_MUX_SAFE_LIMIT_BYTES, triggerBlobDownload,
   muxMkvInBrowser, exportUnlimitedMkvMuxBundle
@@ -2172,10 +2172,11 @@ const PROVIDER_ACCESS = {
   perplexity: { type: "לא זמין כ־API חינמי", hint: "Perplexity API פועל לפי קרדיטים בתשלום מראש בלבד (מסלול Sonar Chat Completions הסתיים ב־27.9.2026 ועבר ל־Agent API). החינם של Perplexity זמין רק בצ׳אט באתר perplexity.ai, ולכן אינו מחובר לתרגום האוטומטי כאן." },
   cohere: { type: "נדרש מפתח · חינם עד מגבלת קצב", hint: "Command A Translate, מודל ייעודי לתרגום עם תמיכה בעברית. חינמי עד מגבלת הקצב של המפתח לפי תיעוד Cohere; מפתח ניסיון חינמי מוגבל בדרך כלל בכ־20 בקשות לדקה ובכ־1,000 קריאות בחודש (המספר המדויק תלוי בחשבון). צור מפתח ניסיון חינמי בלי להפעיל חיוב." },
   classic: { type: "בדיקת דוגמה בלבד", hint: CLASSIC_PROJECT_PAUSED },
-  custom: { type: "שרת OpenAI תואם", hint: "חבר שרת חיצוני כמו OmniRoute ב־http://localhost:20128/v1 או כתובת HTTPS." },
+  axforge: { type: "נדרש מפתח · 3M טוקנים/חודש", hint: "AxForge (שרתים באירופה, ללא אימון על הטקסטים): 3M טוקנים חינם כל 30 יום לאחר אימות כרטיס ללא חיוב." },
+  custom: { type: "שרת OpenAI תואם · OmniRoute / Ollama / Cloudflare", hint: "בחר פריסט או הזן כתובת (http://localhost:PORT/v1 או HTTPS), מזהה מודל ומפתח אופציונלי — ולחץ שמור הגדרות שרת." },
   local: { type: "מקומי · ללא מפתח", hint: "הכתוביות לא נשלחות לספק. בדיקת מודל יכולה להכין חבילת שפה בדפדפן תומך." },
 };
-const credentialFieldIds = Object.freeze({ modelscope: "setModelScopeKey", pollinations: "setPollinationsKey", openrouter: "setOpenRouterKey", gemini: "setGeminiKey", groq: "setGroqKey", cohere: "setCohereKey", requesty: "setRequestyKey", zai: "setZaiKey", gonka: "setGonkaKey", aion: "setAionKey", huggingface: "setHuggingfaceKey", ovh: "setOvhKey" });
+const credentialFieldIds = Object.freeze({ modelscope: "setModelScopeKey", pollinations: "setPollinationsKey", openrouter: "setOpenRouterKey", gemini: "setGeminiKey", groq: "setGroqKey", cohere: "setCohereKey", requesty: "setRequestyKey", zai: "setZaiKey", gonka: "setGonkaKey", aion: "setAionKey", huggingface: "setHuggingfaceKey", axforge: "setAxforgeKey", ovh: "setOvhKey" });
 const credentialInput = (provider) => Object.hasOwn(credentialFieldIds, provider) ? $(credentialFieldIds[provider]) : null;
 function focusProviderAccess(provider) {
   if (!Object.hasOwn(PROVIDER_ACCESS, provider)) return;
@@ -2285,6 +2286,15 @@ function syncProviderAccess(provider, settings = loadAiSettings()) {
   const count = input ? listAiCredentials(provider, settings).length : 0;
   const saved = count > 0;
   for (const [p, id] of Object.entries(credentialFieldIds)) $(`${id}Group`).hidden = provider !== p;
+  const customGroup = $("setCustomEndpointGroup");
+  if (customGroup) {
+    customGroup.hidden = provider !== "custom";
+    if (provider === "custom") {
+      if ($("setCustomBaseUrl") && document.activeElement !== $("setCustomBaseUrl")) $("setCustomBaseUrl").value = settings.customBaseUrl || "http://localhost:20128/v1";
+      if ($("setCustomModel") && document.activeElement !== $("setCustomModel")) $("setCustomModel").value = settings.customModel || "auto";
+      if ($("setCustomKey") && document.activeElement !== $("setCustomKey")) $("setCustomKey").value = settings.customKey || "";
+    }
+  }
   $("aiSaveCredentialActions").hidden = !input;
   const direct = isTabKeyProvider(provider);
   $("aiDirectFreeGroup").hidden = !direct && provider !== "ovh" && provider !== "huggingface";
@@ -2295,7 +2305,7 @@ function syncProviderAccess(provider, settings = loadAiSettings()) {
     ? "אני מבין שלחשבונות Hugging Face Free אין קרדיט חינמי, ואני מאשר להשתמש בקרדיט/מנוי PRO שלי."
     : "בדקתי שהמפתח שייך למסלול חינמי ללא חיוב פעיל.";
   $("btnSaveSettings").textContent = direct ? (saved ? "החלף מפתח שמור" : "שמור מפתח בדפדפן") : "הוסף מפתח";
-  if (input) input.placeholder = saved ? (direct ? "הדבק מפתח חלופי" : "הדבק מפתח נוסף להוספה") : ({ modelscope: "הדבק Access Token", pollinations: "הדבק מפתח sk_…", openrouter: "הדבק מפתח sk-or-v1-…", gemini: "הדבק מפתח Google AI Studio", groq: "הדבק מפתח gsk_…", cohere: "הדבק מפתח Cohere", requesty: "הדבק מפתח Requesty", zai: "הדבק מפתח Z.AI", gonka: "הדבק מפתח gnk-prx-…", aion: "הדבק מפתח Aion Labs", huggingface: "הדבק טוקן hf_…", ovh: "הדבק מפתח OVHcloud" })[provider];
+  if (input) input.placeholder = saved ? (direct ? "הדבק מפתח חלופי" : "הדבק מפתח נוסף להוספה") : ({ modelscope: "הדבק Access Token", pollinations: "הדבק מפתח sk_…", openrouter: "הדבק מפתח sk-or-v1-…", gemini: "הדבק מפתח Google AI Studio", groq: "הדבק מפתח gsk_…", cohere: "הדבק מפתח Cohere", requesty: "הדבק מפתח Requesty", zai: "הדבק מפתח Z.AI", gonka: "הדבק מפתח gnk-prx-…", aion: "הדבק מפתח Aion Labs", huggingface: "הדבק טוקן hf_…", axforge: "הדבק מפתח AxForge", ovh: "הדבק מפתח OVHcloud" })[provider];
   renderCredentialList(provider, settings);
   $("aiAccessBadge").textContent = direct ? (saved ? "מפתח שמור בדפדפן" : info.type)
     : input ? (saved ? (count === 1 ? "מפתח אחד שמור" : `נשמרו ${count} מפתחות`) : "לא שמור מפתח") : info.type;
@@ -3264,8 +3274,9 @@ async function runQaReview(entries, { approvedProviders, translatorConfig = null
       const timeoutMs = qaBatchTimeoutMs(batch.length);
       let watchdogFired = false;
       const workerState = { routeId, reqCtrl, skippedByUser: false };
+      const routeTimeouts = qaLive.routeTimeouts || (qaLive.routeTimeouts = new Map());
       qaActiveWorkers.set(workerId, workerState);
-      const watchdog = setTimeout(() => { watchdogFired = true; reqCtrl.abort(); }, timeoutMs);
+      const cancelWatchdog = bgSetTimeout(() => { watchdogFired = true; reqCtrl.abort(); }, timeoutMs);
       try {
         const result = await reviewTranslationBatch({
           pairs, opts: { ...opts, translationBible: state.translationBible, timeoutMs,
@@ -3275,6 +3286,7 @@ async function runQaReview(entries, { approvedProviders, translatorConfig = null
             } },
           config, signal: reqCtrl.signal });
         applyBatchResult(batch, pairs, config, result);
+        routeTimeouts.delete(routeId);
         qaLive.lastProgressAt = Date.now();
         qaLive.lastBatchAt = Date.now();
         persistAutosave();
@@ -3289,16 +3301,20 @@ async function runQaReview(entries, { approvedProviders, translatorConfig = null
           continue;
         }
         if (watchdogFired || fallbackFailureKind(err) === "timeout") {
-          const smaller = qaBatchLadder.find((n) => n < batch.length);
+          const timeoutCount = (routeTimeouts.get(routeId) || 0) + 1;
+          routeTimeouts.set(routeId, timeoutCount);
+          const halfCap = Math.max(1, Math.floor(batch.length / 2));
+          const smaller = timeoutCount < 2 ? qaBatchLadder.find((n) => n <= halfCap && n < batch.length) : null;
           if (smaller) {
             routeBatchSize.set(routeId, smaller);
-            qaLiveEvent(`⏱️ ${label} לא ענה תוך ${Math.round(timeoutMs / 1000)} שנ׳ על שורות ${from}–${to} (אצווה ${batch.length}). מקטין אצווה ל־${smaller} ומנסה שוב; אם ייתקע שוב, עובר למודל QA הבא.`);
+            qaLiveEvent(`⏱️ ${label} לא ענה תוך ${Math.round(timeoutMs / 1000)} שנ׳ על שורות ${from}–${to} (ניסיון ${timeoutCount}/2). מקטין אצווה ל־${smaller} לניסיון מהיר אחרון.`);
             onProgress?.(qaLiveText(), report.checked, todo.length);
             continue;
           }
           deadRoutes.add(routeId);
-          routeFailures.push({ label, reason: `לא ענה גם באצווה של שורה אחת (watchdog ${Math.round(timeoutMs / 1000)} שנ׳)`, provider: step.provider });
-          qaLiveEvent(`⏱️ ${label} נתקע גם באצווה קטנה. עובר למודל QA הבא בסדר האיכות.`);
+          routeTimeouts.delete(routeId);
+          routeFailures.push({ label, reason: `נתקע פעמיים ברצף (${Math.round(timeoutMs / 1000)} שנ׳) — הוחלף מיידית`, provider: step.provider });
+          qaLiveEvent(`⏱️ ${label} נתקע ${timeoutCount} פעמים ברצף. מדלג מיידית למודל QA הבא כדי לא לעכב את הריצה.`);
         } else {
           deadRoutes.add(routeId);
           routeFailures.push({ label, reason: shortFailReason(err), provider: step.provider,
@@ -3312,7 +3328,7 @@ async function runQaReview(entries, { approvedProviders, translatorConfig = null
         }
         onProgress?.(qaLiveText(), report.checked, todo.length);
       } finally {
-        clearTimeout(watchdog);
+        cancelWatchdog();
         signal?.removeEventListener?.("abort", onAbort);
         qaActiveWorkers.delete(workerId);
         qaLive.current.delete(workerId);
@@ -7274,6 +7290,37 @@ function bindEvents() {
     if (isTabKeyProvider(provider)) $("aiDirectFreeConfirm").checked = false;
     $("aiCredentialStatus").textContent = e.target.value.trim() ? "המפתח החדש טרם נשמר. הבדיקה והתרגום ישתמשו רק במפתח השמור." : "";
   };
+  if ($("btnPresetOmniRoute")) $("btnPresetOmniRoute").onclick = () => {
+    $("setCustomBaseUrl").value = "http://localhost:20128/v1";
+    $("setCustomModel").value = "auto";
+    $("customEndpointStatus").textContent = "נטען פריסט OmniRoute מקומי. לחץ ״שמור הגדרות שרת״.";
+  };
+  if ($("btnPresetDictaOllama")) $("btnPresetDictaOllama").onclick = () => {
+    $("setCustomBaseUrl").value = "http://localhost:11434/v1";
+    $("setCustomModel").value = "dicta-il/DictaLM-3.0-24B-Thinking:bf16";
+    $("setCustomKey").value = "";
+    $("customEndpointStatus").textContent = "נטען פריסט Ollama + DictaLM 3.0 לעברית מקומית. לחץ ״שמור הגדרות שרת״.";
+  };
+  if ($("btnPresetCloudflare")) $("btnPresetCloudflare").onclick = () => {
+    $("setCustomBaseUrl").value = "https://api.cloudflare.com/client/v4/accounts/YOUR_ACCOUNT_ID/ai/v1";
+    $("setCustomModel").value = "@cf/google/gemma-4-26b-a4b-it";
+    $("customEndpointStatus").textContent = "החלף YOUR_ACCOUNT_ID במזהה החשבון והדבק API Token, ואז לחץ ״שמור הגדרות שרת״.";
+  };
+  if ($("btnSaveCustomEndpoint")) $("btnSaveCustomEndpoint").onclick = () => {
+    const rawUrl = ($("setCustomBaseUrl")?.value || "").trim();
+    const rawModel = ($("setCustomModel")?.value || "").trim() || "auto";
+    const rawKey = ($("setCustomKey")?.value || "").trim();
+    try {
+      const candidate = { provider: "custom", baseUrl: rawUrl, model: rawModel, key: rawKey };
+      validateAiConfig(candidate);
+      saveAiSettings({ provider: "custom", customBaseUrl: rawUrl, customModel: rawModel, customKey: rawKey, stickyRoute: null });
+      resetAiTest();
+      renderChainPreview();
+      $("customEndpointStatus").textContent = "הגדרות השרת המותאם נשמרו בהצלחה!";
+    } catch (err) {
+      $("customEndpointStatus").textContent = err?.message || "כתובת או הגדרות שרת לא תקינות.";
+    }
+  };
   $("btnSaveSettings").onclick = () => {
     const provider = $("aiProviderQuick").value;
     const input = credentialInput(provider);
@@ -8452,7 +8499,7 @@ $("aiBgStatusOpen")?.addEventListener("click", () => {
         const {ai,ass} = prefs;
         const safeAi = Object.fromEntries(['provider','autoFallback','rankedMode','modelOrder','localLast','stickyRoute',...AI_CLOUD_PROVIDERS.map(p => `${p}Model`)].map(k => [k,ai[k]]));
         const recovery = JSON.stringify(buildFullBackup({project:projectBackupObject(buildSessionSnapshot()),
-          archives, settings:{ai:safeAi,ass,player:mediaControls.soundPreferences(),export:exportOptions(),playbackRate:prefs.playbackRate}, previewFontsBase64:encodeBackupFonts(localAssFonts).data, sealedKeys:null, appVersion: "1.9.13"}));
+          archives, settings:{ai:safeAi,ass,player:mediaControls.soundPreferences(),export:exportOptions(),playbackRate:prefs.playbackRate}, previewFontsBase64:encodeBackupFonts(localAssFonts).data, sealedKeys:null, appVersion: "1.9.14"}));
         assertNoPlainSecrets(recovery, knownSecrets());
         if (archives.length > 60 || new Blob([recovery]).size > SITE_BACKUP_LIMIT) throw new Error('עותק הבטיחות המקומי גדול מדי. לא בוצע שחזור.');
         clearTimeout(saveTimer);
@@ -8510,7 +8557,7 @@ $("aiBgStatusOpen")?.addEventListener("click", () => {
         .map((row) => ({ id: row.id, kind: row.kind, name: row.name || "", cueCount: row.cueCount || 0, updatedAt: row.updatedAt || "", snapshot: projectBackupObject(row.snapshot) }));
       if (archives.length > 60) throw new BackupError("יש יותר מ-60 פריטים בארכיון ובגרסאות בשם. אפשר לייצא את הפרויקט הפתוח בנפרד; דבר לא נמחק.");
       const backup = buildFullBackup({ project: projectBackupObject(buildSessionSnapshot()), settings: { ai, ass: { typography, legacyRtl }, player, export:exportOptions(), playbackRate:Number($("playbackRateSel").value) || 1 },
-        archives, previewFontsBase64: encodeBackupFonts(localAssFonts).data, sealedKeys, appVersion: "1.9.13" });
+        archives, previewFontsBase64: encodeBackupFonts(localAssFonts).data, sealedKeys, appVersion: "1.9.14" });
       const textOut = JSON.stringify(backup);
       assertNoPlainSecrets(textOut, allSecrets);
       if (textOut.length > SITE_BACKUP_LIMIT) throw new BackupError("הגיבוי גדול מהמגבלה (192 MB). ייצא את הפרויקט והארכיון בנפרד.");

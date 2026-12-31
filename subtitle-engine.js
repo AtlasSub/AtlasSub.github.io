@@ -1027,7 +1027,7 @@ export function fixHebrewTypography(text = "") {
       .replace(/[\u2018\u2019]/g, "'").replace(/[\u201C\u201D]/g, '"').replace(/\u2026/g, "...")
       // 1.9.13: Collapse repeated apostrophes/geresh/quotes (e.g. טאקרו''''-סאמה -> טאקרו-סאמה)
       // while preserving legitimate single geresh inside Hebrew words (e.g. ג'ורג', צ'יפס).
-      .replace(/([\u05D0-\u05EA])'{2,}(?=-|\s|$)/g, "$1")
+      .replace(/([\u05D0-\u05EA])'{2,}/g, "$1")
       .replace(/'{2,}(?=-)/g, "")
       .replace(/""+/g, '"')
       .replace(/[ \t]{2,}/g, " ");

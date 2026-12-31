@@ -5,7 +5,7 @@ const rateChoices = new Set([.5,.75,1,1.25,1.5,2]);
 const text = (s, max) => typeof s === 'string' ? s.slice(0,max) : '';
 const cleanTrack = (t) => t === 'original' ? t : Number.isInteger(t?.number) && t.number >= 0 ? {number:t.number, lang:text(t.lang,40),name:text(t.name,255)} : null;
 const record = (x) => x && typeof x === 'object' && !Array.isArray(x);
-const PROVIDER_IDS = ['modelscope','pollinations','ovh','openrouter','gemini','groq','cohere','requesty','zai','gonka','aion','huggingface','custom','local'];
+const PROVIDER_IDS = ['modelscope','pollinations','ovh','openrouter','gemini','groq','cohere','requesty','zai','gonka','aion','huggingface','axforge','custom','local'];
 export function cleanCloudUi(ui) {
   const approvals = {};
   if (record(ui?.approvals)) for (const id of PROVIDER_IDS)

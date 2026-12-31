@@ -23,9 +23,10 @@ const ZAI_BASE = "https://api.z.ai/api/paas/v4";
 const GONKA_BASE = "https://proxy.gonkabroker.com/v1";
 const AION_BASE = "https://api.aionlabs.ai/v1";
 const HF_BASE = "https://router.huggingface.co/v1";
+const AXFORGE_BASE = "https://api.axforge.ai/v1";
 export const isTabKeyProvider = (p) => p === "gemini" || p === "groq";
-export const isCuratedKeyProvider = (p) => isTabKeyProvider(p) || ["cohere", "requesty", "zai", "gonka", "aion", "huggingface"].includes(p);
-export const AI_CLOUD_PROVIDERS = Object.freeze(["modelscope", "pollinations", "ovh", "classic", "openrouter", "gemini", "groq", "cohere", "requesty", "zai", "gonka", "aion", "huggingface"]);
+export const isCuratedKeyProvider = (p) => isTabKeyProvider(p) || ["cohere", "requesty", "zai", "gonka", "aion", "huggingface", "axforge"].includes(p);
+export const AI_CLOUD_PROVIDERS = Object.freeze(["modelscope", "pollinations", "ovh", "classic", "openrouter", "gemini", "groq", "cohere", "requesty", "zai", "gonka", "aion", "huggingface", "axforge"]);
 const PROVIDERS = new Set([...AI_CLOUD_PROVIDERS, "custom", "local"]);
 export const DEFAULT_CUSTOM_BASE_URL = "http://localhost:20128/v1";
 export const DEFAULT_CUSTOM_MODEL = "auto";
@@ -90,11 +91,15 @@ const AION_MODELS = Object.freeze(["aion-labs/aion-3.0", "aion-labs/aion-3.0-min
 // api-inference.huggingface.co was retired). As of Nov 2026 free accounts get
 // $0 monthly inference credit (PRO includes $2/mo; otherwise pay-as-you-go).
 const HF_MODELS = Object.freeze(["deepseek-ai/DeepSeek-V4.1-Flash", "Qwen/Qwen3.8-27B", "openai/gpt-oss-120b", "google/gemma-4-31b-it", "zai-org/GLM-4.7-Flash"]);
+// AxForge (EU-hosted, Stockholm/Malaga, verified 31.12.2026):
+// Permanent free tier: 3M tokens every 30 days after card check (nothing charged).
+// Contractually no training on prompts; OpenAI-compatible API.
+const AXFORGE_MODELS = Object.freeze(["qwen3.8-flash-next"]);
 const OPENROUTER_FREE_ID = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,95}\/[A-Za-z0-9][A-Za-z0-9_.-]{0,95}:free$/;
 const OPENROUTER_KEY = /^sk-or-v1-[A-Za-z0-9_-]{1,480}$/;
-export const AI_MODELS = Object.freeze({ modelscope: MS_MODELS, pollinations: P_MODELS, ovh: OVH_MODELS, classic: CLASSIC_MODELS, openrouter: OR_MODELS, gemini: GEMINI_MODELS, groq: GROQ_MODELS, cohere: COHERE_MODELS, requesty: REQUESTY_MODELS, zai: ZAI_MODELS, gonka: GONKA_MODELS, aion: AION_MODELS, huggingface: HF_MODELS, local: Object.freeze([]) });
-export const AI_KEY_LINKS = Object.freeze({ modelscope: "https://modelscope.cn/my/myaccesstoken", pollinations: "https://enter.pollinations.ai/keys", openrouter: "https://openrouter.ai/keys", gemini: "https://aistudio.google.com/apikey", groq: "https://console.groq.com/keys", cohere: "https://dashboard.cohere.com/api-keys", requesty: "https://app.requesty.ai/api-keys", zai: "https://z.ai/manage-apikey/apikey-list", gonka: "https://gonkabroker.com/", aion: "https://api.aionlabs.ai/", huggingface: "https://huggingface.co/settings/tokens", ovh: "https://www.ovhcloud.com/en/public-cloud/ai-endpoints/" });
-export const AI_LABELS = Object.freeze({ modelscope: "ModelScope", pollinations: "Pollinations Quest", ovh: "OVHcloud", classic: "Pollinations Classic", openrouter: "OpenRouter", gemini: "Google Gemini", groq: "GroqCloud", cohere: "Cohere", requesty: "Requesty", zai: "Z.AI (Zhipu GLM)", gonka: "Gonka Broker", aion: "Aion Labs", huggingface: "Hugging Face Router (PRO / בתשלום)", custom: "שרת OpenAI תואם (OmniRoute / מותאם)", perplexity: "Perplexity (ללא API חינמי)", local: "תרגום מקומי בדפדפן" });
+export const AI_MODELS = Object.freeze({ modelscope: MS_MODELS, pollinations: P_MODELS, ovh: OVH_MODELS, classic: CLASSIC_MODELS, openrouter: OR_MODELS, gemini: GEMINI_MODELS, groq: GROQ_MODELS, cohere: COHERE_MODELS, requesty: REQUESTY_MODELS, zai: ZAI_MODELS, gonka: GONKA_MODELS, aion: AION_MODELS, huggingface: HF_MODELS, axforge: AXFORGE_MODELS, local: Object.freeze([]) });
+export const AI_KEY_LINKS = Object.freeze({ modelscope: "https://modelscope.cn/my/myaccesstoken", pollinations: "https://enter.pollinations.ai/keys", openrouter: "https://openrouter.ai/keys", gemini: "https://aistudio.google.com/apikey", groq: "https://console.groq.com/keys", cohere: "https://dashboard.cohere.com/api-keys", requesty: "https://app.requesty.ai/api-keys", zai: "https://z.ai/manage-apikey/apikey-list", gonka: "https://gonkabroker.com/", aion: "https://api.aionlabs.ai/", huggingface: "https://huggingface.co/settings/tokens", axforge: "https://axforge.ai/", ovh: "https://www.ovhcloud.com/en/public-cloud/ai-endpoints/" });
+export const AI_LABELS = Object.freeze({ modelscope: "ModelScope", pollinations: "Pollinations Quest", ovh: "OVHcloud", classic: "Pollinations Classic", openrouter: "OpenRouter", gemini: "Google Gemini", groq: "GroqCloud", cohere: "Cohere", requesty: "Requesty", zai: "Z.AI (Zhipu GLM)", gonka: "Gonka Broker", aion: "Aion Labs", huggingface: "Hugging Face Router (PRO / בתשלום)", axforge: "AxForge (EU · 3M/חודש חינם)", custom: "שרת OpenAI תואם (OmniRoute / מותאם)", perplexity: "Perplexity (ללא API חינמי)", local: "תרגום מקומי בדפדפן" });
 // Same model (or closest equivalent) on several providers. Failover tries
 // these next, before dropping to a different model, so names/gender/style
 // stay consistent and a quota on one provider does not lose the model.
@@ -133,6 +138,7 @@ export const PROVIDER_QUOTA_FACTS = Object.freeze({
   aion: { published: "מפורסם (mnfst/awesome-free-llm-apis): ספק ישראלי עם מסלול חינמי קבוע של 15 בקשות לדקה ו־20K טוקנים ליום לאחר אימות כרטיס (ללא חיוב).", renewal: "המכסה היומית מתחדשת מדי יום.", checked: "24.12.2026" },
   huggingface: { published: "חשוב: מאז סתיו 2026 Hugging Face הפסיקה את הקרדיט החודשי החינמי (0.10$ → 0$) לחשבונות Free ב־router.huggingface.co/v1. חשבון PRO כולל 2$/חודש; אחרת נדרשים קרדיטים בתשלום.", renewal: "קרדיט PRO מתחדש חודשית.", checked: "24.12.2026" },
   perplexity: { published: "אין API חינמי קבוע: Perplexity API פועל לפי קרדיטים בתשלום מראש בלבד, ומסלול Sonar Chat Completions הסתיים ב־27.9.2026 (עבר ל־Agent API). החינם של Perplexity זמין רק בצ׳אט באתר perplexity.ai.", renewal: "לא רלוונטי (אין API חינמי).", checked: "24.12.2026" },
+  axforge: { published: "מסלול חינמי קבוע של 3M טוקנים כל 30 יום (שרתים באירופה, ללא אימון על הטקסטים, אימות כרטיס ללא חיוב).", renewal: "מתחדש כל 30 יום.", checked: "31.12.2026" },
   custom: { published: "שרת OpenAI-compatible חיצוני בהגדרתך (למשל OmniRoute ב־http://localhost:20128/v1 או VPS ב־HTTPS). הניתוב, המטמון והמכסות מנוהלים על ידי השרת שלך.", renewal: "לפי הספקים שהוגדרו בשרת שלך.", checked: "31.12.2026" },
   local: { published: "תרגום מקומי בדפדפן, בלי מכסה ובלי שליחה החוצה.", renewal: "לא רלוונטי: אין מכסה.", checked: "19.12.2026" },
 });
@@ -336,6 +342,7 @@ const legalModel = (p, model) => p === "modelscope" ? isCommunityModel(model) : 
   : p === "gonka" ? GONKA_MODELS.includes(model)
   : p === "aion" ? AION_MODELS.includes(model)
   : p === "huggingface" ? HF_MODELS.includes(model)
+  : p === "axforge" ? typeof model === "string" && model.length >= 1 && model.length <= 120 && !/\s/.test(model)
   : p === "custom" ? typeof model === "string" && model.length >= 1 && model.length <= 160 && !/\s/.test(model)
   : isTabKeyProvider(p) ? AI_MODELS[p].includes(model)
   : p === "ovh" ? typeof model === "string" && CATALOG_ID.test(model) && !model.includes("/") && !NON_CHAT.test(model) : false;
@@ -764,7 +771,8 @@ export function isStrongQaDecisionModel(provider, model) {
 // request must never sit silent for minutes: past this, abort, shrink the
 // batch ladder and fail over, with the reason shown in the UI.
 export function qaBatchTimeoutMs(batchSize) {
-  return Math.min(90000, 30000 + Math.max(1, batchSize) * 2000);
+  // 1.9.14: Fail fast on hung models instead of stalling 50-90s per step down the ladder.
+  return Math.min(45000, 18000 + Math.max(1, batchSize) * 1200);
 }
 // Translation watchdog (1.8.56): same budget as QA. The old 75s+2.5s/line
 // (150s for 30) plus a plain-format retry meant one silent Gemini request
@@ -2797,7 +2805,7 @@ export function salvageRows(rawText, subset) {
 
 const CHAT_ENDPOINTS = Object.freeze({ modelscope: `${MODELSCOPE_BASE}/chat/completions`, ovh: `${OVH_BASE}/chat/completions`,
   classic: `${CLASSIC_BASE}/openai`, pollinations: `${POLL_BASE}/v1/chat/completions`, openrouter: `${OPENROUTER_BASE}/chat/completions`,
-  groq: `${GROQ_BASE}/chat/completions`, requesty: `${REQUESTY_BASE}/chat/completions`, zai: `${ZAI_BASE}/chat/completions`, gonka: `${GONKA_BASE}/chat/completions`, aion: `${AION_BASE}/chat/completions`, huggingface: `${HF_BASE}/chat/completions`, cohere: `${COHERE_BASE}/chat` });
+  groq: `${GROQ_BASE}/chat/completions`, requesty: `${REQUESTY_BASE}/chat/completions`, zai: `${ZAI_BASE}/chat/completions`, gonka: `${GONKA_BASE}/chat/completions`, aion: `${AION_BASE}/chat/completions`, huggingface: `${HF_BASE}/chat/completions`, axforge: `${AXFORGE_BASE}/chat/completions`, cohere: `${COHERE_BASE}/chat` });
 const GEMINI_CUE_SCHEMA = {
   type: "ARRAY", items: { type: "OBJECT", properties: { i: { type: "INTEGER" }, he: { type: "STRING" } }, required: ["i", "he"] }
 };
