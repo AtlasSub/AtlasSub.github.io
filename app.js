@@ -6,7 +6,7 @@ import {
   analyzeSubtitlesQa, isAssSource, parseAssDocument, exportAssDocument, isHebrewDialogue, cueDisplayDirection, cueReadingMetrics, subtitleReadingLimit, countSubtitleChars,
   looksUntranslatedEnglish, isPreservedRomaji, findPreservedRomaji, findMissingAssDialogue, QA_LINE_LIMIT, QA_MIN_DURATION, QA_MAX_DURATION, QA_MAX_AUTO_OVERLAP, qaLineWrap
 } from "./subtitle-engine.js";
-import { loadAiSettings, saveAiSettings, resetRecommendedAiSettings, translateProjectCues as translateCueBatch, prepareTranslationScene, testAiConnection, checkOpenRouterQuota, describeOpenRouterQuota, validateAiConfig, AI_MODELS, AI_KEY_LINKS, AI_LABELS, checkFreeCloudConfig, legacyAiSettingsPresent, MODEL_NOTES, aiModelLabel, aiSelectionNotice, resolveAiConfig, buildTranslationPlan, buildRankedTranslationPlan, nextPlanStepIndex, fallbackFailureKind, sanitizeModelOrder, DEFAULT_MODEL_ORDER, MAX_MODEL_ORDER, fetchProviderModels, listAiCredentials, maskAiCredential, credentialRotationAllowed, isTabKeyProvider, setTabAiCredential, GEMINI_LOCAL_KEY, AI_CLOUD_PROVIDERS, DEFAULT_AI_CUSTOM_INSTRUCTIONS, migrateAiInstructions, CLASSIC_PROJECT_PAUSED, planStepBlockKind, deriveEstablishedNames, buildTranslationBible, bibleEstablishedNames, cleanTranslationBible, GROQ_LOCAL_KEY, sameModelRoutes, PROVIDER_QUOTA_INFO, PROVIDER_QUOTA_FACTS, getProviderStatus, getModelStatus, effectiveStatus, describeRouteStatus, describeQuotaLine, formatCountdown, refreshProviderQuotas, recordRouteFailure, providerCooldownUntil, modelTemporarilyUnavailable, providerCoolingDown, aiRouteLimit, qaCheckLine, qaAutoFixLine, inferAddresseeGender, reviewTranslationBatch, bibleVersion, QA_CATEGORIES, QA_MODEL_ORDER, qaModelRank, qaModelTier, isStrongQaDecisionModel, qaBatchTimeoutMs, translationBatchTimeoutMs } from "./translator-engine.js?v=1.9.14";
+import { loadAiSettings, saveAiSettings, resetRecommendedAiSettings, translateProjectCues as translateCueBatch, prepareTranslationScene, testAiConnection, checkOpenRouterQuota, describeOpenRouterQuota, validateAiConfig, AI_MODELS, AI_KEY_LINKS, AI_LABELS, checkFreeCloudConfig, legacyAiSettingsPresent, MODEL_NOTES, aiModelLabel, aiSelectionNotice, resolveAiConfig, buildTranslationPlan, buildRankedTranslationPlan, nextPlanStepIndex, fallbackFailureKind, sanitizeModelOrder, DEFAULT_MODEL_ORDER, MAX_MODEL_ORDER, fetchProviderModels, listAiCredentials, maskAiCredential, credentialRotationAllowed, isTabKeyProvider, setTabAiCredential, GEMINI_LOCAL_KEY, AI_CLOUD_PROVIDERS, DEFAULT_AI_CUSTOM_INSTRUCTIONS, migrateAiInstructions, CLASSIC_PROJECT_PAUSED, planStepBlockKind, deriveEstablishedNames, buildTranslationBible, bibleEstablishedNames, cleanTranslationBible, GROQ_LOCAL_KEY, sameModelRoutes, PROVIDER_QUOTA_INFO, PROVIDER_QUOTA_FACTS, getProviderStatus, getModelStatus, effectiveStatus, describeRouteStatus, describeQuotaLine, formatCountdown, refreshProviderQuotas, recordRouteFailure, providerCooldownUntil, modelTemporarilyUnavailable, providerCoolingDown, aiRouteLimit, qaCheckLine, qaAutoFixLine, inferAddresseeGender, reviewTranslationBatch, bibleVersion, QA_CATEGORIES, QA_MODEL_ORDER, qaModelRank, qaModelTier, isStrongQaDecisionModel, qaBatchTimeoutMs, translationBatchTimeoutMs } from "./translator-engine.js?v=1.9.15";
 import {
   BROWSER_MUX_SAFE_LIMIT_BYTES, triggerBlobDownload,
   muxMkvInBrowser, exportUnlimitedMkvMuxBundle
@@ -3273,18 +3273,35 @@ async function runQaReview(entries, { approvedProviders, translatorConfig = null
       signal?.addEventListener?.("abort", onAbort, { once: true });
       const timeoutMs = qaBatchTimeoutMs(batch.length);
       let watchdogFired = false;
+      let rejectHardTimeout = null;
+      const hardTimeoutPromise = new Promise((_, reject) => { rejectHardTimeout = reject; });
       const workerState = { routeId, reqCtrl, skippedByUser: false };
       const routeTimeouts = qaLive.routeTimeouts || (qaLive.routeTimeouts = new Map());
       qaActiveWorkers.set(workerId, workerState);
-      const cancelWatchdog = bgSetTimeout(() => { watchdogFired = true; reqCtrl.abort(); }, timeoutMs);
+      const cancelWatchdog = bgSetTimeout(() => {
+        watchdogFired = true;
+        try { reqCtrl.abort(new DOMException("QA watchdog timeout", "TimeoutError")); } catch { try { reqCtrl.abort(); } catch {} }
+        rejectHardTimeout?.(Object.assign(new Error(`QA watchdog timeout (${Math.round(timeoutMs / 1000)}s)`), { kind: "timeout", retryable: true }));
+      }, timeoutMs);
+      // 1.9.15: Also arm a plain setTimeout backup + Promise.race so Firefox/VPN
+      // sockets that ignore AbortController.abort() can NEVER freeze QA.
+      const backupWatchdog = setTimeout(() => {
+        if (watchdogFired) return;
+        watchdogFired = true;
+        try { reqCtrl.abort(new DOMException("QA backup timeout", "TimeoutError")); } catch { try { reqCtrl.abort(); } catch {} }
+        rejectHardTimeout?.(Object.assign(new Error(`QA backup timeout (${Math.round(timeoutMs / 1000)}s)`), { kind: "timeout", retryable: true }));
+      }, timeoutMs + 1500);
       try {
-        const result = await reviewTranslationBatch({
-          pairs, opts: { ...opts, translationBible: state.translationBible, timeoutMs,
-            beforeCloudSend: (provider) => {
-              if (!liveApprovals(approvedProviders).has(provider))
-                throw Object.assign(new Error("אישור הספק בוטל; הביקורת לא נשלחה אליו."), { kind: "route_revoked" });
-            } },
-          config, signal: reqCtrl.signal });
+        const result = await Promise.race([
+          reviewTranslationBatch({
+            pairs, opts: { ...opts, translationBible: state.translationBible, timeoutMs,
+              beforeCloudSend: (provider) => {
+                if (!liveApprovals(approvedProviders).has(provider))
+                  throw Object.assign(new Error("אישור הספק בוטל; הביקורת לא נשלחה אליו."), { kind: "route_revoked" });
+              } },
+            config, signal: reqCtrl.signal }),
+          hardTimeoutPromise
+        ]);
         applyBatchResult(batch, pairs, config, result);
         routeTimeouts.delete(routeId);
         qaLive.lastProgressAt = Date.now();
@@ -3329,6 +3346,7 @@ async function runQaReview(entries, { approvedProviders, translatorConfig = null
         onProgress?.(qaLiveText(), report.checked, todo.length);
       } finally {
         cancelWatchdog();
+        clearTimeout(backupWatchdog);
         signal?.removeEventListener?.("abort", onAbort);
         qaActiveWorkers.delete(workerId);
         qaLive.current.delete(workerId);
@@ -8499,7 +8517,7 @@ $("aiBgStatusOpen")?.addEventListener("click", () => {
         const {ai,ass} = prefs;
         const safeAi = Object.fromEntries(['provider','autoFallback','rankedMode','modelOrder','localLast','stickyRoute',...AI_CLOUD_PROVIDERS.map(p => `${p}Model`)].map(k => [k,ai[k]]));
         const recovery = JSON.stringify(buildFullBackup({project:projectBackupObject(buildSessionSnapshot()),
-          archives, settings:{ai:safeAi,ass,player:mediaControls.soundPreferences(),export:exportOptions(),playbackRate:prefs.playbackRate}, previewFontsBase64:encodeBackupFonts(localAssFonts).data, sealedKeys:null, appVersion: "1.9.14"}));
+          archives, settings:{ai:safeAi,ass,player:mediaControls.soundPreferences(),export:exportOptions(),playbackRate:prefs.playbackRate}, previewFontsBase64:encodeBackupFonts(localAssFonts).data, sealedKeys:null, appVersion: "1.9.15"}));
         assertNoPlainSecrets(recovery, knownSecrets());
         if (archives.length > 60 || new Blob([recovery]).size > SITE_BACKUP_LIMIT) throw new Error('עותק הבטיחות המקומי גדול מדי. לא בוצע שחזור.');
         clearTimeout(saveTimer);
@@ -8557,7 +8575,7 @@ $("aiBgStatusOpen")?.addEventListener("click", () => {
         .map((row) => ({ id: row.id, kind: row.kind, name: row.name || "", cueCount: row.cueCount || 0, updatedAt: row.updatedAt || "", snapshot: projectBackupObject(row.snapshot) }));
       if (archives.length > 60) throw new BackupError("יש יותר מ-60 פריטים בארכיון ובגרסאות בשם. אפשר לייצא את הפרויקט הפתוח בנפרד; דבר לא נמחק.");
       const backup = buildFullBackup({ project: projectBackupObject(buildSessionSnapshot()), settings: { ai, ass: { typography, legacyRtl }, player, export:exportOptions(), playbackRate:Number($("playbackRateSel").value) || 1 },
-        archives, previewFontsBase64: encodeBackupFonts(localAssFonts).data, sealedKeys, appVersion: "1.9.14" });
+        archives, previewFontsBase64: encodeBackupFonts(localAssFonts).data, sealedKeys, appVersion: "1.9.15" });
       const textOut = JSON.stringify(backup);
       assertNoPlainSecrets(textOut, allSecrets);
       if (textOut.length > SITE_BACKUP_LIMIT) throw new BackupError("הגיבוי גדול מהמגבלה (192 MB). ייצא את הפרויקט והארכיון בנפרד.");
